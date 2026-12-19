@@ -2,14 +2,12 @@ package emojix
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"hash/crc32"
 	"net/http"
 	"time"
 
 	"emojix/emoji"
-	"emojix/usecase"
 )
 
 func (e *webServer) HintBoard(w http.ResponseWriter, r *http.Request) {
@@ -21,9 +19,8 @@ func (e *webServer) HintBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (e *webServer) AddHint(w http.ResponseWriter, r *http.Request) {
-	// ParseForm, unlike PostFormValue, never writes file uploads to disk.
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "That didn't send. Try again.", http.StatusBadRequest)
+	if err := parseForm(r); err != nil {
+		e.rejectInput(w, err, "failed to parse form")
 		return
 	}
 	e.editHints(w, r, func(gameID, userID string) error {
@@ -50,7 +47,7 @@ func (e *webServer) editHints(w http.ResponseWriter, r *http.Request, edit func(
 		return
 	}
 	if err := edit(r.PathValue("id"), session.UserID); err != nil {
-		e.hintError(w, err)
+		e.rejectInput(w, err, "failed to edit the hint board")
 		return
 	}
 	e.renderHintBoard(w, r, session.UserID)
@@ -59,34 +56,17 @@ func (e *webServer) editHints(w http.ResponseWriter, r *http.Request, edit func(
 func (e *webServer) renderHintBoard(w http.ResponseWriter, r *http.Request, userID string) {
 	state, err := e.emojixUsecase.GameState(r.Context(), r.PathValue("id"), userID)
 	if err != nil {
-		e.hintError(w, err)
+		e.rejectInput(w, err, "failed to load the hint board")
 		return
 	}
 	err = e.view.renderGameHint(w, GameHintViewParam{
 		Hints:          state.Hints,
 		IsTeller:       state.IsTeller,
 		TellerNickname: state.TellerNickname,
+		TellerAvatar:   state.TellerAvatar,
 	})
 	if err != nil {
 		e.handleError(w, err, "failed to render hint board")
-	}
-}
-
-// hintError answers expected refusals with a line the picker shows as is.
-func (e *webServer) hintError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, usecase.ErrNotEmoji):
-		http.Error(w, "That emoji can't be sent.", http.StatusUnprocessableEntity)
-	case errors.Is(err, usecase.ErrHintBoardFull):
-		http.Error(w, "The board is full. Undo one to add more.", http.StatusConflict)
-	case errors.Is(err, usecase.ErrSecondFlag):
-		http.Error(w, "One country flag at a time. Undo to swap it.", http.StatusConflict)
-	case errors.Is(err, usecase.ErrTurnNotRunning):
-		http.Error(w, "This turn is over.", http.StatusConflict)
-	case errors.Is(err, usecase.ErrNotTeller), errors.Is(err, usecase.ErrUserNotInGame):
-		http.Error(w, "Only the teller can send hints.", http.StatusForbidden)
-	default:
-		e.handleError(w, err, "failed to handle hint")
 	}
 }
 

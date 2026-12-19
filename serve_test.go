@@ -37,7 +37,6 @@ func get(t *testing.T, url string) (*http.Response, error) {
 		t.Fatal(err)
 	}
 	req.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	req.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "ann"})
 	return http.DefaultClient.Do(req)
 }
 
@@ -86,9 +85,15 @@ func TestServe_shutdownLetsRunningRequestFinish(t *testing.T) {
 	}
 }
 
+// streamPlayer is a usecase where everybody may open a game's stream.
+type streamPlayer struct{ usecase.EmojixUsecase }
+
+func (streamPlayer) GetUser(context.Context, string) (model.User, error) { return model.User{}, nil }
+func (streamPlayer) CheckPlayer(context.Context, string, string) error   { return nil }
+
 // lateStream is a usecase whose game sends one update after a delay.
 type lateStream struct {
-	usecase.EmojixUsecase
+	streamPlayer
 	delay time.Duration
 }
 
@@ -103,7 +108,6 @@ func (s lateStream) GameUpdates(ctx context.Context, _, _ string, send usecase.G
 
 func TestServe_readTimeoutSparesStreams(t *testing.T) {
 	srv := NewWebServer(lateStream{delay: 600 * time.Millisecond}, NewHTMLView())
-	srv.kickDelay = time.Hour
 	srv.readTimeout = 200 * time.Millisecond
 	addr, _, _ := startServer(t, srv)
 
@@ -141,7 +145,6 @@ func TestHandler_limitsBodySize(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/game/new", strings.NewReader("list-id="+strings.Repeat("x", maxBody)))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	r.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "ann"})
 	w := httptest.NewRecorder()
 	srv.handler().ServeHTTP(w, r)
 	if w.Code < 400 {
@@ -150,7 +153,7 @@ func TestHandler_limitsBodySize(t *testing.T) {
 }
 
 // idleStream is a usecase whose game never sends an update.
-type idleStream struct{ usecase.EmojixUsecase }
+type idleStream struct{ streamPlayer }
 
 func (idleStream) GameUpdates(ctx context.Context, _, _ string, _ usecase.GameUpdateHandler) error {
 	<-ctx.Done()
@@ -159,7 +162,6 @@ func (idleStream) GameUpdates(ctx context.Context, _, _ string, _ usecase.GameUp
 
 func TestServe_shutdownEndsOpenStreams(t *testing.T) {
 	srv := NewWebServer(idleStream{}, NewHTMLView())
-	srv.kickDelay = time.Hour
 	addr, shutdown, done := startServer(t, srv)
 
 	resp, err := get(t, "http://"+addr+"/game/g1/sse")

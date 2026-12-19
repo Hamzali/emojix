@@ -33,6 +33,7 @@ type GameTurn struct {
 	EmojiHint string // live emoji board; each emoji is followed by a space
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
+	EndedAt   time.Time // set only when the turn was cut short: all guessed, or players left
 }
 
 type Score struct {
@@ -52,6 +53,7 @@ var InactivePlayerState PlayerState = "inactive"
 type Player struct {
 	ID       string
 	Nickname string
+	Avatar   string
 
 	State string
 
@@ -69,6 +71,7 @@ type Message struct {
 type User struct {
 	ID       string
 	Nickname string
+	Avatar   string
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -77,6 +80,7 @@ type User struct {
 type LeaderboardEntry struct {
 	PlayerID    string
 	Nickname    string
+	Avatar      string
 	Me          bool
 	GuessedWord bool
 	IsTeller    bool
@@ -84,9 +88,11 @@ type LeaderboardEntry struct {
 }
 
 type GameStateMessage struct {
+	ID       string // empty if unknown
 	Me       bool
 	Content  string
 	Nickname string
+	Avatar   string
 	IsSystem bool // correct-guess announcement, not a chat line
 	IsGuess  bool // wrong-guess line (live response; optional style)
 }
@@ -102,6 +108,7 @@ type GameState struct {
 	WaitingForPlayers bool // true until min players join and first turn starts
 	IsTeller          bool
 	TellerNickname    string
+	TellerAvatar      string
 	WordOptions       []Word // teller-only, while AwaitingPick
 	Word              string
 	Hints             []string // emoji the teller has sent this turn, in order

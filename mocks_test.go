@@ -73,10 +73,7 @@ type MockEmojixUsecase struct {
 	GameUpdatesLastGameID string
 	GameUpdatesLastUserID string
 
-	KickInactiveUserFn         func(ctx context.Context, gameID, userID string) error
-	KickInactiveUserCalls      int
-	KickInactiveUserLastGameID string
-	KickInactiveUserLastUserID string
+	CheckPlayerFn func(ctx context.Context, gameID, userID string) error
 
 	LeaderboardFn         func(ctx context.Context, gameID, userID string) ([]model.LeaderboardEntry, error)
 	LeaderboardCalls      int
@@ -87,6 +84,9 @@ type MockEmojixUsecase struct {
 	GameWordCalls      int
 	GameWordLastGameID string
 	GameWordLastUserID string
+
+	UpdateProfileFn func(ctx context.Context, userID, nickname, avatar string) error
+	GamePlayerFn    func(ctx context.Context, gameID, userID string) (model.Player, error)
 }
 
 func newMockUsecase() *MockEmojixUsecase {
@@ -97,7 +97,7 @@ func newMockUsecase() *MockEmojixUsecase {
 	}
 	m.GetUserFn = func(ctx context.Context, userID string) (model.User, error) {
 		// Default: session user exists so existing handler tests keep working.
-		return model.User{ID: userID}, nil
+		return model.User{ID: userID, Nickname: "sillyCat"}, nil
 	}
 	m.InitGameFn = func(ctx context.Context, userID string, listID string) (model.Game, error) {
 		return model.Game{}, nil
@@ -132,16 +132,26 @@ func newMockUsecase() *MockEmojixUsecase {
 	m.GameUpdatesFn = func(ctx context.Context, gameID, userID string, handler usecase.GameUpdateHandler) error {
 		return nil
 	}
-	m.KickInactiveUserFn = func(ctx context.Context, gameID, userID string) error {
-		return nil
-	}
 	m.LeaderboardFn = func(ctx context.Context, gameID, userID string) ([]model.LeaderboardEntry, error) {
 		return nil, nil
 	}
 	m.GameWordFn = func(ctx context.Context, gameID, userID string) (string, error) {
 		return "", nil
 	}
+	m.UpdateProfileFn = func(context.Context, string, string, string) error { return nil }
+	// Default: not seated, so handlers fall back to the name they have.
+	m.GamePlayerFn = func(context.Context, string, string) (model.Player, error) {
+		return model.Player{}, usecase.ErrUserNotInGame
+	}
 	return m
+}
+
+func (m *MockEmojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
+	return m.UpdateProfileFn(ctx, userID, nickname, avatar)
+}
+
+func (m *MockEmojixUsecase) GamePlayer(ctx context.Context, gameID, userID string) (model.Player, error) {
+	return m.GamePlayerFn(ctx, gameID, userID)
 }
 
 func (m *MockEmojixUsecase) InitUser(ctx context.Context) (model.User, error) {
@@ -245,13 +255,11 @@ func (m *MockEmojixUsecase) GameUpdates(ctx context.Context, gameID string, user
 	return m.GameUpdatesFn(ctx, gameID, userID, handler)
 }
 
-func (m *MockEmojixUsecase) KickInactiveUser(ctx context.Context, gameID, userID string) error {
-	m.mu.Lock()
-	m.KickInactiveUserCalls++
-	m.KickInactiveUserLastGameID = gameID
-	m.KickInactiveUserLastUserID = userID
-	m.mu.Unlock()
-	return m.KickInactiveUserFn(ctx, gameID, userID)
+func (m *MockEmojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) error {
+	if m.CheckPlayerFn == nil {
+		return nil
+	}
+	return m.CheckPlayerFn(ctx, gameID, userID)
 }
 
 func (m *MockEmojixUsecase) Leaderboard(ctx context.Context, gameID, userID string) ([]model.LeaderboardEntry, error) {
@@ -286,6 +294,7 @@ type MockView struct {
 	renderErrorPageFn     func(wr io.Writer) error
 	renderErrorPageCalls  int
 	renderErrorPageWriter io.Writer
+	renderErrorPageMsg    string
 
 	renderIndexPageFn        func(wr io.Writer, params IndexPageViewParam) error
 	renderIndexPageCalls     int
@@ -311,12 +320,22 @@ type MockView struct {
 	renderGameLeaderboardCalls     int
 	renderGameLeaderboardLastParam GameLeaderboardViewParam
 	renderGameLeaderboardWriter    io.Writer
+
+	renderProfileFormCalls int
 }
 
-func (m *MockView) renderErrorPage(wr io.Writer) error {
+func (m *MockView) renderProfileForm(io.Writer, ProfileViewParam) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.renderProfileFormCalls++
+	return nil
+}
+
+func (m *MockView) renderErrorPage(wr io.Writer, msg string) error {
 	m.mu.Lock()
 	m.renderErrorPageCalls++
 	m.renderErrorPageWriter = wr
+	m.renderErrorPageMsg = msg
 	m.mu.Unlock()
 	if m.renderErrorPageFn != nil {
 		return m.renderErrorPageFn(wr)

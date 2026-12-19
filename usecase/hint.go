@@ -12,10 +12,9 @@ import (
 const MaxHints = 20
 
 var (
-	ErrNotEmoji       = errors.New("not an emoji the teller can send")
-	ErrHintBoardFull  = errors.New("hint board is full")
-	ErrSecondFlag     = errors.New("only one country flag at a time")
-	ErrTurnNotRunning = errors.New("turn is not running")
+	ErrNotEmoji      = errors.New("not an emoji the teller can send")
+	ErrHintBoardFull = errors.New("hint board is full")
+	ErrSecondFlag    = errors.New("only one country flag at a time")
 )
 
 // HintNotification tells clients to reload the board. It carries no content, so
@@ -56,6 +55,7 @@ func (e *emojixUsecase) ClearHint(ctx context.Context, gameID, userID string) er
 // editHints runs edit on the running turn if userID is its teller, and tells
 // the players when the board changed.
 func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, edit func(model.GameState) (changed bool, err error)) error {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	state, err := e.GameState(ctx, gameID, userID)
 	if err != nil {
 		return err
@@ -63,15 +63,18 @@ func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, ed
 	if !state.IsTeller {
 		return ErrNotTeller
 	}
-	if state.AwaitingPick || state.TurnEnded {
-		return ErrTurnNotRunning
+	if state.TurnEnded {
+		return ErrTurnOver
+	}
+	if state.AwaitingPick {
+		return ErrPickFirst
 	}
 	changed, err := edit(state)
 	if err != nil {
 		return err
 	}
 	if changed {
-		go e.gameNotifier.PubAll(gameID, &HintNotification{})
+		e.gameNotifier.PubAll(gameID, &HintNotification{})
 	}
 	return nil
 }

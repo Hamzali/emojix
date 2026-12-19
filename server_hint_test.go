@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"emojix/usecase"
 )
@@ -57,7 +58,7 @@ func TestE2EHintBoard(t *testing.T) {
 	}
 
 	_, page, _ = do("GET", game, nil, guesser)
-	if !strings.Contains(page, tellerNick+" is thinking of a hint") {
+	if !strings.Contains(page, "<bdi>"+tellerNick+"</bdi>") || !strings.Contains(page, "is thinking of a hint") {
 		t.Error("guesser's empty board has no friendly text")
 	}
 	if strings.Contains(page, `class="picker"`) {
@@ -123,5 +124,66 @@ func TestEmojiData(t *testing.T) {
 	}
 	if resp.Header.Get("Content-Type") != "application/json" || !strings.Contains(string(body), "water pistol") {
 		t.Errorf("unexpected emoji data: %s, %d bytes", resp.Header.Get("Content-Type"), len(body))
+	}
+}
+
+// Hints sent while a guesser was offline show up without a page reload, and the
+// board and the teller's rights survive a server restart.
+func TestHintBoard_CatchesUpAfterReconnectAndRestart(t *testing.T) {
+	w := newRtWorld(t, calmTimings)
+	host, friend := w.player(), w.player()
+	friend.join(host.newGame())
+	host.pick(options(host.page())[0])
+	page := friend.page()
+	hint := func(p *rtPlayer, emoji string) int {
+		code, _, _ := p.do("POST", p.game+"/hint", url.Values{"emoji": {emoji}})
+		return code
+	}
+	board := func() string {
+		_, _, body := friend.do("GET", friend.game+"/hint", nil)
+		return body
+	}
+
+	hint(host, "🔫")
+	hint(host, "🏢")
+	events := friend.connect(page)
+	events.next("init")
+	if e := <-events.events; e.typ != "hint" {
+		t.Errorf("after missing hints: got %q, want hint", e.typ)
+	}
+	hint(host, "🎄")
+	if e := <-events.events; e.typ != "hint" {
+		t.Errorf("live hint: got %q", e.typ)
+	}
+	events.close()
+
+	upToDate := friend.connect(friend.page())
+	upToDate.next("init")
+	select {
+	case e := <-upToDate.events:
+		t.Errorf("up-to-date page got %q, want no event", e.typ)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	w.shutdown()
+	w.boot()
+	if got := board(); !strings.Contains(got, "<li>🔫</li><li>🏢</li><li>🎄</li>") {
+		t.Errorf("board after restart: %s", got)
+	}
+	if code := hint(friend, "🍎"); code != http.StatusForbidden {
+		t.Errorf("guesser's hint after restart = %d, want 403", code)
+	}
+	// Both players are back: the game goes on with a fresh turn and empty board.
+	host.connect(host.page())
+	friend.connect(page)
+	deadline := time.Now().Add(5 * time.Second)
+	for strings.Contains(board(), "<li>") {
+		if time.Now().After(deadline) {
+			t.Fatal("the old board is still shown in the new turn")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if code := hint(host, "🍎"); code == http.StatusOK {
+		t.Error("the teller of an older turn must not reach the new board")
 	}
 }

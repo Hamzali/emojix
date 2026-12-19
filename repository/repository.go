@@ -7,11 +7,14 @@ import (
 
 type UserCreateOrUpdateParams struct {
 	Nickname string
+	Avatar   string
 }
 
 type UserRepository interface {
 	FindByID(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error
+	// GameIDs returns every game the user ever joined.
+	GameIDs(ctx context.Context, userID string) ([]string, error)
 }
 
 type AddTurnParams struct {
@@ -43,6 +46,8 @@ type GameRepository interface {
 	// ClearTurnHint removes all. Both report whether the board changed.
 	UndoTurnHint(ctx context.Context, turnID string) (bool, error)
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
+	// EndTurn marks a turn as over before its time is up.
+	EndTurn(ctx context.Context, turnID string) error
 	CountTurns(ctx context.Context, gameID string) (int, error)
 
 	// Message/Content

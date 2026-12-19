@@ -8,6 +8,12 @@ import (
 	"sync"
 )
 
+// subBuffer is how many events a subscriber may lag behind before it is dropped.
+const subBuffer = 64
+
+// GameNotifier fans events out to a game's subscribers. Publishing never
+// blocks: a subscriber that falls too far behind is unsubscribed and its
+// channel closed, so it has to reconnect and reload the state.
 type GameNotifier interface {
 	Pub(gameID string, userID string, notif GameNotification)
 	PubAll(gameID string, notif GameNotification)
@@ -79,7 +85,7 @@ func NewGameNotifier() GameNotifier {
 }
 
 func (gn *gameNotifier) Sub(gameID string, userID string) (chan GameNotification, func()) {
-	ch := make(chan GameNotification)
+	ch := make(chan GameNotification, subBuffer)
 	subID := generateRandomID()
 	gs := gameSub{subID, userID, gameID, ch}
 
@@ -97,33 +103,28 @@ func (gn *gameNotifier) Sub(gameID string, userID string) (chan GameNotification
 }
 
 func (gn *gameNotifier) Pub(gameID string, userID string, notif GameNotification) {
-	gn.mu.RLock()
-	targets := []gameSub{}
-	for _, s := range gn.subs {
-		if s.GameID != gameID || s.UserID == userID {
-			continue
-		}
-		targets = append(targets, s)
-	}
-	gn.mu.RUnlock()
-
-	for _, s := range targets {
-		s.NotifChan <- notif
-	}
+	gn.publish(notif, func(s gameSub) bool { return s.GameID == gameID && s.UserID != userID })
 }
 
 func (gn *gameNotifier) PubAll(gameID string, notif GameNotification) {
-	gn.mu.RLock()
-	targets := []gameSub{}
-	for _, s := range gn.subs {
-		if s.GameID != gameID {
-			continue
-		}
-		targets = append(targets, s)
-	}
-	gn.mu.RUnlock()
+	gn.publish(notif, func(s gameSub) bool { return s.GameID == gameID })
+}
 
-	for _, s := range targets {
-		s.NotifChan <- notif
-	}
+// publish holds the lock while sending, which keeps events in the same order
+// for every subscriber. The sends never block.
+func (gn *gameNotifier) publish(notif GameNotification, match func(gameSub) bool) {
+	gn.mu.Lock()
+	defer gn.mu.Unlock()
+	gn.subs = slices.DeleteFunc(gn.subs, func(s gameSub) bool {
+		if !match(s) {
+			return false
+		}
+		select {
+		case s.NotifChan <- notif:
+			return false
+		default:
+			close(s.NotifChan)
+			return true
+		}
+	})
 }

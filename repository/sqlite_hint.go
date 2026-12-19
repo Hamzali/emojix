@@ -6,9 +6,10 @@ import "context"
 // so multi-rune emoji stay whole. Each edit is a single UPDATE, which keeps
 // concurrent edits from losing each other.
 
-// onRunningTurn limits an edit to a picked turn that is still the game's latest.
+// onRunningTurn limits an edit to a picked turn that has not ended and is still
+// the game's latest.
 const onRunningTurn = `
-	WHERE id = ? AND word_id IS NOT NULL AND id = (
+	WHERE id = ? AND word_id IS NOT NULL AND ended_at IS NULL AND id = (
 		SELECT latest.id FROM game_turns latest
 		WHERE latest.game_id = game_turns.game_id
 		ORDER BY latest.created_at DESC LIMIT 1

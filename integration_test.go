@@ -68,7 +68,7 @@ func newE2EServer(t *testing.T) (*httptest.Server, *http.Client) {
 		service.NewRealClock(),
 	)
 
-	srv := &webServer{view: NewHTMLView(), emojixUsecase: uc, kickDelay: defaultKickDelay}
+	srv := &webServer{view: NewHTMLView(), emojixUsecase: uc}
 
 	ts := httptest.NewServer(srv.mux())
 	t.Cleanup(ts.Close)
@@ -112,13 +112,16 @@ func initSession(t *testing.T, ts *httptest.Server, client *http.Client) (cookie
 		t.Fatalf("GET /init status = %d, want 302", resp.StatusCode)
 	}
 	cookies = resp.Cookies()
-	for _, c := range cookies {
-		if c.Name == nicknameCookieKey {
-			nickname = c.Value
-		}
+	resp = doWithCookies(t, client, "GET", ts.URL+"/", nil, cookies)
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
 	}
+	_, after, _ := strings.Cut(string(body), "<bdi>")
+	nickname, _, _ = strings.Cut(after, "</bdi>")
 	if nickname == "" {
-		t.Fatal("nickname cookie not set")
+		t.Fatal("lobby does not greet the new user by name")
 	}
 	return cookies, nickname
 }

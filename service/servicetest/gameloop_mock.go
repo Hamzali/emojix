@@ -14,9 +14,10 @@ type MockGameLoop struct {
 	StartMock                 func(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration)
 	StartCalled               bool
 	RunningMock               func(gameID string) bool
-	BeginTurnMock             func(gameID string)
+	NextTurnMock              func(gameID, turnID string)
+	BeginTurnMock             func(gameID, turnID string) error
 	BeginTurnCalled           bool
-	EndGameTurnMock           func(gameID string)
+	EndGameTurnMock           func(gameID, turnID string)
 	EndGameTurnCalled         bool
 	SetOnTurnEndHandlerMock   func(handler service.OnTurnEndHandler)
 	SetOnTurnEndHandlerCalled bool
@@ -41,17 +42,27 @@ func (m *MockGameLoop) Running(gameID string) bool {
 	return false
 }
 
-func (m *MockGameLoop) BeginTurn(gameID string) {
-	m.BeginTurnCalled = true
-	if m.BeginTurnMock != nil {
-		m.BeginTurnMock(gameID)
+func (m *MockGameLoop) NextTurn(gameID, turnID string) {
+	if m.NextTurnMock != nil {
+		m.NextTurnMock(gameID, turnID)
 	}
 }
 
-func (m *MockGameLoop) EndGameTurn(gameID string) {
+// BeginTurn runs pick unless BeginTurnMock returns an error.
+func (m *MockGameLoop) BeginTurn(gameID, turnID string, pick func() error) error {
+	m.BeginTurnCalled = true
+	if m.BeginTurnMock != nil {
+		if err := m.BeginTurnMock(gameID, turnID); err != nil {
+			return err
+		}
+	}
+	return pick()
+}
+
+func (m *MockGameLoop) EndGameTurn(gameID, turnID string) {
 	m.EndGameTurnCalled = true
 	if m.EndGameTurnMock != nil {
-		m.EndGameTurnMock(gameID)
+		m.EndGameTurnMock(gameID, turnID)
 	}
 }
 

@@ -269,9 +269,19 @@
     keys[to].focus();
   });
 
+  // Within a turn htmx keeps the picker when it replaces .root (hx-preserve),
+  // except for how far it was scrolled.
+  let scrolled = 0;
+  document.addEventListener("htmx:beforeSwap", () => {
+    scrolled = picker()?.querySelector(".picker-grid").scrollTop ?? 0;
+  });
+
   // htmx fires this for the first page and for every swapped-in .root.
   document.addEventListener("htmx:load", (event) => {
-    if (event.target.matches?.(".picker, :has(.picker)")) setup();
+    if (!event.target.matches?.(".picker, :has(.picker)")) return;
+    const grid = picker().querySelector(".picker-grid");
+    if (grid.firstChild) grid.scrollTop = scrolled;
+    else setup();
   });
 
   load().catch(() => {}); // warm the cache before this player's turn
