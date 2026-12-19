@@ -150,12 +150,14 @@
   }
 
   async function setup() {
-    if (!picker()) return;
+    const kept = before.turn === picker().dataset.turn ? before : {};
+    if (kept.query) picker().querySelector(".picker-search").value = kept.query;
     try {
       await load();
       if (!picker()) return;
       tab ||= recents().length ? RECENT : groups[0].name;
       draw();
+      picker().querySelector(".picker-grid").scrollTop = kept.scrolled ?? 0;
     } catch {
       const grid = picker()?.querySelector(".picker-grid");
       if (grid) grid.textContent = "Couldn't load the emojis. Reload the page to try again.";
@@ -269,19 +271,22 @@
     keys[to].focus();
   });
 
-  // Within a turn htmx keeps the picker when it replaces .root (hx-preserve),
-  // except for how far it was scrolled.
-  let scrolled = 0;
+  // A redraw of .root within the turn keeps the search and the scroll position.
+  // The open tab stays for the whole game, and htmx restores the focus.
+  let before = {};
   document.addEventListener("htmx:beforeSwap", () => {
-    scrolled = picker()?.querySelector(".picker-grid").scrollTop ?? 0;
+    const root = picker();
+    if (!root) return;
+    before = {
+      turn: root.dataset.turn,
+      query: root.querySelector(".picker-search").value,
+      scrolled: root.querySelector(".picker-grid").scrollTop,
+    };
   });
 
   // htmx fires this for the first page and for every swapped-in .root.
   document.addEventListener("htmx:load", (event) => {
-    if (!event.target.matches?.(".picker, :has(.picker)")) return;
-    const grid = picker().querySelector(".picker-grid");
-    if (grid.firstChild) grid.scrollTop = scrolled;
-    else setup();
+    if (event.target.matches?.(".picker, :has(.picker)")) setup();
   });
 
   load().catch(() => {}); // warm the cache before this player's turn

@@ -176,9 +176,10 @@
 
       <section class="chat">
         {{ if $telling }}
-          {{/* Filled and driven by emoji-picker.js. Like a typed guess, its state
-               survives a page refresh within the turn. */}}
-          <div class="picker" id="picker-{{ .TurnID }}" hx-preserve data-hint-url="/game/{{ .GameID }}/hint">
+          {{/* Filled and driven by emoji-picker.js, which also keeps its state across
+               redraws of .root. Not hx-preserve: a pick can redraw twice, and htmx
+               would move the picker into the copy it throws away. */}}
+          <div class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint">
             <div class="picker-bar">
               <input
                 type="search"
