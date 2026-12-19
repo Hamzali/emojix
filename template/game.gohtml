@@ -50,7 +50,14 @@
           {{ template "game-over" . }}
         {{ else if .WaitingForPlayers }}
           <p class="pick-wait">Waiting for players…</p>
-          <p class="pick-wait">Share the link so a friend can join</p>
+          <p class="pick-wait">
+            {{ if not .LeftPlayers }}
+              Share the link so a friend can join
+            {{ else }}
+              {{ if gt (len .LeftPlayers) 2 }}Everyone else{{ else }}{{ range $i, $name := .LeftPlayers }}{{ if $i }} and {{ end }}<bdi>{{ $name }}</bdi>{{ end }}{{ end }} left.
+              The game goes on when they return or someone else joins.
+            {{ end }}
+          </p>
         {{ else if .TurnEnded }}
           {{ if .MaskedWord }}
             <p class="pick-prompt">The word was</p>

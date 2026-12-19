@@ -207,6 +207,11 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 			gameState.GameID = gameID
 			gameState.CurrentUserID = currentUserID
 			gameState.WaitingForPlayers = true
+			for _, p := range players {
+				if p.State == model.InactivePlayerState {
+					gameState.LeftPlayers = append(gameState.LeftPlayers, p.Nickname)
+				}
+			}
 			gameState.Leaderboard = e.buildLeaderboard(currentUserID, "", "", scores, activePlayers)
 			return gameState, nil
 		}

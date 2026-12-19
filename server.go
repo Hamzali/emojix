@@ -264,6 +264,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
 		WaitingForPlayers: gameState.WaitingForPlayers,
+		LeftPlayers:       gameState.LeftPlayers,
 		IsTeller:          gameState.IsTeller,
 		TellerNickname:    gameState.TellerNickname,
 		TellerAvatar:      gameState.TellerAvatar,
