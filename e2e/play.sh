@@ -64,7 +64,7 @@ Run these from $PWD (the first player tells first):
   playwright-cli -s=\$s screenshot
   playwright-cli -s=\$s resize 390 844                        # phone size
   playwright-cli show                                       # watch all players live
-  $0 stop
+  ./play.sh stop
 EOF
 }
 
