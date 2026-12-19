@@ -70,6 +70,14 @@ func (e *emojixUsecase) seatAbsent(s seat) {
 	}
 }
 
+// seatWatched reports whether the seat has a stream, or had one just now and
+// started a new grace period.
+func (e *emojixUsecase) seatWatched(s seat) bool {
+	e.seats.mu.Lock()
+	defer e.seats.mu.Unlock()
+	return e.seats.seats[s] != nil
+}
+
 func (e *emojixUsecase) releaseWhenGone(s seat, p *seatPresence) {
 	for {
 		e.seats.mu.Lock()
@@ -98,10 +106,14 @@ func (gmn *UserLeftNotification) GetType() string { return "left" }
 func (gmn *UserLeftNotification) GetData() string { return "" }
 
 // releaseSeat marks the player as gone and stops the others from playing a turn
-// that has become pointless. No-op if the seat is free already.
+// that has become pointless. No-op if the seat is free already or the player is
+// back.
 func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
+	if e.seatWatched(s) {
+		return nil // came back while this waited for the lock
+	}
 	if e.isFinished(ctx, s.gameID) {
 		return nil // keep who was there at the end
 	}
@@ -129,6 +141,11 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 			e.pauseGame(s.gameID)
 			return err
 		}
+	} else if e.seatWatched(s) {
+		// Came back during the release, so connected but without a seat. Loading
+		// the page again takes one, as it does after a pause. Streams opened from
+		// now on see for themselves that the seat is gone.
+		e.gameNotifier.PubAll(s.gameID, &ResyncNotification{})
 	}
 	return nil
 }
