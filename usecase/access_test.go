@@ -356,8 +356,7 @@ func TestGameState_GotItSurvivesTheTurnAndThePlayer(t *testing.T) {
 	if _, err := tb.guess("bob", "heat"); err != nil {
 		t.Fatal(err)
 	}
-	// Costs the teller points, so it has a score row too.
-	if err := tb.uc.Message(ctx, tb.gameID, "ann", "🔥"); err != nil {
+	if err := tb.uc.Message(ctx, tb.gameID, "cem", "🔥"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tb.games.SetPlayerState(ctx, tb.gameID, "bob", model.InactivePlayerState); err != nil {
@@ -370,7 +369,7 @@ func TestGameState_GotItSurvivesTheTurnAndThePlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tb.games.SetTurnWord(ctx, turn.ID, "w2", "👽"); err != nil {
+	if err := tb.games.SetTurnWord(ctx, turn.ID, "w2"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := tb.uc.GameState(ctx, tb.gameID, "cem")

@@ -37,8 +37,16 @@ type GameRepository interface {
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
-	// SetTurnWord assigns the picked word and seeds emoji_hint (typically word.Hint).
-	SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error
+	// SetTurnWord assigns the picked word and starts the turn.
+	SetTurnWord(ctx context.Context, turnID string, wordID string) error
+	// AppendTurnHint adds one emoji to the turn's board. It reports false when
+	// the board already holds max emoji, when it would hold a second country
+	// flag, or when the turn is not the running one.
+	AppendTurnHint(ctx context.Context, turnID string, emoji string, max int) (bool, error)
+	// UndoTurnHint removes the last emoji from the turn's board and
+	// ClearTurnHint removes all. Both report whether the board changed.
+	UndoTurnHint(ctx context.Context, turnID string) (bool, error)
+	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)

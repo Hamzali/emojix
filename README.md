@@ -33,6 +33,12 @@ that `dev` already applied, start over with `migrate fresh`.
 All migrate/serve/dev commands accept `-db path` (default `emojix.db`).
 `serve` and `dev` also take `-addr` (default `0.0.0.0:9000`) and `-turn`, `-pick`, `-gap` to change the game's pace.
 
+## Emoji data
+
+`emoji/emoji.json` is what the teller can pick and what the server accepts. It is generated from
+Unicode data (`emoji/LICENSE-UNICODE.txt`); the steps to rebuild it are at the top of
+`emoji/gen/main.go`.
+
 ## Stack
 
 Go, SQLite, SSE, HTMX, plain CSS/JS. See `AGENTS.md`.

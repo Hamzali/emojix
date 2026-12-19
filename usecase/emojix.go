@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 )
 
 type GameUpdateHandler = func(notifType string, data string) error
@@ -41,6 +40,10 @@ type EmojixUsecase interface {
 	// Guess records a guess. correct is true when the guess matches the word.
 	Guess(ctx context.Context, gameID string, userID string, word string) (correct bool, err error)
 	Message(ctx context.Context, gameID string, userID string, word string) error
+	// AddHint, UndoHint and ClearHint edit the teller's board for the running turn.
+	AddHint(ctx context.Context, gameID, userID, emoji string) error
+	UndoHint(ctx context.Context, gameID, userID string) error
+	ClearHint(ctx context.Context, gameID, userID string) error
 	GameState(ctx context.Context, gameID string, userID string) (model.GameState, error)
 	GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error
 	CheckPlayer(ctx context.Context, gameID, userID string) error
@@ -257,12 +260,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		return gameState, err
 	}
 
-	// Prefer the live per-turn board; fall back to word.Hint for pre-migration rows.
-	if latestTurn.EmojiHint != "" {
-		gameState.Hint = latestTurn.EmojiHint
-	} else {
-		gameState.Hint = word.Hint
-	}
+	gameState.Hints = strings.Fields(latestTurn.EmojiHint)
 	gameState.TurnStartedAt = latestTurn.StartedAt
 	gameState.TurnDuration = e.timings.Turn
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
@@ -420,13 +418,13 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 }
 
 var (
-	ErrNotTeller       = errors.New("only the teller can pick the word")
-	ErrAlreadyPicked   = errors.New("word already picked for this turn")
-	ErrInvalidOption   = errors.New("word is not one of the turn options")
-	ErrTellerEmojiOnly = errors.New("teller may only send emoji")
-	ErrEmptyMessage    = errors.New("message is empty")
-	ErrPickTooLate     = errors.New("too late to pick a word for this turn")
-	ErrPickFirst       = errors.New("pick a word before sending hints")
+	ErrNotTeller     = errors.New("only the teller can do that")
+	ErrAlreadyPicked = errors.New("word already picked for this turn")
+	ErrInvalidOption = errors.New("word is not one of the turn options")
+	ErrTellerNoChat  = errors.New("teller cannot chat, only send emoji hints")
+	ErrEmptyMessage  = errors.New("message is empty")
+	ErrPickTooLate   = errors.New("too late to pick a word for this turn")
+	ErrPickFirst     = errors.New("pick a word before sending hints")
 )
 
 type WordPickedNotification struct{}
@@ -463,13 +461,8 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 		return ErrPickTooLate
 	}
 
-	word, err := e.wordRepo.FindByID(ctx, wordID)
-	if err != nil {
-		return err
-	}
-
 	err = e.gameLoop.BeginTurn(gameID, turn.ID, func() error {
-		return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID, word.Hint)
+		return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID)
 	})
 	if errors.Is(err, service.ErrTurnOver) {
 		return ErrPickTooLate
@@ -609,7 +602,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	// Count active non-teller players who already guessed this turn. Teller
-	// rows (bonus) must not count — they are not guesses.
+	// bonus rows must not count — they are not guesses.
 	// Neither must players who left: they'd end the turn for those still guessing.
 	// Current user is about to be scored, so total after this AddScore is len+1.
 	activePlayers := e.filterActivePlayers(players)
@@ -769,26 +762,6 @@ func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepos
 	return nil
 }
 
-// IsEmojiOnly reports whether s is non-empty and contains no letters or digits
-// (emoji / symbols / spaces only). Used to keep teller chat emoji-only.
-func IsEmojiOnly(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return false
-	}
-	has := false
-	for _, r := range s {
-		if unicode.IsSpace(r) {
-			continue
-		}
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return false
-		}
-		has = true
-	}
-	return has
-}
-
 func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID string, content string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	content, err := checkContent(content)
@@ -800,22 +773,17 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 	if err != nil {
 		return err
 	}
+	// The teller speaks through the hint board only, until the game is over.
+	if turn.TellerID == userID && !e.isFinished(ctx, gameID) {
+		return ErrTellerNoChat
+	}
 
 	currPlayer, err := e.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	// After the game the last teller may chat like everyone else.
-	isTeller := turn.TellerID == userID && !e.isFinished(ctx, gameID)
-	if isTeller && turn.WordID == "" {
-		return ErrPickFirst
-	}
-	if isTeller && !IsEmojiOnly(content) {
-		return ErrTellerEmojiOnly
-	}
-	// Teller messages hold no letters, so only the others can spoil the word.
-	if !isTeller && turn.WordID != "" && !e.turnOver(turn) {
+	if turn.WordID != "" && !e.turnOver(turn) {
 		word, err := e.wordRepo.FindByID(ctx, turn.WordID)
 		if err != nil {
 			return err

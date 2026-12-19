@@ -327,15 +327,16 @@ func TestRealtime_ResyncsWhenEventsWereMissed(t *testing.T) {
 
 func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
-	host, friend := w.player(), w.player()
+	host, friend, other := w.player(), w.player(), w.player()
 	friend.join(host.newGame())
+	other.join(host.game)
 	host.pick(options(host.page())[0])
 	say := func(p *rtPlayer, text string) { p.do("POST", p.game+"/message", url.Values{"content": {text}}) }
-	say(host, "🍎")
-	page := friend.page() // already shows the first hint
-	say(host, "🍌")
+	say(other, "🍎")
+	page := friend.page() // already shows the first line
+	say(other, "🍌")
 	say(friend, "mine")
-	say(host, "🍒")
+	say(other, "🍒")
 
 	// Every reconnect of a busy chat gets lines, never a reload.
 	for range 2 {
