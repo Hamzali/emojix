@@ -151,7 +151,7 @@
             {{ template "game-word" . }}
           </div>
           {{ if gt .LetterCount 0 }}
-            <p class="word-meta">{{ .LetterCount }} letters · {{ .WordCount }} words</p>
+            <p class="word-meta">{{ .LetterCount }} letter{{ if ne .LetterCount 1 }}s{{ end }} · {{ .WordCount }} word{{ if ne .WordCount 1 }}s{{ end }}</p>
           {{ end }}
 
           {{ if .IsTeller }}
