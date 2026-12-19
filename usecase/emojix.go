@@ -45,6 +45,26 @@ type EmojixUsecase interface {
 	GameWord(ctx context.Context, gameID, userID string) (string, error)
 }
 
+// Timings are the durations that pace a game. They are configurable so e2e
+// tests can play whole games in seconds.
+type Timings struct {
+	Turn time.Duration // guessing time after the teller picks
+	Pick time.Duration // skip the teller if they don't pick in time
+	Gap  time.Duration // pause between turns
+}
+
+var DefaultTimings = Timings{
+	Turn: 60 * time.Second,
+	Pick: 10 * time.Second,
+	Gap:  5 * time.Second,
+}
+
+type Option func(*emojixUsecase)
+
+func WithTimings(t Timings) Option {
+	return func(e *emojixUsecase) { e.timings = t }
+}
+
 func NewEmojixUsecase(
 	userRepo repository.UserRepository,
 	gameRepo repository.GameRepository,
@@ -53,15 +73,20 @@ func NewEmojixUsecase(
 	gameNotifier service.GameNotifier,
 	gameLoop service.GameLoop,
 	clock service.Clock,
+	opts ...Option,
 ) EmojixUsecase {
 	uc := &emojixUsecase{
-		userRepo,
-		gameRepo,
-		wordRepo,
-		unitOfWorkFactory,
-		gameNotifier,
-		gameLoop,
-		clock,
+		userRepo:          userRepo,
+		gameRepo:          gameRepo,
+		wordRepo:          wordRepo,
+		unitOfWorkFactory: unitOfWorkFactory,
+		gameNotifier:      gameNotifier,
+		gameLoop:          gameLoop,
+		clock:             clock,
+		timings:           DefaultTimings,
+	}
+	for _, opt := range opts {
+		opt(uc)
 	}
 
 	gameLoop.SetOnTurnEndHandler(func(ctx context.Context, gameID string) {
@@ -79,6 +104,7 @@ type emojixUsecase struct {
 	gameNotifier      service.GameNotifier
 	gameLoop          service.GameLoop
 	clock             service.Clock
+	timings           Timings
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -137,11 +163,7 @@ func MaskMessage(content, word, nickname string) (display string, isSystem bool)
 	return content, false
 }
 
-const (
-	turnDuration      = time.Second * 60
-	pickDuration      = time.Second * 10 // skip teller if they don't pick
-	minPlayersToStart = 2                // host alone waits for a second player
-)
+const minPlayersToStart = 2 // host alone waits for a second player
 
 // ErrNoWords is returned when a new turn cannot be created because the word
 // repository has no words to pick from.
@@ -199,6 +221,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	if gameState.AwaitingPick {
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
+		gameState.TurnDuration = e.timings.Pick
 		if gameState.IsTeller {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
 			if err != nil {
@@ -221,6 +244,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		gameState.Hint = word.Hint
 	}
 	gameState.TurnStartedAt = latestTurn.StartedAt
+	gameState.TurnDuration = e.timings.Turn
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	// check if turn ended and decide to mask word or not
@@ -254,7 +278,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		gameWord = wordMaskRegex.ReplaceAllString(gameWord, "*")
 	}
 
-	turnEndTime := gameState.TurnStartedAt.Add(turnDuration)
+	turnEndTime := gameState.TurnStartedAt.Add(e.timings.Turn)
 	now := e.clock.Now()
 	turnTimedOut := !latestTurn.StartedAt.IsZero() && now.After(turnEndTime)
 
@@ -445,7 +469,7 @@ func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
 		log.Printf("tryStartGame newGameTurn: %v", err)
 		return
 	}
-	e.gameLoop.Start(context.Background(), gameID, turnDuration, pickDuration)
+	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
 	go e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
 }
 
@@ -687,7 +711,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
-	<-e.clock.After(5 * time.Second)
+	<-e.clock.After(e.timings.Gap)
 
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {

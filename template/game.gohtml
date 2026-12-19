@@ -44,12 +44,12 @@
               role="progressbar"
               aria-label="Pick timer"
               aria-valuemin="0"
-              aria-valuemax="10"
+              aria-valuemax="{{ .TurnDuration.Seconds }}"
             >
               <div
                 class="turn-timer-bar"
                 data-start="{{ .TurnStartedAt.UnixMilli }}"
-                data-duration="10000"
+                data-duration="{{ .TurnDuration.Milliseconds }}"
               ></div>
             </div>
             <span class="turn-timer-text" aria-hidden="true">0:10</span>
@@ -86,12 +86,12 @@
               role="progressbar"
               aria-label="Turn timer"
               aria-valuemin="0"
-              aria-valuemax="60"
+              aria-valuemax="{{ .TurnDuration.Seconds }}"
             >
               <div
                 class="turn-timer-bar"
                 data-start="{{ .TurnStartedAt.UnixMilli }}"
-                data-duration="60000"
+                data-duration="{{ .TurnDuration.Milliseconds }}"
               ></div>
             </div>
             <span class="turn-timer-text" aria-hidden="true">1:00</span>

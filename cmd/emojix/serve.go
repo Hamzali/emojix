@@ -14,14 +14,22 @@ import (
 func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	dbName := fs.String("db", "emojix.db", "sqlite file")
+	addr := fs.String("addr", "0.0.0.0:9000", "listen address")
+	t := usecase.DefaultTimings
+	fs.DurationVar(&t.Turn, "turn", t.Turn, "guessing time per turn")
+	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
+	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	localIP := getLocalIP()
-	fmt.Println("server running on http://localhost:9000...")
-	if localIP != "" {
-		fmt.Printf("server running on http://%s:9000...\n", localIP)
+	_, port, err := net.SplitHostPort(*addr)
+	if err != nil {
+		return fmt.Errorf("invalid -addr: %w", err)
+	}
+	fmt.Printf("server running on http://localhost:%s...\n", port)
+	if localIP := getLocalIP(); localIP != "" {
+		fmt.Printf("server running on http://%s:%s...\n", localIP, port)
 	}
 
 	db, err := repository.InitSqliteDB(*dbName)
@@ -29,7 +37,7 @@ func serve(args []string) error {
 		return err
 	}
 
-	emojix.NewWebServer(
+	return emojix.NewWebServer(
 		usecase.NewEmojixUsecase(
 			repository.NewUserRepository(db),
 			repository.NewGameRepository(db),
@@ -38,10 +46,10 @@ func serve(args []string) error {
 			service.NewGameNotifier(),
 			service.NewGameLoop(service.NewRealClock()),
 			service.NewRealClock(),
+			usecase.WithTimings(t),
 		),
 		emojix.NewHTMLView(),
-	).Start()
-	return nil
+	).Start(*addr)
 }
 
 func getLocalIP() string {
