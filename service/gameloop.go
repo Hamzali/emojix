@@ -9,7 +9,8 @@ import (
 )
 
 // OnTurnEndHandler is the callback type for when a turn ends.
-// It runs synchronously in the GameLoop's goroutine.
+// It runs synchronously in the GameLoop's goroutine. ctx is done once that loop
+// is stopped, also while the handler runs.
 type OnTurnEndHandler func(ctx context.Context, gameID string)
 
 // Clock interface for time-based operations. Allows deterministic testing.
@@ -267,7 +268,7 @@ func (l *gameLoop) run(ctx context.Context, gameID string, g *runningGame) {
 			return
 		}
 		if l.onTurnEnd != nil {
-			l.onTurnEnd(context.Background(), gameID)
+			l.onTurnEnd(ctx, gameID)
 		}
 	}
 }

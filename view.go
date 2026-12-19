@@ -31,6 +31,7 @@ var TellerEmojiKeyboard = []string{
 type GamePageViewParam struct {
 	GameID            string
 	Version           string // what the page shows; see stateVersion
+	TurnID            string
 	Leaderboard       []model.LeaderboardEntry
 	Messages          []model.GameStateMessage
 	MaskedWord        []string
@@ -48,6 +49,14 @@ type GamePageViewParam struct {
 	EmojiKeyboard     []string
 }
 
+// LastMessageID is the newest chat line on the page, empty if there is none.
+func (p GamePageViewParam) LastMessageID() string {
+	if len(p.Messages) == 0 {
+		return ""
+	}
+	return p.Messages[len(p.Messages)-1].ID
+}
+
 type GameWordViewParam struct {
 	MaskedWord []string
 }
@@ -59,7 +68,8 @@ type GameLeaderboardViewParam struct {
 type GameMsgViewParam = model.GameStateMessage
 
 type View interface {
-	renderErrorPage(wr io.Writer) error
+	// renderErrorPage shows msg, or a generic apology when it is empty.
+	renderErrorPage(wr io.Writer, msg string) error
 
 	renderIndexPage(wr io.Writer, params IndexPageViewParam) error
 
@@ -139,6 +149,6 @@ func (v *htmlView) renderGameWord(wr io.Writer, params GameWordViewParam) error 
 	return v.gameWordTemplate.Execute(wr, params)
 }
 
-func (v *htmlView) renderErrorPage(wr io.Writer) error {
-	return v.errorPageTemplate.Execute(wr, nil)
+func (v *htmlView) renderErrorPage(wr io.Writer, msg string) error {
+	return v.errorPageTemplate.Execute(wr, msg)
 }

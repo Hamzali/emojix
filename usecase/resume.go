@@ -21,6 +21,13 @@ type GamePausedNotification struct{}
 func (n *GamePausedNotification) GetType() string { return "paused" }
 func (n *GamePausedNotification) GetData() string { return "" }
 
+// pauseGame stops the game until tryStartGame finds enough players again.
+// Callers hold startMu.
+func (e *emojixUsecase) pauseGame(gameID string) {
+	e.gameLoop.StopGame(gameID)
+	e.gameNotifier.PubAll(gameID, &GamePausedNotification{})
+}
+
 // playerConnected runs on every new event stream. After a server restart the
 // stored seats say nothing about who is still there, so it resumes the game
 // once enough seated players are connected and frees the seats of those who
@@ -37,25 +44,15 @@ func (e *emojixUsecase) playerConnected(ctx context.Context, gameID string) {
 	}
 
 	connected := e.gameNotifier.Subs(gameID)
-	absent := []string{}
+	present := 0
 	for _, p := range seated {
-		if !slices.Contains(connected, p.ID) {
-			absent = append(absent, p.ID)
+		if slices.Contains(connected, p.ID) {
+			present++
+		} else {
+			e.seatAbsent(seat{gameID, p.ID})
 		}
 	}
-
-	if len(absent) > 0 {
-		go func() {
-			<-e.clock.After(e.timings.Rejoin)
-			for _, id := range absent {
-				// No-op for those who reconnected meanwhile.
-				if err := e.KickInactiveUser(context.Background(), gameID, id); err != nil {
-					log.Printf("failed to free the seat of an absent player: %v", err)
-				}
-			}
-		}()
-	}
-	if len(seated)-len(absent) >= minPlayersToStart {
+	if present >= minPlayersToStart {
 		e.tryStartGame(ctx, gameID)
 	}
 }

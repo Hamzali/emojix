@@ -7,7 +7,7 @@ import (
 
 func TestGameMsgNotification_ContentSurvives(t *testing.T) {
 	for _, content := range []string{"hello, world", "a,b,c,d", "forged,1", "two\r\nlines", `"quoted" <b>`, "🍎,🍌"} {
-		n := &usecase.GameMsgNotification{UserID: "u", Nickname: "Nick,name", Content: content}
+		n := &usecase.GameMsgNotification{ID: "m", UserID: "u", Nickname: "Nick,name", Content: content}
 		assertMsg(t, n, *n)
 	}
 }

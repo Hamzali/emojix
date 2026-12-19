@@ -103,7 +103,6 @@ func (s lateStream) GameUpdates(ctx context.Context, _, _ string, send usecase.G
 
 func TestServe_readTimeoutSparesStreams(t *testing.T) {
 	srv := NewWebServer(lateStream{delay: 600 * time.Millisecond}, NewHTMLView())
-	srv.kickDelay = time.Hour
 	srv.readTimeout = 200 * time.Millisecond
 	addr, _, _ := startServer(t, srv)
 
@@ -159,7 +158,6 @@ func (idleStream) GameUpdates(ctx context.Context, _, _ string, _ usecase.GameUp
 
 func TestServe_shutdownEndsOpenStreams(t *testing.T) {
 	srv := NewWebServer(idleStream{}, NewHTMLView())
-	srv.kickDelay = time.Hour
 	addr, shutdown, done := startServer(t, srv)
 
 	resp, err := get(t, "http://"+addr+"/game/g1/sse")

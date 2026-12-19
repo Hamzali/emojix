@@ -33,7 +33,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 			name:     "renderErrorPage",
 			contains: "Something broke",
 			render: func(buf *bytes.Buffer) error {
-				return view.renderErrorPage(buf)
+				return view.renderErrorPage(buf, "")
 			},
 		},
 		{

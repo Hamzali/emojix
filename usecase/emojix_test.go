@@ -42,27 +42,6 @@ func TestGotItMessage(t *testing.T) {
 	}
 }
 
-func TestMaskMessage(t *testing.T) {
-	t.Run("correct guess becomes system line", func(t *testing.T) {
-		got, sys := usecase.MaskMessage("Secret", "secret", "Ada")
-		if !sys {
-			t.Fatal("expected isSystem")
-		}
-		if got != "Ada got it!" {
-			t.Errorf("display = %q", got)
-		}
-	})
-	t.Run("normal chat unchanged", func(t *testing.T) {
-		got, sys := usecase.MaskMessage("hello", "secret", "Ada")
-		if sys {
-			t.Fatal("expected not system")
-		}
-		if got != "hello" {
-			t.Errorf("display = %q", got)
-		}
-	})
-}
-
 // assertGameState reports every mismatch between the expected and actual
 // GameState, not just the first one.
 func assertGameState(t *testing.T, expectedGameState model.GameState, gameState model.GameState) {
@@ -572,7 +551,7 @@ func TestGameUpdates(t *testing.T) {
 			name:     "msg",
 			notif:    &usecase.GameMsgNotification{UserID: "u1", Nickname: "n1", Content: "hi"},
 			wantType: "msg",
-			wantData: `{"UserID":"u1","Nickname":"n1","Content":"hi","IsSystem":false}`,
+			wantData: `{"ID":"","UserID":"u1","Nickname":"n1","Content":"hi","IsSystem":false}`,
 		},
 		{
 			name:     "guessed",
@@ -1043,6 +1022,7 @@ func TestGuess(t *testing.T) {
 	// baseGameRepo wires the latest turn + a SendMessage that returns a message.
 	baseGameRepo := func() *repotest.MockGameRepository {
 		return &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				assertCalledWith(t, "GameID", gameID, id)
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
@@ -1055,7 +1035,6 @@ func TestGuess(t *testing.T) {
 
 	t.Run("wrong guess publishes raw content after commit and scores nothing", func(t *testing.T) {
 		mgr := baseGameRepo()
-		mgr.GetPlayersMock = func(ctx context.Context, id string) ([]model.Player, error) { return nil, nil }
 		mgr.GetScoresMock = func(ctx context.Context, id string) ([]model.Score, error) { return nil, nil }
 		mur := &repotest.MockUserRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.User, error) {
@@ -1235,7 +1214,7 @@ func TestGuess(t *testing.T) {
 		}
 	})
 
-	t.Run("duplicate correct guess is idempotent (no second score / no guessed notif / no EndGameTurn)", func(t *testing.T) {
+	t.Run("duplicate correct guess is rejected (nothing stored, no second score, no pub, no EndGameTurn)", func(t *testing.T) {
 		mgr := baseGameRepo()
 		mgr.GetPlayersMock = func(ctx context.Context, id string) ([]model.Player, error) {
 			return []model.Player{
@@ -1263,11 +1242,11 @@ func TestGuess(t *testing.T) {
 		}
 		uc, uow := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
-		if _, err := uc.Guess(context.Background(), gameID, userID, theWord); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if _, err := uc.Guess(context.Background(), gameID, userID, theWord); !errors.Is(err, usecase.ErrAlreadyGuessed) {
+			t.Fatalf("err = %v, want ErrAlreadyGuessed", err)
 		}
-		if !uow.CommitCalled {
-			t.Error("expected Commit to be called (SendMessage write must be committed)")
+		if uow.CommitCalled {
+			t.Error("a duplicate guess must not be committed")
 		}
 		if mgr.AddScoreCalled {
 			t.Error("AddScoreCalled must be false on duplicate guess")
@@ -1298,6 +1277,7 @@ func TestGuess(t *testing.T) {
 
 	t.Run("GetLatestTurn fails propagates without writes or pub", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, errors.New("turn fetch failed")
 			},
@@ -1426,6 +1406,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("happy path persists and pubs raw content; ParseData round-trips", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				assertCalledWith(t, "GameID", gameID, id)
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID}, nil
@@ -1459,39 +1440,9 @@ func TestMessage(t *testing.T) {
 		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "hello"})
 	})
 
-	t.Run("content equal to the secret word is published unmasked", func(t *testing.T) {
-		// NOTE: Message deliberately does NOT mask chat content, even when it
-		// equals the secret word. This is a game-integrity gap (a user can
-		// type the literal word and it is broadcast unmasked). Pinning current
-		// behavior here; masking is a behavior decision tracked as backlog.
-		// TODO(backlog): mask chat content matching the secret word in Message.
-		mgr := &repotest.MockGameRepository{
-			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
-				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
-			},
-			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				return model.Message{ID: "m-1"}, nil
-			},
-		}
-		// Provided for documentation; Message does not consult the word repo.
-		mwr := &repotest.MockWordRepository{
-			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "w-1", Word: "Secret"}, nil
-			},
-		}
-		pubCh := make(chan service.GameNotification, 1)
-		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
-		uc := usecase.NewEmojixUsecase(murFor("Nick1", nil), mgr, mwr, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
-
-		if err := uc.Message(context.Background(), gameID, userID, "Secret"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		n := drainPub(t, pubCh, 1)[0]
-		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "Secret"})
-	})
-
 	t.Run("GetLatestTurn fails propagates without SendMessage or pub", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, errors.New("turn failed")
 			},
@@ -1516,6 +1467,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("userRepo.FindByID fails propagates without SendMessage or pub", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID}, nil
 			},
@@ -1540,6 +1492,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("SendMessage fails propagates without pub", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID}, nil
 			},
@@ -1560,6 +1513,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("empty content rejected", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				t.Error("must not load turn for empty message")
 				return model.GameTurn{}, nil
@@ -1574,6 +1528,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("teller cannot message before picking a word", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, ID: turnID, WordID: ""}, nil
 			},
@@ -1592,6 +1547,7 @@ func TestMessage(t *testing.T) {
 	t.Run("teller emoji message takes penalty from current-turn points only", func(t *testing.T) {
 		var gotScore int
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
 			},
@@ -1632,6 +1588,7 @@ func TestMessage(t *testing.T) {
 	t.Run("teller emoji penalty clamps to remaining turn points", func(t *testing.T) {
 		var gotScore int
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
 			},
@@ -1657,6 +1614,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("teller emoji with zero turn points applies no penalty", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
 			},
@@ -1682,6 +1640,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("teller text message rejected without send or score", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
 			},
@@ -1707,6 +1666,7 @@ func TestMessage(t *testing.T) {
 
 	t.Run("guesser free text does not apply score penalty", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID}, nil
 			},
@@ -1929,6 +1889,7 @@ func TestGameWord(t *testing.T) {
 
 	t.Run("not guessed returns masked word", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
 			},
@@ -1950,6 +1911,7 @@ func TestGameWord(t *testing.T) {
 
 	t.Run("guessed returns raw word", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
 			},
@@ -1968,12 +1930,9 @@ func TestGameWord(t *testing.T) {
 		}
 	})
 
-	t.Run("non-word chars leak unmasked through the regex", func(t *testing.T) {
-		// The mask regex is `\w`, so spaces/punctuation/emoji are not replaced.
-		// This documents the limitation; a better masking scheme is backlog.
-		// TODO(backlog): replace the `\w`-based mask with a scheme that hides
-		// the whole word regardless of character class.
+	t.Run("symbols and spaces stay visible", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
 			},
@@ -1992,6 +1951,7 @@ func TestGameWord(t *testing.T) {
 
 	t.Run("GetLatestTurn fails returns empty string and error", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, errors.New("turn failed")
 			},
@@ -2008,6 +1968,7 @@ func TestGameWord(t *testing.T) {
 
 	t.Run("wordRepo.FindByID fails returns empty string and error", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
 			},
@@ -2029,6 +1990,7 @@ func TestGameWord(t *testing.T) {
 
 	t.Run("GetScores fails returns empty string and error", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(userID),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{ID: turnID, WordID: wordID, TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
 			},
@@ -2115,7 +2077,7 @@ func TestOnTurnEnd(t *testing.T) {
 			PubAllMock: func(g string, n service.GameNotification) {
 				assertCalledWith(t, "GameID", gameID, g)
 				switch n.GetType() {
-				case "turnended", "newturn":
+				case "turnended", "newturn", "paused":
 				default:
 					t.Errorf("PubAll notif type: got %q", n.GetType())
 				}
@@ -2209,8 +2171,8 @@ func TestOnTurnEnd(t *testing.T) {
 		)
 		runHandler(t, gl, clock)
 
-		if m.pubAllCount != 1 {
-			t.Errorf("PubAll count: got %d, want 1", m.pubAllCount)
+		if m.pubAllCount != 2 {
+			t.Errorf("PubAll count: got %d, want 2 (turnended+paused)", m.pubAllCount)
 		}
 		if m.addTurnCount != 2 {
 			t.Errorf("AddTurn count: got %d, want 2", m.addTurnCount)
@@ -2237,8 +2199,8 @@ func TestOnTurnEnd(t *testing.T) {
 		)
 		runHandler(t, gl, clock)
 
-		if m.pubAllCount != 1 {
-			t.Errorf("PubAll count: got %d, want 1", m.pubAllCount)
+		if m.pubAllCount != 2 {
+			t.Errorf("PubAll count: got %d, want 2 (turnended+paused)", m.pubAllCount)
 		}
 		if m.unusedCount != 2 {
 			t.Errorf("GetUnusedByList count: got %d, want 2", m.unusedCount)
@@ -2304,6 +2266,7 @@ func TestPickWord(t *testing.T) {
 
 	t.Run("seeds emoji_hint from word.Hint and begins turn", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(tellerID, "not-teller"),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return baseTurn, nil
 			},
@@ -2369,6 +2332,7 @@ func TestPickWord(t *testing.T) {
 		turn := baseTurn
 		turn.CreatedAt = clock.Now()
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock:    seated(tellerID),
 			GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return turn, nil },
 		}
 		mwr := &repotest.MockWordRepository{
@@ -2386,6 +2350,7 @@ func TestPickWord(t *testing.T) {
 
 	t.Run("rejects non-teller", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
+			GetPlayersMock: seated(tellerID, "not-teller"),
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return baseTurn, nil
 			},

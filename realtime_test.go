@@ -7,6 +7,7 @@ import (
 	"emojix/repository"
 	"emojix/service"
 	"emojix/usecase"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -34,12 +35,11 @@ type rtWorld struct {
 func newRtWorld(t *testing.T, timings usecase.Timings) *rtWorld {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "rt.db")
-	// Pragmas in the DSN apply to every pooled connection.
-	db, err := repository.InitSqliteDB(path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	db, err := repository.InitSqliteDB(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := repository.NewSQLiteMigrator(db, database.FS)
+	m, err := repository.NewSQLiteMigrator(db, DatabaseFS())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func (w *rtWorld) boot() {
 	uc := usecase.NewEmojixUsecase(repository.NewUserRepository(w.db), repository.NewGameRepository(w.db),
 		repository.NewWordRepository(w.db), repository.NewUnitOfWorkFactory(w.db), w.gn,
 		w.loop, service.NewRealClock(), usecase.WithTimings(w.timings))
-	w.ts = httptest.NewServer((&webServer{view: NewHTMLView(), emojixUsecase: uc, kickDelay: w.timings.Rejoin}).mux())
+	w.ts = httptest.NewServer((&webServer{view: NewHTMLView(), emojixUsecase: uc}).mux())
 }
 
 func (w *rtWorld) shutdown() {
@@ -147,7 +147,7 @@ func (p *rtPlayer) connect(page string) *rtStream {
 		t.Fatal("page has no event stream")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "GET", p.w.ts.URL+m[1], nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", p.w.ts.URL+html.UnescapeString(m[1]), nil)
 	for _, c := range p.cookies {
 		req.AddCookie(c)
 	}
@@ -325,6 +325,32 @@ func TestRealtime_ResyncsWhenEventsWereMissed(t *testing.T) {
 	}
 }
 
+func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
+	host, friend := w.player(), w.player()
+	friend.join(host.newGame())
+	host.pick(options(host.page())[0])
+	say := func(p *rtPlayer, text string) { p.do("POST", p.game+"/message", url.Values{"content": {text}}) }
+	say(host, "🍎")
+	page := friend.page() // already shows the first hint
+	say(host, "🍌")
+	say(friend, "mine")
+	say(host, "🍒")
+
+	// Every reconnect of a busy chat gets lines, never a reload.
+	for range 2 {
+		events := friend.connect(page)
+		events.next("init")
+		for _, want := range []string{"🍌", "🍒"} {
+			e := <-events.events
+			if e.typ != "msg" || !strings.Contains(e.data, want) || !strings.Contains(e.data, "data-id=") {
+				t.Errorf("got %q %q, want the missed line %q", e.typ, e.data, want)
+			}
+		}
+		events.close()
+	}
+}
+
 func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: 300 * time.Millisecond})
 	host, friend, ghost := w.player(), w.player(), w.player()
@@ -361,8 +387,11 @@ func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 		t.Errorf("active players = %d, want 2", n)
 	}
 
-	// The ghost's page wakes up much later: it is told to reload, which seats it.
-	ghost.connect(hostPage).next("resync")
+	// The ghost's page wakes up much later: the stream is refused, which makes
+	// the page reload, and that seats it again.
+	if code, _, _ := ghost.do("GET", ghost.game+"/sse", nil); code != http.StatusForbidden {
+		t.Errorf("ghost stream status = %d, want 403", code)
+	}
 	if code, loc, _ := ghost.do("GET", ghost.game, nil); code != http.StatusFound || loc != ghost.game {
 		t.Errorf("ghost reload = %d %q, want rejoin", code, loc)
 	}
