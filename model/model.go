@@ -33,7 +33,7 @@ type GameTurn struct {
 	EmojiHint string // live emoji board; seeded from word.hint on pick
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
-	EndedAt   time.Time // set only when everyone guessed before the time was up
+	EndedAt   time.Time // set only when the turn was cut short: all guessed, or players left
 }
 
 type Score struct {

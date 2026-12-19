@@ -118,15 +118,18 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	}
 	e.gameNotifier.Pub(s.gameID, s.userID, &UserLeftNotification{})
 
+	if err := e.endPointlessTurn(ctx, s.gameID, others); err != nil {
+		log.Printf("failed to end the turn of game %q: %v", s.gameID, err)
+	}
 	if len(others) < minPlayersToStart {
 		e.pauseGame(s.gameID)
-		return nil
 	}
-	return e.endTurnIfSolved(ctx, s.gameID, others)
+	return nil
 }
 
-// endTurnIfSolved ends the turn if nobody is left who still has to guess.
-func (e *emojixUsecase) endTurnIfSolved(ctx context.Context, gameID string, active []model.Player) error {
+// endPointlessTurn ends the running turn if too few players are left to play it,
+// or nobody who still has to guess.
+func (e *emojixUsecase) endPointlessTurn(ctx context.Context, gameID string, active []model.Player) error {
 	if !e.gameLoop.Running(gameID) {
 		return nil
 	}
@@ -141,14 +144,18 @@ func (e *emojixUsecase) endTurnIfSolved(ctx context.Context, gameID string, acti
 	if err != nil {
 		return err
 	}
-	for _, p := range active {
-		if p.ID != turn.TellerID && !solvedTurn(scores, turn.ID, p.ID) {
-			return nil
-		}
+	stillGuessing := slices.ContainsFunc(active, func(p model.Player) bool {
+		return p.ID != turn.TellerID && !solvedTurn(scores, turn.ID, p.ID)
+	})
+	pausing := len(active) < minPlayersToStart
+	if stillGuessing && !pausing {
+		return nil
 	}
 	if err := e.gameRepo.EndTurn(ctx, turn.ID); err != nil {
 		return err
 	}
-	e.gameLoop.EndGameTurn(gameID, turn.ID)
+	if !pausing { // pausing stops the whole loop
+		e.gameLoop.EndGameTurn(gameID, turn.ID)
+	}
 	return nil
 }

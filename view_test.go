@@ -218,3 +218,14 @@ func TestRenderGamePageStatusChromeDetails(t *testing.T) {
 		}
 	}
 }
+
+// A half-typed guess survives a page refresh but must not reach the next turn.
+func TestRenderGamePage_GuessBoxBelongsToTheTurn(t *testing.T) {
+	var buf bytes.Buffer
+	if err := NewHTMLView().renderGamePage(&buf, GamePageViewParam{GameID: "g", TurnID: "turn-7"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `id="guess-field-turn-7" hx-preserve`) {
+		t.Error("guess box is not preserved per turn")
+	}
+}

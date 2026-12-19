@@ -8,6 +8,7 @@ import (
 	"emojix/service"
 	"emojix/service/servicetest"
 	"emojix/usecase"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -206,12 +207,26 @@ func TestSeats_LastOpponentLeavingPausesAtOnce(t *testing.T) {
 	if !g.state(g.players[0]).WaitingForPlayers || g.loop.Running(g.id) {
 		t.Error("remaining player is not waiting")
 	}
+	if events := g.seen(); len(events) != 0 {
+		t.Errorf("events after the pause: %v", events)
+	}
 
 	if err := g.uc.JoinGame(context.Background(), g.id, g.players[1]); err != nil {
 		t.Fatal(err)
 	}
 	if !g.loop.Running(g.id) {
 		t.Error("game did not resume when the player came back")
+	}
+}
+
+func TestSeats_NoGuessScoresAfterTellerLeft(t *testing.T) {
+	g := newSeatGame(t, 2)
+	g.pick()
+	word := g.state(g.players[0]).Word
+	g.close(g.players[0])
+	g.pass(grace)
+	if _, err := g.uc.Guess(context.Background(), g.id, g.players[1], word); !errors.Is(err, usecase.ErrTurnOver) {
+		t.Errorf("guess in a paused game = %v, want ErrTurnOver", err)
 	}
 }
 
