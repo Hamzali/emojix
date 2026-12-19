@@ -128,6 +128,18 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	if len(others) == seated {
 		return nil
 	}
+	if len(others) == 1 {
+		// The last one waits only if this player or they still have a turn: a lost
+		// connection must not cost it. Who left earlier is not waited for. If this
+		// fails the seat stays taken, so the next page to connect leads here again.
+		over, err := e.noTurnsLeft(ctx, s.gameID, e.filterActivePlayers(players))
+		if err != nil {
+			return err
+		}
+		if over {
+			return e.finishGame(ctx, s.gameID)
+		}
+	}
 	if err := e.gameRepo.SetPlayerState(ctx, s.gameID, s.userID, model.InactivePlayerState); err != nil {
 		return err
 	}
@@ -137,10 +149,7 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 		log.Printf("failed to end the turn of game %q: %v", s.gameID, err)
 	}
 	if len(others) < minPlayersToStart {
-		if err := e.pauseOrFinish(ctx, s.gameID); err != nil {
-			e.pauseGame(s.gameID)
-			return err
-		}
+		e.pauseGame(s.gameID)
 	} else if e.seatWatched(s) {
 		// Came back during the release, so connected but without a seat. Loading
 		// the page again takes one, as it does after a pause. Streams opened from

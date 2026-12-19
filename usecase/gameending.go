@@ -102,27 +102,23 @@ func currentRound(told map[string]int) int {
 	return round
 }
 
-// pauseOrFinish is for when too few players are left to go on. It waits as long
-// as anyone has a round left to tell, also those who left: a lost connection
-// must not cost them their turn. Callers hold startMu.
-func (e *emojixUsecase) pauseOrFinish(ctx context.Context, gameID string) error {
+// noTurnsLeft reports whether the game is over for these players: each of them
+// told all rounds, the words ran out, or the turn cap is reached.
+func (e *emojixUsecase) noTurnsLeft(ctx context.Context, gameID string, players []model.Player) (bool, error) {
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	players, err := e.gameRepo.GetPlayers(ctx, gameID)
+	unused, err := e.wordRepo.GetUnusedByList(ctx, game.ListID, gameID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	turns, err := e.gameRepo.CountTurnsByTeller(ctx, gameID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if _, more := nextTeller(players, roundsTold(players, turns), game.Rounds, ""); !more {
-		return e.finishGame(ctx, gameID)
-	}
-	e.pauseGame(gameID)
-	return nil
+	_, more := nextTeller(players, roundsTold(players, turns), game.Rounds, "")
+	return !more || len(unused) == 0 || tooManyTurns(turns, game.Rounds), nil
 }
 
 // finishGame persists the end before stopping the loop; on error the loop still
@@ -165,7 +161,7 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	if err != nil {
 		return state, err
 	}
-	state.Spectator = e.isPlayerInGame(currentUserID, e.filterActivePlayers(players)) != nil
+	state.Spectator = e.isPlayerInGame(currentUserID, players) != nil
 
 	scores, err := e.gameRepo.GetScores(ctx, game.ID)
 	if err != nil {
@@ -223,6 +219,9 @@ func rank(sorted []model.LeaderboardEntry) []model.Standing {
 func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	game, err := e.gameRepo.FindByID(ctx, gameID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrGameNotFound
+	}
 	if err != nil {
 		return "", err
 	}
@@ -236,7 +235,7 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	if err != nil {
 		return "", err
 	}
-	if err := e.isPlayerInGame(userID, e.filterActivePlayers(players)); err != nil {
+	if err := e.isPlayerInGame(userID, players); err != nil {
 		return "", err
 	}
 

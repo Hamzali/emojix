@@ -132,6 +132,6 @@ type GameState struct {
 
 	Finished   bool
 	Standings  []Standing // final ranking, only when Finished
-	Spectator  bool       // looks at a finished game without having been in it at the end
+	Spectator  bool       // looks at a finished game they never played in
 	NextGameID string
 }

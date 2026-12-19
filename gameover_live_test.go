@@ -54,4 +54,8 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 		t.Fatalf("rematch = %q", next)
 	}
 	bob.connect(page).next("resync")
+
+	if code, _, _ := bob.do("POST", "/game/unknown/again", url.Values{}); code != 404 {
+		t.Errorf("rematch of an unknown game: status %d, want 404", code)
+	}
 }

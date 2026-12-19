@@ -122,7 +122,7 @@ func (g *seatGame) close(player string) { g.streams[player]() }
 func (g *seatGame) pass(d time.Duration) {
 	time.Sleep(10 * time.Millisecond)
 	g.clock.Advance(d)
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 }
 
 func (g *seatGame) active(player string) bool {

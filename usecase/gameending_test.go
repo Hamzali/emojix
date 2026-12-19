@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,6 +27,23 @@ type endingGame struct {
 	loop   *servicetest.MockGameLoop
 	events chan string
 	id     string
+
+	online     []string // who has an event stream
+	rejoin     time.Duration
+	failFinish atomic.Bool
+}
+
+// flakyRepo fails to store the end of a game while failFinish is set.
+type flakyRepo struct {
+	repository.GameRepository
+	g *endingGame
+}
+
+func (r flakyRepo) FinishGame(ctx context.Context, gameID string) error {
+	if r.g.failFinish.Load() {
+		return errors.New("disk full")
+	}
+	return r.GameRepository.FinishGame(ctx, gameID)
 }
 
 var ctx = context.Background()
@@ -45,7 +63,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 	if err := migrator.UpCmd(); err != nil {
 		t.Fatal(err)
 	}
-	g := &endingGame{t: t, db: db}
+	g := &endingGame{t: t, db: db, rejoin: time.Millisecond}
 	g.exec("INSERT INTO word_lists (id, title) VALUES ('l', 'List')")
 	for i := range words {
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
@@ -67,6 +85,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 
 // boot starts a new server process on the same database.
 func (g *endingGame) boot() {
+	g.online = []string{"ann", "bob", "cat", "stranger"}
 	events := make(chan string, 100)
 	g.events = events
 	var mu sync.Mutex
@@ -84,11 +103,11 @@ func (g *endingGame) boot() {
 			close(lost) // see connect
 			return lost, func() {}
 		},
-		SubsMock: func(string) []string { return []string{"ann", "bob", "cat", "stranger"} },
+		SubsMock: func(string) []string { return g.online },
 	}
-	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), repository.NewGameRepository(g.db),
+	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), flakyRepo{repository.NewGameRepository(g.db), g},
 		repository.NewWordRepository(g.db), repository.NewUnitOfWorkFactory(g.db), notifier, g.loop,
-		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute, Rejoin: time.Millisecond}))
+		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute, Rejoin: g.rejoin}))
 }
 
 func (g *endingGame) exec(query string, args ...any) {
@@ -320,7 +339,7 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 		g := newEndingGame(t, 9, 1, "ann", "bob")
 		g.endTurn()
 		word := g.pick("bob")
-		g.drop("bob")
+		g.connect("bob")
 		g.waitFor("gameover")
 		if g.loop.Running(g.id) {
 			t.Error("loop still runs")
@@ -331,6 +350,38 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 		if s := g.state("ann"); !s.Finished || len(s.Standings) != 2 {
 			t.Errorf("finished=%v standings=%v, want the end with both ranked", s.Finished, s.Standings)
 		}
+	})
+
+	// Bob is the last to leave and has no turn left either.
+	for name, play := range map[string]func(g *endingGame){
+		"a third left before telling":                 func(g *endingGame) { g.drop("cat"); g.endTurn(); g.pick("bob") },
+		"a third left without telling after two told": func(g *endingGame) { g.endTurn(); g.drop("cat") },
+	} {
+		t.Run("finishes although "+name, func(t *testing.T) {
+			g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+			play(g)
+			g.connect("bob")
+			g.waitFor("gameover")
+			if s := g.state("ann"); !s.Finished || len(s.Standings) != 3 {
+				t.Errorf("finished=%v standings=%v", s.Finished, s.Standings)
+			}
+		})
+	}
+
+	t.Run("finishes when no word is left for whoever is missing", func(t *testing.T) {
+		g := newEndingGame(t, 1, 5, "ann", "bob")
+		g.pick("ann")
+		g.connect("bob")
+		g.waitFor("gameover")
+	})
+
+	t.Run("finishes at the turn cap", func(t *testing.T) {
+		g := newEndingGame(t, 9, 1, "ann", "bob")
+		for i := range 9 {
+			g.exec("INSERT INTO game_turns (id, game_id, teller_id, option_a, option_b, option_c, created_at) SELECT ?, game_id, 'gone', option_a, option_b, option_c, created_at - 1 FROM game_turns LIMIT 1", fmt.Sprint("old", i))
+		}
+		g.connect("bob")
+		g.waitFor("gameover")
 	})
 
 	t.Run("two who stay do not wait for a third", func(t *testing.T) {
@@ -379,6 +430,74 @@ func TestRestartInTheLastTurnFinishesTheGame(t *testing.T) {
 	}
 	if _, err := g.uc.Guess(ctx, g.id, "ann", word); !errors.Is(err, usecase.ErrTurnOver) {
 		t.Errorf("guess in the cut off turn: %v, want ErrTurnOver", err)
+	}
+}
+
+// The game must neither hang nor go on when its end can't be stored; the next
+// page that connects tries again.
+func TestUnsavedEndIsSavedOnReconnect(t *testing.T) {
+	t.Run("both still here", func(t *testing.T) {
+		g := newEndingGame(t, 9, 1, "ann", "bob")
+		g.rejoin = time.Hour // no seat is released, so only connecting can do it
+		g.boot()
+		g.endTurn()
+		turns := g.turns()
+		g.failFinish.Store(true)
+		g.endTurn()
+		g.waitFor("paused") // makes the pages reload
+		g.connect("ann")    // tryStartGame fails as well
+		if g.state("ann").Finished || g.loop.Running(g.id) {
+			t.Fatalf("finished=%v running=%v after a failed finish", g.state("ann").Finished, g.loop.Running(g.id))
+		}
+		g.failFinish.Store(false)
+		g.connect("ann")
+		g.waitFor("gameover")
+		if g.turns() != turns {
+			t.Error("a turn was added")
+		}
+	})
+
+	t.Run("only one still here", func(t *testing.T) {
+		g := newEndingGame(t, 9, 1, "ann", "bob")
+		g.endTurn()
+		g.failFinish.Store(true)
+		g.connect("bob")
+		time.Sleep(50 * time.Millisecond)
+		if g.state("ann").Finished {
+			t.Fatal("the end was not stored")
+		}
+		g.boot()
+		g.online = []string{"ann"}
+		g.failFinish.Store(false)
+		g.connect("ann")
+		g.waitFor("gameover")
+	})
+}
+
+// Losing the seat during the last turn must not cost the rematch.
+func TestWhoPlayedKeepsTheFinalScreenWithoutASeat(t *testing.T) {
+	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+	g.endTurn()
+	g.endTurn()
+	g.drop("bob")
+	if err := g.uc.CheckPlayer(ctx, g.id, "bob"); !errors.Is(err, usecase.ErrUserNotInGame) {
+		t.Errorf("before the end: %v, want ErrUserNotInGame", err)
+	}
+	g.endTurn()
+	if s := g.state("bob"); !s.Finished || s.Spectator {
+		t.Fatalf("finished=%v spectator=%v", s.Finished, s.Spectator)
+	}
+	if err := g.uc.CheckPlayer(ctx, g.id, "bob"); err != nil {
+		t.Errorf("live updates after the end: %v", err)
+	}
+	if err := g.uc.CheckPlayer(ctx, g.id, "stranger"); !errors.Is(err, usecase.ErrUserNotInGame) {
+		t.Errorf("stranger: %v, want ErrUserNotInGame", err)
+	}
+	if _, err := g.uc.PlayAgain(ctx, g.id, "bob"); err != nil {
+		t.Errorf("PlayAgain: %v", err)
+	}
+	if _, err := g.uc.PlayAgain(ctx, "nope", "bob"); !errors.Is(err, usecase.ErrGameNotFound) {
+		t.Errorf("unknown game: %v, want ErrGameNotFound", err)
 	}
 }
 
