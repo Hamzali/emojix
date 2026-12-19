@@ -240,7 +240,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
 		gameState.TurnDuration = e.timings.Pick
-		if e.clock.Now().After(latestTurn.CreatedAt.Add(e.timings.Pick)) {
+		if e.pickExpired(latestTurn) {
 			// Too late to pick: between turns, so no options either.
 			gameState.TurnEnded = true
 			return gameState, nil
@@ -493,6 +493,11 @@ type NewTurnNotification struct{}
 func (n *NewTurnNotification) GetType() string { return "newturn" }
 func (n *NewTurnNotification) GetData() string { return "" }
 
+// pickExpired reports whether the teller ran out of time to pick a word.
+func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
+	return e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
+}
+
 func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID string) error {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if err != nil {
@@ -506,6 +511,9 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	}
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
+	}
+	if e.pickExpired(turn) {
+		return ErrPickTooLate
 	}
 
 	word, err := e.wordRepo.FindByID(ctx, wordID)

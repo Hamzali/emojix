@@ -2299,7 +2299,7 @@ func TestPickWord(t *testing.T) {
 
 	baseTurn := model.GameTurn{
 		ID: turnID, GameID: gameID, TellerID: tellerID,
-		OptionA: "w-opt-a", OptionB: wordID, OptionC: "w-opt-c",
+		OptionA: "w-opt-a", OptionB: wordID, OptionC: "w-opt-c", CreatedAt: time.Now(),
 	}
 
 	t.Run("seeds emoji_hint from word.Hint and begins turn", func(t *testing.T) {
@@ -2361,6 +2361,26 @@ func TestPickWord(t *testing.T) {
 			}
 		case <-time.After(time.Second):
 			t.Fatal("expected wordpicked pub")
+		}
+	})
+
+	t.Run("rejects a pick past the deadline even if the loop still accepts it", func(t *testing.T) {
+		clock := servicetest.NewFakeClock()
+		turn := baseTurn
+		turn.CreatedAt = clock.Now()
+		mgr := &repotest.MockGameRepository{
+			GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return turn, nil },
+		}
+		mwr := &repotest.MockWordRepository{
+			FindByIDMock: func(_ context.Context, id string) (model.Word, error) { return model.Word{ID: id}, nil },
+		}
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, clock)
+		clock.Advance(usecase.DefaultTimings.Pick + time.Millisecond)
+		if err := uc.PickWord(context.Background(), gameID, tellerID, wordID); !errors.Is(err, usecase.ErrPickTooLate) {
+			t.Errorf("err = %v, want ErrPickTooLate", err)
+		}
+		if mgr.SetTurnWordCalled {
+			t.Error("late pick was stored")
 		}
 	})
 
