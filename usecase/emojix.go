@@ -118,6 +118,7 @@ type emojixUsecase struct {
 	timings           Timings
 	startMu           sync.Mutex // held while deciding whether a game starts, goes on or pauses
 	seats             seatWatcher
+	limiter           rateLimiter
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -791,6 +792,9 @@ func IsEmojiOnly(s string) bool {
 
 func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID string, content string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
+		return err
+	}
 	content, err := checkContent(content)
 	if err != nil {
 		return err
