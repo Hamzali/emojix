@@ -80,12 +80,13 @@ func (g *seatGame) open(player string) {
 	g.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	synced, done := make(chan struct{}), make(chan struct{})
+	first := player == g.players[0]
 	go func() {
 		defer close(done)
 		_ = g.uc.GameUpdates(ctx, g.id, player, func(typ, _ string) error {
 			if typ == usecase.SyncEvent {
 				close(synced)
-			} else if player == g.players[0] {
+			} else if first {
 				g.events <- typ
 			}
 			return nil
