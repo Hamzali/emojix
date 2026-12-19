@@ -1,0 +1,307 @@
+package emojix
+
+import (
+	"context"
+	"database/sql"
+	"emojix/model"
+	"emojix/repository"
+	"emojix/service"
+	"emojix/service/servicetest"
+	"emojix/usecase"
+	"errors"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+const grace = 30 * time.Second // usecase.DefaultTimings.Rejoin
+
+// seatGame is a started game on the real database and loop with a fake clock.
+// The first player is the teller.
+type seatGame struct {
+	t       *testing.T
+	db      *sql.DB
+	clock   *servicetest.FakeClock
+	loop    service.GameLoop
+	uc      usecase.EmojixUsecase
+	id      string
+	players []string
+	streams map[string]func()
+	events  chan string // what the first player receives
+}
+
+func newSeatGame(t *testing.T, players int) *seatGame {
+	t.Helper()
+	db, err := repository.InitSqliteDB(filepath.Join(t.TempDir(), "seats.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	m, err := repository.NewSQLiteMigrator(db, DatabaseFS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UpCmd(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO word_lists (id, title) VALUES ('l', 'L');
+		INSERT INTO words (id, list_id, word, hint) VALUES
+			('w1','l','Apple','a'),('w2','l','Banana','b'),('w3','l','Cherry','c'),('w4','l','Date','d')`); err != nil {
+		t.Fatal(err)
+	}
+	clock := servicetest.NewFakeClock()
+	g := &seatGame{t: t, db: db, clock: clock, loop: service.NewGameLoop(clock), streams: map[string]func(){}, events: make(chan string, 1000)}
+	t.Cleanup(g.loop.Stop)
+	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(db), repository.NewGameRepository(db),
+		repository.NewWordRepository(db), repository.NewUnitOfWorkFactory(db), service.NewGameNotifier(), g.loop, clock)
+
+	ctx := context.Background()
+	for i := range players {
+		u, err := g.uc.InitUser(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.players = append(g.players, u.ID)
+		if i == 0 {
+			game, err := g.uc.InitGame(ctx, u.ID, "l")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.id = game.ID
+		} else if err := g.uc.JoinGame(ctx, g.id, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		g.open(u.ID)
+	}
+	return g
+}
+
+func (g *seatGame) open(player string) {
+	g.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	synced, done := make(chan struct{}), make(chan struct{})
+	first := player == g.players[0]
+	go func() {
+		defer close(done)
+		_ = g.uc.GameUpdates(ctx, g.id, player, func(typ, _ string) error {
+			if typ == usecase.SyncEvent {
+				close(synced)
+			} else if first {
+				g.events <- typ
+			}
+			return nil
+		})
+	}()
+	<-synced
+	g.streams[player] = func() { cancel(); <-done }
+	g.t.Cleanup(cancel)
+}
+
+func (g *seatGame) close(player string) { g.streams[player]() }
+
+// pass moves the clock and lets the background goroutines react, before (they
+// may still have to set their timers) and after.
+func (g *seatGame) pass(d time.Duration) {
+	time.Sleep(10 * time.Millisecond)
+	g.clock.Advance(d)
+	time.Sleep(10 * time.Millisecond)
+}
+
+func (g *seatGame) active(player string) bool {
+	return g.uc.CheckPlayer(context.Background(), g.id, player) == nil
+}
+
+func (g *seatGame) seen() []string {
+	time.Sleep(10 * time.Millisecond)
+	got := []string{}
+	for len(g.events) > 0 {
+		got = append(got, <-g.events)
+	}
+	return got
+}
+
+func count(events []string, typ string) (n int) {
+	for _, e := range events {
+		if e == typ {
+			n++
+		}
+	}
+	return n
+}
+
+func (g *seatGame) state(player string) model.GameState {
+	g.t.Helper()
+	gs, err := g.uc.GameState(context.Background(), g.id, player)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return gs
+}
+
+func (g *seatGame) option() string { return g.state(g.players[0]).WordOptions[0].ID }
+
+func (g *seatGame) pick() {
+	g.t.Helper()
+	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], g.option()); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (g *seatGame) guess(player string) {
+	g.t.Helper()
+	if ok, err := g.uc.Guess(context.Background(), g.id, player, g.state(g.players[0]).Word); !ok || err != nil {
+		g.t.Fatalf("guess = %v, %v", ok, err)
+	}
+}
+
+func TestSeats_PageSwapsNeverReleaseButAbsenceDoes(t *testing.T) {
+	g := newSeatGame(t, 3)
+	g.pick()
+	p := g.players[2]
+	const swap = 50 * time.Millisecond
+
+	// Each swap closes the stream exactly while the check of the previous one is due.
+	for range 5 {
+		g.close(p)
+		g.pass(swap)
+		g.open(p)
+		g.pass(grace - 2*swap)
+	}
+	if !g.active(p) || count(g.seen(), "left") != 0 {
+		t.Fatal("a connected player lost the seat")
+	}
+
+	g.close(p)
+	g.pass(grace - time.Second)
+	if !g.active(p) {
+		t.Fatal("seat released before the grace period was over")
+	}
+	// Others connecting meanwhile neither shorten the wait nor repeat the release.
+	for range 20 {
+		g.close(g.players[1])
+		g.open(g.players[1])
+	}
+	g.pass(time.Second)
+	if g.active(p) {
+		t.Error("absent player kept the seat")
+	}
+	g.pass(2 * grace)
+	if n := count(g.seen(), "left"); n != 1 {
+		t.Errorf("left events = %d, want 1", n)
+	}
+}
+
+func TestSeats_LastOpponentLeavingPausesAtOnce(t *testing.T) {
+	g := newSeatGame(t, 2)
+	g.pick()
+	g.close(g.players[1])
+	g.pass(grace - time.Second)
+	if g.state(g.players[0]).WaitingForPlayers || !g.loop.Running(g.id) {
+		t.Fatal("a short drop must not stop the turn")
+	}
+	g.pass(time.Second)
+	if events := g.seen(); count(events, "paused") != 1 {
+		t.Errorf("events = %v, want paused right after the seat is released", events)
+	}
+	if !g.state(g.players[0]).WaitingForPlayers || g.loop.Running(g.id) {
+		t.Error("remaining player is not waiting")
+	}
+	if events := g.seen(); len(events) != 0 {
+		t.Errorf("events after the pause: %v", events)
+	}
+
+	if err := g.uc.JoinGame(context.Background(), g.id, g.players[1]); err != nil {
+		t.Fatal(err)
+	}
+	if !g.loop.Running(g.id) {
+		t.Error("game did not resume when the player came back")
+	}
+}
+
+func TestSeats_NoGuessScoresAfterTellerLeft(t *testing.T) {
+	g := newSeatGame(t, 2)
+	g.pick()
+	word := g.state(g.players[0]).Word
+	g.close(g.players[0])
+	g.pass(grace)
+	if _, err := g.uc.Guess(context.Background(), g.id, g.players[1], word); !errors.Is(err, usecase.ErrTurnOver) {
+		t.Errorf("guess in a paused game = %v, want ErrTurnOver", err)
+	}
+}
+
+// Leaving during the gap pauses the game while the old loop is still winding
+// down; that loop must not touch the game that starts meanwhile.
+func TestSeats_OldLoopLeavesResumedGameAlone(t *testing.T) {
+	g := newSeatGame(t, 2)
+	g.pick()
+	g.close(g.players[1])
+	g.pass(grace - time.Second)
+	g.guess(g.players[1]) // ends the turn, the 5s gap starts
+	g.pass(time.Second)   // the seat is released within the gap
+	if err := g.uc.JoinGame(context.Background(), g.id, g.players[1]); err != nil {
+		t.Fatal(err)
+	}
+	turn := g.state(g.players[0]).TurnID
+	g.seen()
+	g.pass(4 * time.Second) // the old gap is over
+	if got := g.state(g.players[0]).TurnID; got != turn || !g.loop.Running(g.id) {
+		t.Error("the old loop replaced the new turn")
+	}
+	if events := g.seen(); len(events) != 0 {
+		t.Errorf("events from the old loop: %v", events)
+	}
+}
+
+func TestSeats_TurnEndsWhenOnlySolversRemain(t *testing.T) {
+	g := newSeatGame(t, 4)
+	g.pick()
+	g.guess(g.players[1])
+	g.close(g.players[2])
+	g.pass(time.Second)
+	g.close(g.players[3])
+	g.seen()
+	g.pass(grace - time.Second)
+	if g.active(g.players[2]) || count(g.seen(), "turnended") != 0 {
+		t.Fatal("turn must go on while someone still has to guess")
+	}
+	g.pass(time.Second)
+	if events := g.seen(); count(events, "turnended") != 1 {
+		t.Errorf("events = %v, want the turn to end", events)
+	}
+	if !g.state(g.players[0]).TurnEnded {
+		t.Error("page still shows a running turn")
+	}
+}
+
+// Browsers abort requests (double click, navigation), but whatever is stored
+// has to take effect.
+func TestAbortedRequestsStillTakeEffect(t *testing.T) {
+	g := newSeatGame(t, 2)
+	aborted, cancel := context.WithCancel(context.Background())
+	cancel()
+	g.seen()
+
+	if err := g.uc.PickWord(aborted, g.id, g.players[0], g.option()); err != nil {
+		t.Errorf("pick: %v", err)
+	}
+	if err := g.uc.Message(aborted, g.id, g.players[1], "hello"); err != nil {
+		t.Errorf("message: %v", err)
+	}
+	if ok, err := g.uc.Guess(aborted, g.id, g.players[1], g.state(g.players[0]).Word); !ok || err != nil {
+		t.Errorf("guess = %v, %v", ok, err)
+	}
+	u, err := g.uc.InitUser(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.uc.JoinGame(aborted, g.id, u.ID); err != nil {
+		t.Errorf("join: %v", err)
+	}
+	got := g.seen()
+	for _, want := range []string{"wordpicked", "msg", "guessed", "turnended", "join"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("no %q event in %v", want, got)
+		}
+	}
+}

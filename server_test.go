@@ -17,7 +17,7 @@ import (
 // --- test helpers -------------------------------------------------------
 
 func newServer(uc *MockEmojixUsecase, view *MockView) *webServer {
-	return &webServer{view: view, emojixUsecase: uc, kickDelay: 10 * time.Millisecond}
+	return &webServer{view: view, emojixUsecase: uc}
 }
 
 // withSession returns r with both session cookies set.
@@ -902,15 +902,10 @@ func TestGameWord_UsecaseError_500(t *testing.T) {
 
 // --- Sse ---------------------------------------------------------------
 
-func TestSse_HeadersInitEventAndKickOnContextCancel(t *testing.T) {
+func TestSse_HeadersInitEventAndReturnOnContextCancel(t *testing.T) {
 	uc := newMockUsecase()
-	kicked := make(chan struct{})
 	uc.GameUpdatesFn = func(ctx context.Context, gameID, userID string, h usecase.GameUpdateHandler) error {
 		<-ctx.Done()
-		return nil
-	}
-	uc.KickInactiveUserFn = func(ctx context.Context, gameID, userID string) error {
-		close(kicked)
 		return nil
 	}
 	view := &MockView{}
@@ -950,19 +945,6 @@ func TestSse_HeadersInitEventAndKickOnContextCancel(t *testing.T) {
 	// init event flushed before GameUpdates is entered
 	if !strings.Contains(w.Body.String(), "event: init\n") {
 		t.Errorf("body %q missing init event", w.Body.String())
-	}
-
-	// kick goroutine fires after the (near-zero) delay
-	select {
-	case <-kicked:
-	case <-time.After(2 * time.Second):
-		t.Fatal("KickInactiveUser was not called")
-	}
-	if uc.KickInactiveUserCalls != 1 {
-		t.Errorf("KickInactiveUserCalls = %d, want 1", uc.KickInactiveUserCalls)
-	}
-	if uc.KickInactiveUserLastGameID != "g1" || uc.KickInactiveUserLastUserID != "u1" {
-		t.Errorf("KickInactiveUser args = g1=%q u1=%q", uc.KickInactiveUserLastGameID, uc.KickInactiveUserLastUserID)
 	}
 }
 

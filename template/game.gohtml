@@ -8,7 +8,7 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse">
+  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&after={{ .LastMessageID }}">
     <aside class="rail">
       <div class="actions">
         <a class="btn btn-ghost" href="/">Home</a>
@@ -122,16 +122,19 @@
               hx-on:htmx:after-request="if(event.detail.successful) event.target.reset()"
             >
               <label class="sr-only" for="guess-input">Your guess</label>
-              <input
-                type="text"
-                id="guess-input"
-                name="content"
-                placeholder="Type your guess"
-                maxlength="200"
-                required
-                autocomplete="off"
-                autofocus
-              />
+              {{/* Survives a page refresh, but only within the same turn. */}}
+              <div class="guess-field" id="guess-field-{{ .TurnID }}" hx-preserve>
+                <input
+                  type="text"
+                  id="guess-input"
+                  name="content"
+                  placeholder="Type your guess"
+                  maxlength="200"
+                  required
+                  autocomplete="off"
+                  autofocus
+                />
+              </div>
               <button type="submit" class="btn-primary">Guess</button>
               <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
@@ -185,6 +188,7 @@
               <label class="sr-only" for="chat-input">Message</label>
               <textarea
                 id="chat-input"
+                hx-preserve
                 name="content"
                 placeholder="Say something"
                 rows="1"
@@ -204,7 +208,7 @@
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"
@@ -303,6 +307,11 @@
       // Body-level once: survives HTMX .root swaps (inline root scripts do not re-run).
       if (!document.body.dataset.emojixUi) {
         document.body.dataset.emojixUi = "1";
+        // After a reconnect the server repeats chat lines we may already have.
+        document.body.addEventListener("htmx:load", (e) => {
+          const id = e.target.dataset && e.target.dataset.id;
+          if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) e.target.remove();
+        });
         // htmx fires these on the form that was sent, so each form shows its own.
         const showFlash = (form, text, ms) => {
           const flash = form.querySelector(".guess-flash");

@@ -1,5 +1,5 @@
 {{ define "game-msg" }}
-  <p class="msg{{ if .Me }} is-me{{ end }}{{ if .IsSystem }} is-system{{ end }}{{ if .IsGuess }} is-guess{{ end }}">
+  <p class="msg{{ if .Me }} is-me{{ end }}{{ if .IsSystem }} is-system{{ end }}{{ if .IsGuess }} is-guess{{ end }}"{{ if .ID }} data-id="{{ .ID }}"{{ end }}>
     {{ if .IsSystem }}
       {{ .Content }}
     {{ else }}

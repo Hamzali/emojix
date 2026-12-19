@@ -382,6 +382,10 @@
   width: min(100%, 26rem);
 }
 
+.guess-field {
+  display: contents;
+}
+
 .guess-form input[type="text"] {
   flex: 1;
   min-height: 2.6rem;
