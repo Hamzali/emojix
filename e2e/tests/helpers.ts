@@ -47,8 +47,9 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
   },
 });
 
-export async function hostGame(page: Page): Promise<void> {
+export async function hostGame(page: Page, rounds?: number): Promise<void> {
   await page.goto('/');
+  if (rounds) await page.getByLabel('Rounds').selectOption(String(rounds));
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page).toHaveURL(/\/game\/[^/]+$/);
 }
@@ -58,18 +59,25 @@ export async function joinByLink(page: Page, url: string): Promise<void> {
   await expect(page).toHaveURL(url);
 }
 
-export async function startGame(newPlayer: NewPlayer, players = 2, options: BrowserContextOptions = {}): Promise<Page[]> {
-  const host = await newPlayer(options);
-  await hostGame(host);
+export async function startGame(
+  newPlayer: NewPlayer,
+  players = 2,
+  { rounds, device }: { rounds?: number; device?: BrowserContextOptions } = {},
+): Promise<Page[]> {
+  const host = await newPlayer(device);
+  await hostGame(host, rounds);
   const pages = [host];
   while (pages.length < players) {
-    const friend = await newPlayer(options);
+    const friend = await newPlayer(device);
     await joinByLink(friend, host.url());
     pages.push(friend);
   }
   for (const page of pages) await expect(playerRows(page)).toHaveCount(players);
   return pages;
 }
+
+// The ranking on the final screen, best player first.
+export const standings = (page: Page): Locator => page.locator('.standings').getByRole('listitem');
 
 // Whoever is being offered words right now, and everybody else.
 export async function findTeller(players: Page[]): Promise<{ teller: Page; guessers: Page[] }> {

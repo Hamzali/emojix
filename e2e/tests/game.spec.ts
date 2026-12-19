@@ -13,6 +13,7 @@ import {
   playerRows,
   say,
   shownWord,
+  standings,
   startGame,
   test,
   wordOptions,
@@ -160,6 +161,33 @@ test('once the word is guessed the other player tells', async ({ newPlayer }) =>
   await expect(wordOptions(guessers[0])).toHaveCount(3);
   await expect(wordOptions(teller)).toHaveCount(0);
   await expect(guessInput(guessers[0])).toBeHidden();
+});
+
+test('a game ends with a ranking and both players land in the rematch', async ({ newPlayer }) => {
+  const players = await startGame(newPlayer, 2, { rounds: 1 });
+  const { teller: loser, guessers } = await findTeller(players);
+  const [winner] = guessers;
+  const word = await pickWord(loser, guessers);
+  await guess(winner, word);
+  // The winner's own turn passes without a pick, so the scores can't end level.
+  await expect(wordOptions(winner)).toHaveCount(3);
+
+  for (const page of players) {
+    await expect(standings(page)).toHaveCount(2, { timeout: (pace.pick + pace.gap + 8) * 1000 });
+    await expect(standings(page).first()).toContainText('🏆');
+    await expect(standings(page).last()).not.toContainText('🏆');
+  }
+  await expect(standings(winner).first()).toContainText('(you)');
+  await expect(standings(loser).last()).toContainText('(you)');
+
+  const finished = winner.url();
+  await loser.getByRole('button', { name: 'Play again' }).click();
+
+  // One click is enough: the other final screen follows by itself.
+  await expect(winner).not.toHaveURL(finished);
+  for (const page of players) await expect(playerRows(page)).toHaveCount(2);
+  expect(winner.url()).toBe(loser.url());
+  await findTeller(players);
 });
 
 test('an idle game moves on at the pace the server was started with', async ({ newPlayer }) => {

@@ -12,12 +12,12 @@ async function expectFits(page: Page): Promise<void> {
 async function expectReachable(...controls: Locator[]): Promise<void> {
   for (const control of controls) {
     await control.scrollIntoViewIfNeeded(); // long words push things below the fold
-    await expect(control).toBeInViewport({ ratio: 1 });
+    await expect(control).toBeInViewport({ ratio: 0.95 }); // scrolling rounds to whole pixels
   }
 }
 
 test('a whole turn is playable on a phone', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, phone));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
   const [guesser] = guessers;
   await expectFits(teller);
   await expectReachable(...(await wordOptions(teller).all()));
@@ -32,7 +32,7 @@ test('a whole turn is playable on a phone', async ({ newPlayer }) => {
 });
 
 test('the guessing page does not scroll sideways on a small phone', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, smallPhone));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
   await pickWord(teller, guessers);
   test.fail(true, 'the guess form does not shrink below about 385px');
 
