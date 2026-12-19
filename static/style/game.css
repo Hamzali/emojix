@@ -106,6 +106,51 @@
   }
 }
 
+/* Phone: fit the board and the start of the chat on one screen, and show more
+   than one player at a time. */
+@media screen and (width < 40rem) {
+  html {
+    font-size: 18px;
+  }
+
+  .root {
+    gap: var(--space-1);
+  }
+
+  .rail,
+  .stage {
+    gap: var(--space-1);
+    padding: 0.75rem;
+    min-height: 0;
+  }
+
+  .root:not(.is-telling) .players {
+    max-height: 5.4rem; /* two rows and a bit */
+    overflow: hidden auto;
+  }
+
+  .root:not(.is-telling) .player-list {
+    flex-wrap: wrap;
+  }
+
+  .root:not(.is-telling) .player {
+    flex: 1 1 40%;
+    grid-template-columns: 1fr auto auto;
+    gap: 0.3rem;
+    min-width: 0;
+    padding: 0.2rem 0.35rem;
+    font-size: 0.8rem;
+  }
+
+  .player-list .player-status:empty {
+    display: none;
+  }
+
+  .player-list .score {
+    min-width: 0;
+  }
+}
+
 /* ── controls ─────────────────────────────────────────── */
 .btn-ghost {
   background-color: var(--bg-surface);
@@ -415,6 +460,7 @@
 
 .guess-form input[type="text"] {
   flex: 1;
+  min-width: 0;
   min-height: 2.6rem;
 }
 
