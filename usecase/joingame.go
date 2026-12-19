@@ -29,6 +29,10 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	// TODO: in the future there can be multiple users joined the game but only 10 of them can be active at the same time
 	// this repository call only get full list of players who joined the game, after addign activity logic with realtime features
 	// update this call as well
+	if e.isFinished(ctx, gameID) {
+		return nil // nothing to join, the final screen is open to everyone
+	}
+
 	player, err := e.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return err

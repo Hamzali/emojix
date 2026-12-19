@@ -520,6 +520,92 @@
   line-height: 1;
 }
 
+.round-progress {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.turn-points {
+  font-size: 0.75rem;
+  color: var(--ui-green);
+}
+
+/* ── final screen ─────────────────────────────────────── */
+.final-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 6vw, 2.6rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.standings {
+  list-style: none;
+  width: min(100%, 24rem);
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.standing {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--bg-window);
+  border: 2px solid var(--stroke-black);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.standing.is-me {
+  background: color-mix(in srgb, var(--ui-orange) 22%, var(--bg-window));
+}
+
+.standing.is-winner {
+  background: var(--ui-yellow);
+}
+
+.standing-rank {
+  text-align: center;
+}
+
+.standing-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.final-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.final-actions form {
+  margin: 0;
+}
+
+@media screen and (width >= 64rem) {
+  .root.is-over {
+    grid-template-columns: minmax(0, 48rem);
+    justify-content: center;
+  }
+
+  .root.is-over .board {
+    grid-column: 1;
+  }
+
+  .root.is-over .stage {
+    max-height: 75%;
+  }
+}
+
 /* ── chat ─────────────────────────────────────────────── */
 .messages {
   flex: 1 1 auto;

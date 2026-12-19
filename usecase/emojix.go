@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -32,8 +34,9 @@ type EmojixUsecase interface {
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
-	InitGame(ctx context.Context, userID string, listID string) (model.Game, error)
+	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
+	PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error)
 	PickWord(ctx context.Context, gameID string, userID string, wordID string) error
 	// Guess records a guess. correct is true when the guess matches the word.
 	Guess(ctx context.Context, gameID string, userID string, word string) (correct bool, err error)
@@ -105,6 +108,7 @@ type emojixUsecase struct {
 	gameLoop          service.GameLoop
 	clock             service.Clock
 	timings           Timings
+	startMu           sync.Mutex // everyone joins a rematch at once, but it must start once
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -141,6 +145,9 @@ func (e *emojixUsecase) KickInactiveUser(ctx context.Context, gameID, userID str
 	if slices.Contains(activePlayers, userID) {
 		return nil
 	}
+	if e.isFinished(ctx, gameID) {
+		return nil // keep who was there at the end
+	}
 	err := e.gameRepo.SetPlayerState(ctx, gameID, userID, model.InactivePlayerState)
 
 	go e.gameNotifier.Pub(gameID, userID, &UserLeftNotification{userID})
@@ -165,16 +172,20 @@ func MaskMessage(content, word, nickname string) (display string, isSystem bool)
 
 const minPlayersToStart = 2 // host alone waits for a second player
 
-// ErrNoWords is returned when a new turn cannot be created because the word
-// repository has no words to pick from.
-var ErrNoWords = errors.New("no words available to pick for a new turn")
-
 func (e *emojixUsecase) ListWordLists(ctx context.Context) ([]model.WordList, error) {
 	return e.wordRepo.GetLists(ctx)
 }
 
 func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUserID string) (model.GameState, error) {
 	gameState := model.GameState{}
+	game, err := e.gameRepo.FindByID(ctx, gameID)
+	if err != nil {
+		return gameState, err
+	}
+	if !game.FinishedAt.IsZero() {
+		return e.finalState(ctx, game, currentUserID)
+	}
+
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
 		return gameState, err
@@ -218,11 +229,21 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	leaderboard := e.buildLeaderboard(currentUserID, latestTurn.ID, latestTurn.TellerID, scores, activePlayers)
 	gameState.Leaderboard = leaderboard
 
+	told, err := e.gameRepo.CountTurnsByTeller(ctx, gameID)
+	if err != nil {
+		return gameState, err
+	}
+	_, more := nextTeller(activePlayers, told, game.Rounds)
+	gameState.LastTurn = !more
+	gameState.Round, gameState.Rounds = currentRound(told), game.Rounds
+
+	turnOver := e.turnOver(latestTurn)
 	if gameState.AwaitingPick {
+		gameState.TurnEnded = turnOver // nobody picked in time
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
 		gameState.TurnDuration = e.timings.Pick
-		if gameState.IsTeller {
+		if gameState.IsTeller && !turnOver {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
 			if err != nil {
 				return gameState, err
@@ -273,16 +294,12 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	wordMaskRegex := regexp.MustCompile(`\w`)
 	gameWord := word.Word
-	// Teller always sees the real word; others only after guessing.
-	if !gameState.IsTeller && !currPlayerEntry.GuessedWord {
+	// Teller always sees the real word; others after guessing or once the turn is over.
+	if !gameState.IsTeller && !currPlayerEntry.GuessedWord && !turnOver {
 		gameWord = wordMaskRegex.ReplaceAllString(gameWord, "*")
 	}
 
-	turnEndTime := gameState.TurnStartedAt.Add(e.timings.Turn)
-	now := e.clock.Now()
-	turnTimedOut := !latestTurn.StartedAt.IsZero() && now.After(turnEndTime)
-
-	gameState.TurnEnded = allGuessed || turnTimedOut
+	gameState.TurnEnded = allGuessed || turnOver
 	gameState.Word = gameWord
 
 	// prepare messages (repo order is oldest→newest; keep newest at bottom)
@@ -417,7 +434,11 @@ func pickWordOptions(unused []model.Word, n int) []model.Word {
 	return shuffled[:n]
 }
 
-func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string) (model.Game, error) {
+func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
+	if !slices.Contains(RoundOptions, rounds) {
+		return model.Game{}, ErrInvalidRounds
+	}
+
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
 		return model.Game{}, err
@@ -426,7 +447,7 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 
 	gameRepo := uow.GameRepository()
 
-	game, err := gameRepo.Create(ctx, listID)
+	game, err := gameRepo.Create(ctx, listID, rounds)
 	if err != nil {
 		return model.Game{}, err
 	}
@@ -449,6 +470,9 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 // tryStartGame starts the loop + first turn when enough players are seated and
 // no loop is running yet. Safe to call on every join.
 func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
+	e.startMu.Lock()
+	defer e.startMu.Unlock()
+
 	if e.gameLoop.Running(gameID) {
 		return
 	}
@@ -465,7 +489,15 @@ func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
 		log.Printf("tryStartGame FindByID: %v", err)
 		return
 	}
-	if err := e.newGameTurn(ctx, e.gameRepo, gameID, game.ListID); err != nil {
+	if !game.FinishedAt.IsZero() {
+		return
+	}
+	err = e.newGameTurn(ctx, e.gameRepo, game)
+	if errors.Is(err, errGameOver) {
+		e.finishGame(ctx, gameID)
+		return
+	}
+	if err != nil {
 		log.Printf("tryStartGame newGameTurn: %v", err)
 		return
 	}
@@ -481,10 +513,6 @@ var (
 	ErrEmptyMessage    = errors.New("message is empty")
 	ErrPickFirst       = errors.New("pick a word before sending hints")
 )
-
-// tellerMessagePenalty is taken from the teller's current-turn points only
-// (not banked totals). Floor is 0 — messages are free once turn points are gone.
-const tellerMessagePenalty = 2
 
 type WordPickedNotification struct{}
 
@@ -506,6 +534,9 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	}
 	if turn.TellerID != userID {
 		return ErrNotTeller
+	}
+	if e.turnOver(turn) {
+		return ErrTurnOver
 	}
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
@@ -598,6 +629,10 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if turn.TellerID == userID {
 		return false, errors.New("teller cannot guess")
 	}
+	// The word is on screen by now.
+	if e.turnOver(turn) {
+		return false, ErrTurnOver
+	}
 	turnID := turn.ID
 
 	word, err := e.wordRepo.FindByID(ctx, turn.WordID)
@@ -652,10 +687,8 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	// Count distinct non-teller players who already guessed this turn. Teller
-	// rows (bonus / message penalty) must not count — they are not guesses.
+	// rows must not count — they are not guesses.
 	// Current user is about to be scored, so total after this AddScore is len+1.
-	// TODO: the scoring formula below drifts from the README (+5 base, +1/sec
-	// left, -1 wrong guess). Alignment is a separate backlog decision.
 	guessedPlayers := map[string]struct{}{}
 	for _, s := range scores {
 		if s.TurnID == turnID && s.PlayerID != turn.TellerID {
@@ -666,16 +699,8 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 
 	// Use active guessers only (exclude teller and inactive).
 	activePlayers := e.filterActivePlayers(players)
-	guesserCount := e.countGuessers(activePlayers, turn.TellerID)
-	if guesserCount == 0 {
-		guesserCount = 1 // avoid div by zero; solo edge case
-	}
-	pointCoeff := guesserCount / totalGuessers
-	if pointCoeff < 1 {
-		pointCoeff = 1
-	}
-	basePoint := 10
-	point := basePoint * pointCoeff
+	left := turn.StartedAt.Add(e.timings.Turn).Sub(e.clock.Now())
+	point := guessPoints(left, e.timings.Turn)
 
 	err = gameRepo.AddScore(ctx, gameID, userID, msg.ID, turnID, point)
 	if err != nil {
@@ -683,9 +708,8 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	// Teller scores per correct guess (more solvers → more teller points over the turn).
-	const tellerPointsPerCorrectGuess = 5
 	if turn.TellerID != "" {
-		err = gameRepo.AddScore(ctx, gameID, turn.TellerID, msg.ID, turnID, tellerPointsPerCorrectGuess)
+		err = gameRepo.AddScore(ctx, gameID, turn.TellerID, msg.ID, turnID, tellerPoints)
 		if err != nil {
 			return false, err
 		}
@@ -710,6 +734,8 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 }
 
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
+	// Close the turn first: the refresh this triggers shows the word.
+	e.endLatestTurn(ctx, gameID)
 	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
 	<-e.clock.After(e.timings.Gap)
 
@@ -719,12 +745,6 @@ func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 		e.gameLoop.StopGame(gameID)
 		return
 	}
-	if len(e.filterActivePlayers(players)) < minPlayersToStart {
-		// Pause until another player joins (tryStartGame on JoinGame).
-		e.gameLoop.StopGame(gameID)
-		return
-	}
-
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
 		log.Printf("failed to load game for new turn: %v", err)
@@ -732,11 +752,25 @@ func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 		return
 	}
 
-	err = e.newGameTurn(ctx, e.gameRepo, gameID, game.ListID)
-	if err != nil {
+	if active := e.filterActivePlayers(players); len(active) < minPlayersToStart {
+		if e.everyoneTold(ctx, game, active) {
+			e.finishGame(ctx, gameID)
+			return
+		}
+		// Pause until another player joins (tryStartGame on JoinGame).
+		e.gameLoop.StopGame(gameID)
+		return
+	}
+
+	err = e.newGameTurn(ctx, e.gameRepo, game)
+	if err != nil && !errors.Is(err, errGameOver) {
 		log.Printf("failed to create new turn, retrying: %v", err)
 		<-e.clock.After(time.Second)
-		err = e.newGameTurn(ctx, e.gameRepo, gameID, game.ListID)
+		err = e.newGameTurn(ctx, e.gameRepo, game)
+	}
+	if errors.Is(err, errGameOver) {
+		e.finishGame(ctx, gameID)
+		return
 	}
 	if err != nil {
 		log.Printf("failed to create new turn after retry, stopping game: %v", err)
@@ -746,13 +780,15 @@ func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 	e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
 }
 
-func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepository, gameID, listID string) error {
-	unused, err := e.wordRepo.GetUnusedByList(ctx, listID, gameID)
+// newGameTurn seats the next teller. It returns errGameOver when there is no
+// turn left to play.
+func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepository, game model.Game) error {
+	unused, err := e.wordRepo.GetUnusedByList(ctx, game.ListID, game.ID)
 	if err != nil {
 		return err
 	}
 	if len(unused) == 0 {
-		return ErrNoWords
+		return errGameOver
 	}
 
 	options := pickWordOptions(unused, 3)
@@ -761,7 +797,7 @@ func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepos
 		options = append(options, options[len(options)-1])
 	}
 
-	players, err := gr.GetPlayers(ctx, gameID)
+	players, err := gr.GetPlayers(ctx, game.ID)
 	if err != nil {
 		return err
 	}
@@ -769,18 +805,17 @@ func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepos
 	if len(active) == 0 {
 		return errors.New("no active players")
 	}
-	// Stable teller rotation by join order.
-	slices.SortFunc(active, func(a, b model.Player) int {
-		return a.JoinedAt.Compare(b.JoinedAt)
-	})
-	turnCount, err := gr.CountTurns(ctx, gameID)
+	told, err := gr.CountTurnsByTeller(ctx, game.ID)
 	if err != nil {
 		return err
 	}
-	teller := active[turnCount%len(active)]
+	teller, ok := nextTeller(active, told, game.Rounds)
+	if !ok || tooManyTurns(told, game.Rounds) {
+		return errGameOver
+	}
 
 	_, err = gr.AddTurn(ctx, repository.AddTurnParams{
-		GameID:   gameID,
+		GameID:   game.ID,
 		TellerID: teller.ID,
 		OptionA:  options[0].ID,
 		OptionB:  options[1].ID,
@@ -825,7 +860,8 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		return err
 	}
 
-	isTeller := turn.TellerID == userID
+	// After the game the last teller may chat like everyone else.
+	isTeller := turn.TellerID == userID && !e.isFinished(ctx, gameID)
 	if isTeller && turn.WordID == "" {
 		return ErrPickFirst
 	}
@@ -833,32 +869,9 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		return ErrTellerEmojiOnly
 	}
 
-	msg, err := e.gameRepo.SendMessage(ctx, gameID, turn.ID, userID, content)
+	_, err = e.gameRepo.SendMessage(ctx, gameID, turn.ID, userID, content)
 	if err != nil {
 		return err
-	}
-
-	if isTeller {
-		scores, err := e.gameRepo.GetScores(ctx, gameID)
-		if err != nil {
-			return err
-		}
-		turnPts := 0
-		for _, s := range scores {
-			if s.PlayerID == userID && s.TurnID == turn.ID {
-				turnPts += s.Score
-			}
-		}
-		if turnPts > 0 {
-			penalty := tellerMessagePenalty
-			if penalty > turnPts {
-				penalty = turnPts
-			}
-			// ponytail: non-atomic message+penalty; UOW if we ever see partial fails
-			if err := e.gameRepo.AddScore(ctx, gameID, userID, msg.ID, turn.ID, -penalty); err != nil {
-				return err
-			}
-		}
 	}
 
 	go e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{UserID: userID, Nickname: currPlayer.Nickname, Content: content})
@@ -881,27 +894,31 @@ func (e *emojixUsecase) buildLeaderboard(currentUserID string, latestTurnID stri
 	}
 
 	scoreMap := map[string]int{}
+	turnPoints := map[string]int{}
 	for _, score := range scores {
 		scoreMap[score.PlayerID] += score.Score
+		if score.TurnID == latestTurnID {
+			turnPoints[score.PlayerID] += score.Score
+		}
 	}
 
-	for _, player := range activePlayers {
-		score := scoreMap[player.ID]
-		if score < 0 {
-			score = 0
-		}
+	for _, player := range byJoinOrder(activePlayers) {
 		entry := model.LeaderboardEntry{
 			PlayerID:    player.ID,
 			Nickname:    player.Nickname,
 			Me:          player.ID == currentUserID,
 			GuessedWord: isGuessedWord(player.ID),
 			IsTeller:    player.ID == tellerID,
-			Score:       score,
+			Score:       scoreMap[player.ID],
+			TurnPoints:  turnPoints[player.ID],
 		}
 
 		leaderboardEntries = append(leaderboardEntries, entry)
 	}
 
+	slices.SortStableFunc(leaderboardEntries, func(a, b model.LeaderboardEntry) int {
+		return cmp.Compare(b.Score, a.Score)
+	})
 	return leaderboardEntries
 
 }

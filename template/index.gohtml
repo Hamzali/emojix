@@ -26,6 +26,19 @@
                 {{ end }}
               </select>
             </div>
+            <div class="field">
+              <label for="rounds">Rounds</label>
+              <select id="rounds" name="rounds" required>
+                {{ range .Rounds }}
+                  <option value="{{ .Count }}"{{ if .Default }} selected{{ end }}>{{ .Count }}</option>
+                {{ end }}
+              </select>
+            </div>
+            <ul class="rules">
+              <li>Everyone tells one word per round.</li>
+              <li>Guess it: 5 points, plus up to 10 for speed.</li>
+              <li>Telling: 5 points for each player who gets it.</li>
+            </ul>
             <button type="submit" class="btn-primary">New game</button>
           </form>
 

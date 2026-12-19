@@ -12,7 +12,7 @@
           {{ if .IsTeller }}<span class="teller-badge">teller</span>{{ end }}
         </span>
         <span class="player-status">{{ if and (not .IsTeller) .GuessedWord }}✓{{ end }}</span>
-        <span class="score">{{ .Score }}</span>
+        <span class="score">{{ if .TurnPoints }}<small class="turn-points">+{{ .TurnPoints }}</small> {{ end }}{{ .Score }}</span>
       </li>
     {{ end }}
   </ul>

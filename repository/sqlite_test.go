@@ -294,7 +294,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1")
+		game, err := repo.Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +317,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1")
+		game, err := repo.Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -364,7 +364,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1")
+		game, err := repo.Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -416,7 +416,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1")
+		game, err := repo.Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,7 +484,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1")
+		game, err := repo.Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -685,14 +685,6 @@ func TestGameRepository(t *testing.T) {
 
 		if turn.CreatedAt.Compare(now) != 1 {
 			t.Errorf("expected created_at after %v but got %v", now, turn.CreatedAt)
-		}
-
-		n, err := repo.CountTurns(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n != 3 {
-			t.Errorf("CountTurns: got %d want 3", n)
 		}
 	})
 	t.Run("AddScore", func(t *testing.T) {

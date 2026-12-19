@@ -10,6 +10,7 @@ package repotest
 
 import (
 	"context"
+	"database/sql"
 	"emojix/model"
 	"emojix/repository"
 )
@@ -17,7 +18,7 @@ import (
 type MockGameRepository struct {
 	repository.GameRepository
 	FindByIDMock         func(ctx context.Context, id string) (model.Game, error)
-	CreateMock           func(ctx context.Context, listID string) (model.Game, error)
+	CreateMock           func(ctx context.Context, listID string, rounds int) (model.Game, error)
 	CreateCalled         bool
 	GetPlayersMock       func(ctx context.Context, id string) ([]model.Player, error)
 	GetMessagesMock      func(ctx context.Context, id string) ([]model.Message, error)
@@ -28,7 +29,10 @@ type MockGameRepository struct {
 	SetTurnWordMock      func(ctx context.Context, turnID, wordID, emojiHint string) error
 	SetTurnWordCalled    bool
 	SetTurnWordLastHint  string
-	CountTurnsMock       func(ctx context.Context, gameID string) (int, error)
+	TurnsByTellerMock    func(ctx context.Context, gameID string) (map[string]int, error)
+	EndTurnCalled        bool
+	FinishGameCalled     bool
+	SetNextGameMock      func(ctx context.Context, gameID, nextGameID string) (bool, error)
 	SendMessageMock      func(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error)
 	SendMessageCalled    bool
 	AddPlayerMock        func(ctx context.Context, id string, playerID string) error
@@ -40,12 +44,15 @@ type MockGameRepository struct {
 }
 
 func (m *MockGameRepository) FindByID(ctx context.Context, id string) (model.Game, error) {
+	if m.FindByIDMock == nil {
+		return model.Game{ID: id, Rounds: 2}, nil
+	}
 	return m.FindByIDMock(ctx, id)
 }
 
-func (m *MockGameRepository) Create(ctx context.Context, listID string) (model.Game, error) {
+func (m *MockGameRepository) Create(ctx context.Context, listID string, rounds int) (model.Game, error) {
 	m.CreateCalled = true
-	return m.CreateMock(ctx, listID)
+	return m.CreateMock(ctx, listID, rounds)
 }
 
 func (m *MockGameRepository) GetPlayers(ctx context.Context, id string) ([]model.Player, error) {
@@ -58,6 +65,9 @@ func (m *MockGameRepository) GetScores(ctx context.Context, id string) ([]model.
 	return m.GetScoresMock(ctx, id)
 }
 func (m *MockGameRepository) GetLatestTurn(ctx context.Context, id string) (model.GameTurn, error) {
+	if m.GetLatestTurnMock == nil {
+		return model.GameTurn{}, sql.ErrNoRows
+	}
 	return m.GetLatestTurnMock(ctx, id)
 }
 func (m *MockGameRepository) AddTurn(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
@@ -72,11 +82,22 @@ func (m *MockGameRepository) SetTurnWord(ctx context.Context, turnID, wordID, em
 	}
 	return nil
 }
-func (m *MockGameRepository) CountTurns(ctx context.Context, gameID string) (int, error) {
-	if m.CountTurnsMock != nil {
-		return m.CountTurnsMock(ctx, gameID)
+func (m *MockGameRepository) CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error) {
+	if m.TurnsByTellerMock != nil {
+		return m.TurnsByTellerMock(ctx, gameID)
 	}
-	return 0, nil
+	return nil, nil
+}
+func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
+	m.EndTurnCalled = true
+	return nil
+}
+func (m *MockGameRepository) FinishGame(ctx context.Context, gameID string) error {
+	m.FinishGameCalled = true
+	return nil
+}
+func (m *MockGameRepository) SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error) {
+	return m.SetNextGameMock(ctx, gameID, nextGameID)
 }
 func (m *MockGameRepository) SendMessage(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error) {
 	m.SendMessageCalled = true

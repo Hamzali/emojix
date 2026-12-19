@@ -387,7 +387,7 @@ func TestJoinGame_NoSession_Redirects(t *testing.T) {
 
 func TestNewGame_Redirects303(t *testing.T) {
 	uc := newMockUsecase()
-	uc.InitGameFn = func(ctx context.Context, userID string, listID string) (model.Game, error) {
+	uc.InitGameFn = func(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
 		return model.Game{ID: "g9"}, nil
 	}
 	view := &MockView{}
@@ -459,7 +459,7 @@ func TestNewGame_StaleUser_RedirectsToInit(t *testing.T) {
 
 func TestNewGame_InitGameError_500(t *testing.T) {
 	uc := newMockUsecase()
-	uc.InitGameFn = func(ctx context.Context, userID string, listID string) (model.Game, error) {
+	uc.InitGameFn = func(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
 		return model.Game{}, errSentinel
 	}
 	view := &MockView{}

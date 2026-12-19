@@ -45,6 +45,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
+	mux.HandleFunc("POST /game/{id}/again", e.PlayAgain)
 	mux.HandleFunc("GET /game/{id}/sse", e.Sse)
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("GET /", e.Index)
@@ -164,7 +165,7 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = e.view.renderIndexPage(w, IndexPageViewParam{Title: "Emojix!", Nickname: session.Nickname, Lists: lists})
+	err = e.view.renderIndexPage(w, IndexPageViewParam{Title: "Emojix!", Nickname: session.Nickname, Lists: lists, Rounds: roundChoices()})
 	if err != nil {
 		e.handleError(w, err, "failed to render template")
 		return
@@ -210,7 +211,17 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	game, err := e.emojixUsecase.InitGame(ctx, session.UserID, listID)
+	rounds, err := parseRounds(r.PostForm.Get("rounds"))
+	if err != nil {
+		http.Error(w, "invalid rounds", http.StatusBadRequest)
+		return
+	}
+
+	game, err := e.emojixUsecase.InitGame(ctx, session.UserID, listID, rounds)
+	if errors.Is(err, usecase.ErrInvalidRounds) {
+		http.Error(w, "invalid rounds", http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		e.handleError(w, err, "failed to create game")
 		return
@@ -242,6 +253,12 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A final screen refreshes itself when the rematch is created: take it there.
+	if gameState.Finished && gameState.NextGameID != "" && r.Header.Get("HX-Request") != "" {
+		w.Header().Set("HX-Redirect", "/game/"+gameState.NextGameID)
+		return
+	}
+
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
 		Leaderboard:       gameState.Leaderboard,
@@ -259,6 +276,14 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WordOptions:       gameState.WordOptions,
 		TurnEnded:         gameState.TurnEnded,
 		EmojiKeyboard:     TellerEmojiKeyboard,
+		Round:             gameState.Round,
+		Rounds:            gameState.Rounds,
+		LastTurn:          gameState.LastTurn,
+		Finished:          gameState.Finished,
+		Headline:          headline(gameState.Standings),
+		Standings:         gameState.Standings,
+		Spectator:         gameState.Spectator,
+		NextGameID:        gameState.NextGameID,
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {

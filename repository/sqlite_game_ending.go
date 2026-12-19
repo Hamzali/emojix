@@ -1,0 +1,48 @@
+package repository
+
+import (
+	"context"
+	"time"
+)
+
+// EndTurn closes a turn. One that already ended keeps its time.
+func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE game_turns SET ended_at = ? WHERE id = ? AND ended_at IS NULL`, time.Now().UnixMicro(), turnID)
+	return err
+}
+
+// CountTurnsByTeller returns how many turns each player was the teller of,
+// skipped picks included.
+func (r *sqliteGameRepository) CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT teller_id, COUNT(*) FROM game_turns WHERE game_id = ? GROUP BY teller_id`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	told := map[string]int{}
+	for rows.Next() {
+		var tellerID string
+		var n int
+		if err := rows.Scan(&tellerID, &n); err != nil {
+			return nil, err
+		}
+		told[tellerID] = n
+	}
+	return told, rows.Err()
+}
+
+func (r *sqliteGameRepository) FinishGame(ctx context.Context, gameID string) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE games SET finished_at = ? WHERE id = ? AND finished_at IS NULL`, time.Now().UnixMicro(), gameID)
+	return err
+}
+
+// SetNextGame links the rematch. It reports false when another one was linked first.
+func (r *sqliteGameRepository) SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE games SET next_game_id = ? WHERE id = ? AND next_game_id IS NULL`, nextGameID, gameID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}

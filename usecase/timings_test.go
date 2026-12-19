@@ -76,13 +76,14 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 
 	players := []model.Player{{ID: "host", State: model.ActivePlayerState}}
 	games := &repotest.MockGameRepository{
-		FindByIDMock:   func(context.Context, string) (model.Game, error) { return model.Game{ID: "g", ListID: "l"}, nil },
+		FindByIDMock: func(context.Context, string) (model.Game, error) {
+			return model.Game{ID: "g", ListID: "l", Rounds: 2}, nil
+		},
 		GetPlayersMock: func(context.Context, string) ([]model.Player, error) { return players, nil },
 		AddPlayerMock: func(_ context.Context, _, id string) error {
 			players = append(players, model.Player{ID: id, State: model.ActivePlayerState})
 			return nil
 		},
-		CountTurnsMock: func(context.Context, string) (int, error) { return 0, nil },
 		AddTurnMock: func(context.Context, repository.AddTurnParams) (model.GameTurn, error) {
 			return model.GameTurn{ID: "t"}, nil
 		},

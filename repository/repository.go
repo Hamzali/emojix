@@ -24,7 +24,7 @@ type AddTurnParams struct {
 
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
-	Create(ctx context.Context, listID string) (model.Game, error)
+	Create(ctx context.Context, listID string, rounds int) (model.Game, error)
 
 	// Players/Users
 	AddPlayer(ctx context.Context, gameID string, userID string) error
@@ -34,8 +34,13 @@ type GameRepository interface {
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
 	// SetTurnWord assigns the picked word and seeds emoji_hint (typically word.Hint).
+	// It returns sql.ErrNoRows when the turn already has a word or has ended.
 	SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error
-	CountTurns(ctx context.Context, gameID string) (int, error)
+	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
+	EndTurn(ctx context.Context, turnID string) error
+
+	FinishGame(ctx context.Context, gameID string) error
+	SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error)
 
 	// Message/Content
 	GetMessages(ctx context.Context, gameID string) ([]model.Message, error)

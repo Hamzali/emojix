@@ -18,6 +18,7 @@ type IndexPageViewParam struct {
 	Title    string
 	Nickname string
 	Lists    []model.WordList
+	Rounds   []RoundChoice
 }
 
 // TellerEmojiKeyboard is the fixed palette shown to the active teller for chat.
@@ -45,6 +46,16 @@ type GamePageViewParam struct {
 	WordOptions       []model.Word
 	TurnEnded         bool
 	EmojiKeyboard     []string
+	Round             int
+	Rounds            int
+	LastTurn          bool
+
+	// Final screen
+	Finished   bool
+	Headline   string
+	Standings  []model.Standing
+	Spectator  bool
+	NextGameID string
 }
 
 type GameWordViewParam struct {
@@ -89,6 +100,7 @@ func NewHTMLView() View {
 		"template/game-msg-def.gohtml",
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
+		"template/game-over-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-word.gohtml",

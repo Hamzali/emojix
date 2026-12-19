@@ -5,6 +5,10 @@ import "time"
 type Game struct {
 	ID     string
 	ListID string
+	Rounds int // how many times everyone gets to tell
+
+	FinishedAt time.Time // zero while the game is on
+	NextGameID string    // rematch, set once someone presses "Play again"
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -33,6 +37,7 @@ type GameTurn struct {
 	EmojiHint string // live emoji board; seeded from word.hint on pick
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
+	EndedAt   time.Time // zero until the turn is over (also set when the pick is skipped)
 }
 
 type Score struct {
@@ -81,6 +86,14 @@ type LeaderboardEntry struct {
 	GuessedWord bool
 	IsTeller    bool
 	Score       int
+	TurnPoints  int // part of Score gained in the latest turn
+}
+
+// Standing is a line of the final ranking. Equal scores share a rank.
+type Standing struct {
+	LeaderboardEntry
+	Rank   int
+	Winner bool
 }
 
 type GameStateMessage struct {
@@ -109,4 +122,13 @@ type GameState struct {
 	WordCount         int // whitespace-separated words in the secret
 	Messages          []GameStateMessage
 	Leaderboard       []LeaderboardEntry
+
+	Round    int  // round being played, 0 before the first turn
+	Rounds   int  // rounds in the whole game
+	LastTurn bool // nobody is left to tell after this turn
+
+	Finished   bool
+	Standings  []Standing // final ranking, only when Finished
+	Spectator  bool       // looks at a finished game without having been in it at the end
+	NextGameID string
 }
