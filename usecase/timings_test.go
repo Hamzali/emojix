@@ -94,7 +94,7 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	words := &repotest.MockWordRepository{GetUnusedByListMock: func(context.Context, string, string) ([]model.Word, error) {
 		return []model.Word{{ID: "w"}}, nil
 	}}
-	uc := usecase.NewEmojixUsecase(users, games, words, nil, notifier, loop, clock, usecase.WithTimings(want))
+	uc := usecase.NewEmojixUsecase(users, games, words, uowFor(games), notifier, loop, clock, usecase.WithTimings(want))
 
 	if err := uc.JoinGame(ctx, "g", "friend"); err != nil {
 		t.Fatal(err)

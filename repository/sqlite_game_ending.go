@@ -5,12 +5,6 @@ import (
 	"time"
 )
 
-// EndTurn closes a turn. One that already ended keeps its time.
-func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE game_turns SET ended_at = ? WHERE id = ? AND ended_at IS NULL`, time.Now().UnixMicro(), turnID)
-	return err
-}
-
 // CountTurnsByTeller returns how many turns each player was the teller of,
 // skipped picks included.
 func (r *sqliteGameRepository) CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error) {

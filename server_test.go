@@ -159,8 +159,8 @@ func TestInitSession_SetsCookiesAndRedirects(t *testing.T) {
 	if len(cookies) != 2 {
 		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
 	}
-	wantUserID := "userid=u1; Path=/; HttpOnly"
-	wantNick := "nickname=sillyCat; Path=/; HttpOnly"
+	wantUserID := "userid=u1; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
+	wantNick := "nickname=sillyCat; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 	if cookies[0] != wantUserID {
 		t.Errorf("Set-Cookie[0] = %q, want %q", cookies[0], wantUserID)
 	}
@@ -217,7 +217,7 @@ func TestInitSession_StaleSession_CreatesNewUser(t *testing.T) {
 	if len(cookies) != 2 {
 		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
 	}
-	if cookies[0] != "userid=fresh; Path=/; HttpOnly" {
+	if cookies[0] != "userid=fresh; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" {
 		t.Errorf("Set-Cookie[0] = %q", cookies[0])
 	}
 }
@@ -324,7 +324,7 @@ func TestJoinGame_QueryID_Redirects(t *testing.T) {
 	}
 }
 
-func TestJoinGame_AlreadyJoined_500(t *testing.T) {
+func TestJoinGame_AlreadyJoined_Redirects(t *testing.T) {
 	uc := newMockUsecase()
 	uc.JoinGameFn = func(ctx context.Context, gameID, userID string) error {
 		return usecase.ErrJoinGameUserAlreadyJoined
@@ -337,15 +337,12 @@ func TestJoinGame_AlreadyJoined_500(t *testing.T) {
 
 	srv.JoinGame(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500 (current behavior pins the UX gap as backlog)", w.Code)
-	}
-	if view.renderErrorPageCalls != 1 {
-		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/game/g1" {
+		t.Fatalf("status = %d to %q, want 302 to the game", w.Code, w.Header().Get("Location"))
 	}
 }
 
-func TestJoinGame_RoomFull_500(t *testing.T) {
+func TestJoinGame_RoomFull_409(t *testing.T) {
 	uc := newMockUsecase()
 	uc.JoinGameFn = func(ctx context.Context, gameID, userID string) error {
 		return usecase.ErrJoinGameRoomFull
@@ -358,8 +355,8 @@ func TestJoinGame_RoomFull_500(t *testing.T) {
 
 	srv.JoinGame(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", w.Code)
 	}
 }
 
@@ -615,7 +612,7 @@ func TestGame_NotInGame_JoinsAndRedirects(t *testing.T) {
 	}
 }
 
-func TestGame_NotInGame_RoomFull_500(t *testing.T) {
+func TestGame_NotInGame_RoomFull_409(t *testing.T) {
 	uc := newMockUsecase()
 	uc.GameStateFn = func(ctx context.Context, gameID, userID string) (model.GameState, error) {
 		return model.GameState{}, usecase.ErrUserNotInGame
@@ -634,11 +631,14 @@ func TestGame_NotInGame_RoomFull_500(t *testing.T) {
 	if uc.JoinGameCalls != 1 {
 		t.Fatalf("JoinGameCalls = %d, want 1", uc.JoinGameCalls)
 	}
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", w.Code)
 	}
 	if view.renderErrorPageCalls != 1 {
 		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	}
+	if view.renderErrorPageMsg != "This game is full." {
+		t.Errorf("error page says %q", view.renderErrorPageMsg)
 	}
 	if view.renderGamePageCalls != 0 {
 		t.Errorf("renderGamePageCalls = %d, want 0", view.renderGamePageCalls)
@@ -966,7 +966,7 @@ func TestSse_HeadersInitEventAndKickOnContextCancel(t *testing.T) {
 	}
 }
 
-func TestSse_MissingCookie_500(t *testing.T) {
+func TestSse_MissingCookie_401(t *testing.T) {
 	uc := newMockUsecase()
 	view := &MockView{}
 	srv := newServer(uc, view)
@@ -977,11 +977,8 @@ func TestSse_MissingCookie_500(t *testing.T) {
 
 	srv.Sse(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
-	}
-	if view.renderErrorPageCalls != 1 {
-		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
 	}
 	if uc.GameUpdatesCalls != 0 {
 		t.Errorf("GameUpdatesCalls = %d, want 0", uc.GameUpdatesCalls)

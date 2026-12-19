@@ -36,8 +36,9 @@ type GameRepository interface {
 	// SetTurnWord assigns the picked word and seeds emoji_hint (typically word.Hint).
 	// It returns sql.ErrNoRows when the turn already has a word or has ended.
 	SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error
-	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
+	// EndTurn marks a turn as over, also before its time is up (everyone guessed).
 	EndTurn(ctx context.Context, turnID string) error
+	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
 	FinishGame(ctx context.Context, gameID string) error
 	SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error)

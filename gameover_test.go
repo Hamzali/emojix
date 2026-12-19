@@ -92,6 +92,10 @@ func TestFinalScreen(t *testing.T) {
 	if strings.Contains(page, again) || strings.Contains(page, chat) {
 		t.Error("spectator can't start a rematch or chat")
 	}
+	// The server refuses them, and the page answers a refusal by reloading.
+	if strings.Contains(page, "sse-connect") {
+		t.Error("spectator's page must not ask for live updates")
+	}
 
 	rematch := final
 	rematch.NextGameID = "g2"

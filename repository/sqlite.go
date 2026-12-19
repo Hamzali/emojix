@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"emojix/model"
 	"encoding/hex"
-	"log"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -57,13 +56,14 @@ func (uow *sqliteUnitOfWork) GameRepository() GameRepository {
 }
 
 func InitSqliteDB(fileName string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", fileName)
+	db, err := sql.Open("sqlite", sqliteDSN(fileName))
 	if err != nil {
-		return db, err
+		return nil, err
 	}
-
-	_, err = db.Exec("PRAGMA foreign_keys = ON;")
-	if err != nil {
+	// Connect once now: reports a bad path early and switches the file to WAL
+	// before several connections race to do it.
+	if err := db.Ping(); err != nil {
+		db.Close()
 		return nil, err
 	}
 
@@ -104,7 +104,6 @@ func (r *sqliteUserRepository) FindByID(ctx context.Context, id string) (model.U
 }
 
 func (r *sqliteUserRepository) CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error {
-	log.Println("CREATE OR UPDATE", id)
 	row := r.db.QueryRowContext(ctx, "SELECT id FROM users WHERE id = ?", id)
 
 	err := row.Err()
@@ -207,7 +206,7 @@ func (r *sqliteGameRepository) Create(ctx context.Context, listID string, rounds
 		CreatedAt: time.Now(),
 	}
 
-	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, rounds, updated_at, created_at) VALUES (?, ?, ?, ?, ?)", game.ID, game.ListID, game.Rounds, game.UpdatedAt.Unix(), game.CreatedAt.Unix())
+	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, rounds, updated_at, created_at) VALUES (?, ?, ?, ?, ?)", game.ID, game.ListID, game.Rounds, game.UpdatedAt.UnixMicro(), game.CreatedAt.UnixMicro())
 
 	if err != nil {
 		return model.Game{}, err
@@ -274,7 +273,8 @@ func (r *sqliteGameRepository) GetMessages(ctx context.Context, gameID string) (
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT m.id, m.player_id, m.turn_id, m.content, m.created_at
 		FROM messages m
-		WHERE m.game_id = ?`, gameID)
+		WHERE m.game_id = ?
+		ORDER BY m.created_at, m.rowid`, gameID)
 	if err != nil {
 		return nil, err
 	}
@@ -401,6 +401,11 @@ func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, w
 		return cmp.Or(err, sql.ErrNoRows)
 	}
 	return nil
+}
+
+func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE game_turns SET ended_at = ? WHERE id = ?", time.Now().UnixMicro(), turnID)
+	return err
 }
 
 func (r *sqliteGameRepository) GetScores(ctx context.Context, gameID string) ([]model.Score, error) {

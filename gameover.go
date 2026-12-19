@@ -28,7 +28,11 @@ func parseRounds(s string) (int, error) {
 	if s == "" {
 		return usecase.DefaultRounds, nil
 	}
-	return strconv.Atoi(s)
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, usecase.ErrInvalidRounds
+	}
+	return n, nil
 }
 
 // headline announces the winner of a finished game, or everyone who tied.

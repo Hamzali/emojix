@@ -443,6 +443,7 @@
 
 .guess-flash {
   flex: 1 0 100%;
+  grid-column: 1 / -1;
   margin: 0;
   text-align: center;
   font-weight: 800;
@@ -669,6 +670,7 @@
 
 .chat-form {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   align-items: stretch;
   flex-shrink: 0;

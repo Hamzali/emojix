@@ -1,8 +1,10 @@
+-- Runs on every boot: only add missing rows, never change existing ones.
 INSERT INTO word_lists (id, title) VALUES
   ('action', 'Action Movies'),
   ('scifi', 'Sci-Fi Movies'),
   ('hp', 'Harry Potter'),
-  ('got', 'Game of Thrones');
+  ('got', 'Game of Thrones')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO words (id, list_id, word, hint) VALUES
   -- Action Movies (movie titles)
@@ -155,11 +157,11 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('h39', 'hp', 'Marauders Map', '🗺️👣✨'),
   ('h40', 'hp', 'Time Turner', '⏳🔁👧'),
   ('h41', 'hp', 'Mirror of Erised', '🪞💭❤️'),
-  ('h42', 'hp', 'Philosopher Stone', '💎❤️♾️'),
+  ('h42', 'hp', 'Philosopher''s Stone', '💎❤️♾️'),
   ('h43', 'hp', 'Triwizard Tournament', '🏆🐉🧜'),
   ('h44', 'hp', 'Goblet of Fire', '🏆🔥📜'),
   ('h45', 'hp', 'Deathly Hallows', '△⚪🪄'),
-  ('h46', 'hp', 'Azakaban', '🏝️👻⛓️'),
+  ('h46', 'hp', 'Azkaban', '🏝️👻⛓️'),
   ('h47', 'hp', 'Dementor', '👻🥶💋'),
   ('h48', 'hp', 'Thestral', '🐴💀👀'),
   ('h49', 'hp', 'Nimbus 2000', '🧹💨2️⃣'),
@@ -211,7 +213,7 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('g41', 'got', 'House Lannister', '🦁💰👂'),
   ('g42', 'got', 'House Targaryen', '🐉🔥🩸'),
   ('g43', 'got', 'House Baratheon', '🦌⚡👑'),
-  ('g44', 'got', 'Night Watch', '⬛❄️🛡️'),
+  ('g44', 'got', 'Night''s Watch', '⬛❄️🛡️'),
   ('g45', 'got', 'Faceless Men', '🎭🗡️🙏'),
   ('g46', 'got', 'Needle', '🗡️👧🐺'),
   ('g47', 'got', 'Longclaw', '⚔️🐺🐻'),
@@ -219,4 +221,5 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('g49', 'got', 'Hodor', '🚪🧠💪'),
   ('g50', 'got', 'Three Eyed Raven', '🌳👁️🐦'),
   ('g51', 'got', 'Iron Bank', '🏦💰⚖️'),
-  ('g52', 'got', 'Valar Morghulis', '💀🙏🎭');
+  ('g52', 'got', 'Valar Morghulis', '💀🙏🎭')
+ON CONFLICT (id) DO NOTHING;

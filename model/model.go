@@ -37,7 +37,7 @@ type GameTurn struct {
 	EmojiHint string // live emoji board; seeded from word.hint on pick
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
-	EndedAt   time.Time // zero until the turn is over (also set when the pick is skipped)
+	EndedAt   time.Time // zero until the loop or the last guess ended the turn
 }
 
 type Score struct {

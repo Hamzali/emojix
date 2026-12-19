@@ -10,6 +10,7 @@ import (
 	"emojix/usecase"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -37,8 +38,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	db.SetMaxOpenConns(1)
-	migrator, err := repository.NewSQLiteMigrator(db, path, "../database/migrations")
+	migrator, err := repository.NewSQLiteMigrator(db, os.DirFS("../database"))
 	if err != nil {
 		t.Fatal(err)
 	}

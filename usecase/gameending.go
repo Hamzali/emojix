@@ -3,7 +3,6 @@ package usecase
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"emojix/model"
 	"errors"
 	"log"
@@ -17,7 +16,6 @@ var RoundOptions = []int{1, 2, 3, 5}
 
 var (
 	ErrInvalidRounds = errors.New("invalid number of rounds")
-	ErrTurnOver      = errors.New("the turn is over")
 	ErrGameNotOver   = errors.New("the game is not over yet")
 
 	errGameOver = errors.New("no turns left to play")
@@ -73,17 +71,9 @@ func currentRound(told map[string]int) int {
 	return round
 }
 
-// turnOver reports whether guessing has closed and the word may be shown to all.
-func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
-	if !turn.EndedAt.IsZero() {
-		return true
-	}
-	return !turn.StartedAt.IsZero() && e.clock.Now().After(turn.StartedAt.Add(e.timings.Turn))
-}
-
 func (e *emojixUsecase) endLatestTurn(ctx context.Context, gameID string) {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
-	if err == nil {
+	if err == nil && turn.EndedAt.IsZero() {
 		err = e.gameRepo.EndTurn(ctx, turn.ID)
 	}
 	if err != nil {
@@ -146,30 +136,22 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	if err != nil {
 		return state, err
 	}
-	turn, err := e.gameRepo.GetLatestTurn(ctx, game.ID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return state, err
-	}
-	word := ""
-	if turn.WordID != "" {
-		w, err := e.wordRepo.FindByID(ctx, turn.WordID)
-		if err != nil {
-			return state, err
-		}
-		word = w.Word
-	}
+	correct := correctGuesses(messages, scores)
 	nicknames := map[string]string{}
 	for _, p := range players {
 		nicknames[p.ID] = p.Nickname
 	}
 	for _, msg := range messages {
-		display, isSystem := MaskMessage(msg.Content, word, nicknames[msg.PlayerID])
-		state.Messages = append(state.Messages, model.GameStateMessage{
+		line := model.GameStateMessage{
 			Me:       msg.PlayerID == currentUserID,
-			Content:  display,
+			Content:  msg.Content,
 			Nickname: nicknames[msg.PlayerID],
-			IsSystem: isSystem,
-		})
+			IsSystem: correct[msg.ID],
+		}
+		if line.IsSystem {
+			line.Content = GotItMessage(line.Nickname)
+		}
+		state.Messages = append(state.Messages, line)
 	}
 	return state, nil
 }
@@ -190,6 +172,7 @@ func rank(sorted []model.LeaderboardEntry) []model.Standing {
 // PlayAgain returns the one rematch of a finished game, creating it for the first
 // player who asks.
 func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error) {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
 		return "", err
