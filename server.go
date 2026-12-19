@@ -21,21 +21,31 @@ type webServer struct {
 	// inactive user. It is a field (rather than a package var) so server
 	// tests can inject a near-zero duration without touching global state.
 	kickDelay time.Duration
+
+	readTimeout time.Duration               // to receive a whole request; 0: no limit
+	healthCheck func(context.Context) error // nil: always healthy
+	stopping    context.Context             // done when the server shuts down
 }
 
-func NewWebServer(emojixUsecase usecase.EmojixUsecase, view View) *webServer {
-	return &webServer{
+func NewWebServer(emojixUsecase usecase.EmojixUsecase, view View, opts ...Option) *webServer {
+	e := &webServer{
 		view:          view,
 		emojixUsecase: emojixUsecase,
 		kickDelay:     defaultKickDelay,
+		readTimeout:   defaultReadTimeout,
 	}
+	for _, opt := range opts {
+		opt(e)
+	}
+	return e
 }
 
-// mux returns the router with every route registered. It is shared by Start
+// mux returns the router with every route registered. It is shared by Serve
 // and by routing tests so the test exercises the real route table.
 func (e *webServer) mux() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.FileServer(http.Dir("./")))
+	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /healthz", e.Healthz)
 	mux.HandleFunc("POST /game/new", e.NewGame)
 	mux.HandleFunc("GET /game/join", e.JoinGame)
 	mux.HandleFunc("GET /game/{id}/join", e.JoinGame)
@@ -45,15 +55,11 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
-	mux.HandleFunc("GET /game/{id}/sse", e.Sse)
+	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("POST /profile", e.UpdateProfile)
 	mux.HandleFunc("GET /", e.Index)
 	return mux
-}
-
-func (e *webServer) Start(addr string) error {
-	return http.ListenAndServe(addr, e.mux())
 }
 
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
@@ -419,7 +425,8 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	log.Println("sse connected", userID, gameID)
+	// Never log the user ID: it is the whole session credential.
+	log.Printf("sse connected, game %q", gameID)
 
 	rc := http.NewResponseController(w)
 	if rc == nil {

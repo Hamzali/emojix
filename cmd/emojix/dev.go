@@ -21,9 +21,26 @@ func dev(args []string) error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 
+	tmp, err := os.MkdirTemp("", "emojix-dev")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	bin := filepath.Join(tmp, "emojix")
+
 	var cmd *exec.Cmd
 	start := func() error {
-		cmd = exec.Command("go", append([]string{"run", "./cmd/emojix", "serve"}, args...)...)
+		// Not `go run`: it does not pass signals on, so the old server would
+		// keep the port after a reload.
+		build := exec.Command("go", "build", "-o", bin, "./cmd/emojix")
+		build.Stdout = os.Stdout
+		build.Stderr = os.Stderr
+		if err := build.Run(); err != nil {
+			fmt.Println("dev: build failed, waiting for changes")
+			cmd = nil
+			return nil
+		}
+		cmd = exec.Command(bin, append([]string{"serve"}, args...)...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		return cmd.Start()
@@ -47,7 +64,7 @@ func dev(args []string) error {
 	if err := start(); err != nil {
 		return err
 	}
-	fmt.Println("dev: watching .go/.gohtml")
+	fmt.Println("dev: watching .go/.gohtml/.css/.sql")
 
 	tick := time.NewTicker(300 * time.Millisecond)
 	defer tick.Stop()
@@ -82,7 +99,7 @@ func sourceStamp() string {
 			return nil
 		}
 		switch filepath.Ext(path) {
-		case ".go", ".gohtml":
+		case ".go", ".gohtml", ".css", ".sql":
 			fmt.Fprintf(&b, "%s\x00%s\x00", path, info.ModTime())
 		}
 		return nil
