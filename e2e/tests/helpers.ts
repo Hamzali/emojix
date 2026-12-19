@@ -1,4 +1,6 @@
-import { expect, test as base, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import net, { type AddressInfo } from 'node:net';
+import { expect, test as base, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Route } from '@playwright/test';
 
 // The word buttons only the teller sees. Matched by form target, not copy.
 export const wordOptions = (page: Page): Locator => page.locator('form[action$="/pick"] button');
@@ -8,11 +10,27 @@ export const messages = (page: Page): Locator => page.locator('#messages');
 // The player's own entry is the <strong> one.
 export const playerRows = (page: Page): Locator => page.locator('.players').getByRole('listitem');
 
-// Resolves once the page's live-update stream is connected. Start waiting
-// before the action that (re)opens it: every stage change reconnects it.
-const live = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/sse'), { timeout: 10_000 });
-
 type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
+
+// Pages load htmx from a CDN. Download it once, so a network hiccup is not a
+// failed game; the page's integrity hash still checks the copy. Fonts are skipped.
+async function fromCache(route: Route): Promise<void> {
+  const url = route.request().url();
+  if (route.request().resourceType() !== 'script') return route.abort();
+  const dir = `${__dirname}/../.tmp/cdn`;
+  const file = `${dir}/${encodeURIComponent(url)}`;
+  if (!existsSync(file)) {
+    const response = await route.fetch();
+    if (!response.ok()) throw new Error(`${url}: ${response.status()}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, await response.body());
+  }
+  await route.fulfill({
+    body: readFileSync(file),
+    contentType: 'text/javascript',
+    headers: { 'access-control-allow-origin': '*' },
+  });
+}
 
 // One context per player: separate cookies mean separate users. They are closed
 // after the test; otherwise its game would keep running behind the next one.
@@ -21,6 +39,7 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
     const contexts: BrowserContext[] = [];
     await use(async (options) => {
       const context = await browser.newContext(options);
+      await context.route(/^https:/, fromCache);
       contexts.push(context);
       return context.newPage();
     });
@@ -30,17 +49,13 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
 
 export async function hostGame(page: Page): Promise<void> {
   await page.goto('/');
-  const connected = live(page);
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page).toHaveURL(/\/game\/[^/]+$/);
-  await connected;
 }
 
 export async function joinByLink(page: Page, url: string): Promise<void> {
-  const connected = live(page);
   await page.goto(url);
   await expect(page).toHaveURL(url);
-  await connected;
 }
 
 export async function startGame(newPlayer: NewPlayer, players = 2, options: BrowserContextOptions = {}): Promise<Page[]> {
@@ -71,9 +86,8 @@ export async function findTeller(players: Page[]): Promise<{ teller: Page; guess
 export async function pickWord(teller: Page, guessers: Page[]): Promise<string> {
   const option = wordOptions(teller).first();
   const word = (await option.locator('.word-option-text').innerText()).trim();
-  const connected = Promise.all([teller, ...guessers].map(live));
   await option.click();
-  await connected;
+  await expect(teller.getByLabel('Word', { exact: true })).toBeVisible();
   for (const g of guessers) await expect(guessInput(g)).toBeVisible();
   return word;
 }
@@ -95,4 +109,39 @@ export async function shownWord(page: Page): Promise<string> {
     .locator('.letter')
     .evaluateAll((els) => els.map((e) => (e.classList.contains('is-space') ? ' ' : e.textContent)));
   return letters.join('');
+}
+
+// A relay to the server that can be cut: Playwright's setOffline leaves an
+// already open event stream connected.
+export async function openWire(target: URL) {
+  const sockets = new Set<net.Socket>();
+  let up = true;
+  const relay = net.createServer((client) => {
+    if (!up) return client.destroy();
+    const server = net.connect(Number(target.port), target.hostname);
+    for (const s of [client, server]) {
+      sockets.add(s);
+      s.on('error', () => {});
+      s.on('close', () => {
+        sockets.delete(s);
+        client.destroy();
+        server.destroy();
+      });
+    }
+    client.pipe(server).pipe(client);
+  });
+  await new Promise<void>((ready) => relay.listen(0, '127.0.0.1', ready));
+  const cut = () => {
+    up = false;
+    for (const s of sockets) s.destroy();
+  };
+  return {
+    url: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`,
+    cut,
+    restore: () => void (up = true),
+    close: () => {
+      cut();
+      relay.close();
+    },
+  };
 }

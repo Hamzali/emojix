@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 const port = process.env.E2E_PORT ?? '9104';
 const baseURL = `http://127.0.0.1:${port}`;
 
+// Seconds. Turn is long enough to act in, all are short enough to wait out.
+export const pace = { turn: 12, pick: 6, gap: 1 };
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -17,8 +20,7 @@ export default defineConfig({
     trace: 'retain-on-failure', // video is off by default
   },
   webServer: {
-    // Turn is long enough to act in; pick is short enough to wait for its timeout.
-    command: `./serve.sh ${port} -turn 20s -pick 8s -gap 1s`,
+    command: `./serve.sh ${port} -turn ${pace.turn}s -pick ${pace.pick}s -gap ${pace.gap}s`,
     url: `${baseURL}/static/style/base.css`,
     reuseExistingServer: false, // never test a stale build
     timeout: 120_000,
