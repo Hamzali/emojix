@@ -1,6 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
-import { expect, test as base, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 
 // The word buttons only the teller sees. Matched by form target, not copy.
 export const wordOptions = (page: Page): Locator => page.locator('form[action$="/pick"] button');
@@ -12,26 +11,6 @@ export const playerRows = (page: Page): Locator => page.locator('.players').getB
 
 type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
 
-// Pages load htmx from a CDN. Download it once, so a network hiccup is not a
-// failed game; the page's integrity hash still checks the copy. Fonts are skipped.
-async function fromCache(route: Route): Promise<void> {
-  const url = route.request().url();
-  if (route.request().resourceType() !== 'script') return route.abort();
-  const dir = `${__dirname}/../.tmp/cdn`;
-  const file = `${dir}/${encodeURIComponent(url)}`;
-  if (!existsSync(file)) {
-    const response = await route.fetch();
-    if (!response.ok()) throw new Error(`${url}: ${response.status()}`);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, await response.body());
-  }
-  await route.fulfill({
-    body: readFileSync(file),
-    contentType: 'text/javascript',
-    headers: { 'access-control-allow-origin': '*' },
-  });
-}
-
 // One context per player: separate cookies mean separate users. They are closed
 // after the test; otherwise its game would keep running behind the next one.
 export const test = base.extend<{ newPlayer: NewPlayer }>({
@@ -39,7 +18,8 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
     const contexts: BrowserContext[] = [];
     await use(async (options) => {
       const context = await browser.newContext(options);
-      await context.route(/^https:/, fromCache);
+      // Only web fonts come from elsewhere. The game must work without them.
+      await context.route(/^https:/, (route) => route.abort());
       contexts.push(context);
       return context.newPage();
     });
@@ -117,6 +97,16 @@ export async function sendHint(teller: Page, name: string): Promise<void> {
 }
 
 export const hints = (page: Page): Locator => page.getByRole('status', { name: 'Emoji hints' }).getByRole('listitem');
+
+// Returns once the form has answered: saved, or waiting for the end of the turn.
+export async function rename(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Edit me' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Nickname').fill(name);
+  const answered = page.waitForResponse((r) => r.url().endsWith('/profile'));
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await answered;
+}
 
 // The letters shown on the board, "" while the word is still hidden.
 export async function shownWord(page: Page): Promise<string> {

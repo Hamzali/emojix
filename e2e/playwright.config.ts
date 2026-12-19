@@ -5,7 +5,8 @@ if (!/^\d+$/.test(port)) throw new Error(`E2E_PORT must be a number, got '${port
 const baseURL = `http://127.0.0.1:${port}`;
 
 // Seconds. Turn is long enough to act in, all are short enough to wait out.
-export const pace = { turn: 12, pick: 6, gap: 1 };
+// Rejoin must outlast the connection loss test.
+export const pace = { turn: 12, pick: 6, gap: 1, rejoin: 8 };
 
 export default defineConfig({
   testDir: './tests',
@@ -21,7 +22,7 @@ export default defineConfig({
     trace: 'retain-on-failure', // video is off by default
   },
   webServer: {
-    command: `./serve.sh ${port} -turn ${pace.turn}s -pick ${pace.pick}s -gap ${pace.gap}s`,
+    command: `./serve.sh ${port} -turn ${pace.turn}s -pick ${pace.pick}s -gap ${pace.gap}s -rejoin ${pace.rejoin}s`,
     url: `${baseURL}/static/style/base.css`,
     reuseExistingServer: false, // never test a stale build
     timeout: 120_000,

@@ -12,6 +12,7 @@ import {
   openWire,
   pickWord,
   playerRows,
+  rename,
   say,
   sendHint,
   shownWord,
@@ -122,6 +123,62 @@ test('a right guess with a trailing space counts', async ({ newPlayer }) => {
   await expect.poll(() => shownWord(guessers[0])).toBe(word);
 });
 
+test('quick guesses and chat lines all arrive in order while answers are slow', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const [fast, other] = guessers;
+  const word = await pickWord(teller, guessers);
+  let answer = () => {};
+  const typed = new Promise<void>((resolve) => (answer = resolve));
+  await fast.route(/\/(guess|message)$/, async (route) => {
+    const response = await route.fetch();
+    await typed;
+    await route.fulfill({ response });
+  });
+
+  await guess(fast, 'nonsense');
+  await guess(fast, word);
+  await say(fast, 'first line');
+  await say(fast, 'second line');
+  await chatInput(fast).fill('still typing');
+  answer();
+
+  for (const page of [fast, teller, other]) {
+    const lines = messages(page).getByRole('paragraph');
+    await expect(lines.filter({ hasText: /nonsense|got it/ })).toHaveText([/nonsense/, /got it/]);
+    await expect(lines.filter({ hasText: /(first|second) line/ })).toHaveText([/first line/, /second line/]);
+  }
+  await expect(guessInput(fast)).toBeHidden();
+  await expect(chatInput(fast)).toHaveValue('still typing');
+});
+
+test('typed text survives redraws, and a rename between turns shows live', async ({ newPlayer, baseURL }) => {
+  const [host, other] = await startGame(newPlayer);
+  const wire = await openWire(new URL(baseURL!));
+  const typist = await newPlayer();
+  await joinByLink(typist, wire.url + new URL(host.url()).pathname);
+  const { teller } = await findTeller([host]); // the first to join tells first
+  await chatInput(typist).fill('half a mess');
+
+  await rename(other, 'Ada Lovelace');
+  for (const page of [teller, typist]) {
+    // Sooner than the pick timeout, which would redraw the names anyway.
+    await expect(playerRows(page).filter({ hasText: 'Ada Lovelace' })).toHaveCount(1, { timeout: 3_000 });
+  }
+
+  const word = await pickWord(teller, [other, typist]); // redraws everyone
+  await guessInput(typist).fill('half a gue');
+  // Within a turn, only a page that missed something is redrawn.
+  wire.cut();
+  await guess(other, word);
+  await expect(playerRows(teller).filter({ hasText: '✓' })).toHaveCount(1);
+  wire.restore();
+
+  await expect(playerRows(typist).filter({ hasText: '✓' })).toHaveCount(1);
+  await expect(guessInput(typist)).toHaveValue('half a gue');
+  await expect(chatInput(typist)).toHaveValue('half a mess');
+  wire.close();
+});
+
 test('a short connection loss keeps typed text and delivers missed chat once', async ({ newPlayer, baseURL }) => {
   const [host, other] = await startGame(newPlayer);
   const wire = await openWire(new URL(baseURL!));
@@ -153,10 +210,8 @@ test('a name saved during a turn shows up when the turn ends', async ({ newPlaye
   const [guesser] = guessers;
   const word = await pickWord(teller, guessers);
 
-  await teller.getByRole('button', { name: 'Edit me' }).click();
+  await rename(teller, 'Ada Lovelace');
   const editor = teller.getByRole('dialog');
-  await editor.getByLabel('Nickname').fill('Ada Lovelace');
-  await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor.getByRole('status')).toBeVisible();
   await editor.getByRole('button', { name: 'Close' }).click();
   await expect(playerRows(guesser).filter({ hasText: 'Ada Lovelace' })).toHaveCount(0);
@@ -221,12 +276,11 @@ test('an idle game moves on at the pace the server was started with', async ({ n
 });
 
 test('a player who closes the tab disappears for the others', async ({ newPlayer }) => {
-  test.setTimeout(90_000); // the server gives a lost player 30s to come back
   const [host, friend, leaver] = await startGame(newPlayer, 3);
 
   await leaver.context().close();
 
   for (const page of [host, friend]) {
-    await expect(playerRows(page)).toHaveCount(2, { timeout: 45_000 });
+    await expect(playerRows(page)).toHaveCount(2, { timeout: (pace.rejoin + 5) * 1000 });
   }
 });
