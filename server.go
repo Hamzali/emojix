@@ -22,6 +22,7 @@ type webServer struct {
 	// tests can inject a near-zero duration without touching global state.
 	kickDelay time.Duration
 
+	readTimeout time.Duration               // to receive a whole request; 0: no limit
 	healthCheck func(context.Context) error // nil: always healthy
 	stopping    context.Context             // done when the server shuts down
 }
@@ -31,6 +32,7 @@ func NewWebServer(emojixUsecase usecase.EmojixUsecase, view View, opts ...Option
 		view:          view,
 		emojixUsecase: emojixUsecase,
 		kickDelay:     defaultKickDelay,
+		readTimeout:   defaultReadTimeout,
 	}
 	for _, opt := range opts {
 		opt(e)
@@ -53,7 +55,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
-	mux.HandleFunc("GET /game/{id}/sse", e.endOnShutdown(e.Sse))
+	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("GET /", e.Index)
 	return mux
@@ -422,7 +424,8 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	log.Println("sse connected", userID, gameID)
+	// Never log the user ID: it is the whole session credential.
+	log.Printf("sse connected, game %q", gameID)
 
 	rc := http.NewResponseController(w)
 	if rc == nil {

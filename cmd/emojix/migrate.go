@@ -63,10 +63,10 @@ func upAndSeed(m *repository.Migrator) error {
 	return m.SeedCmd()
 }
 
-// removeDB deletes the database with its -wal and -shm files: SQLite could
-// otherwise replay a leftover WAL into the next database of the same name.
+// removeDB deletes the database with its side files: SQLite could otherwise
+// replay a leftover WAL or journal into the next database of the same name.
 func removeDB(dbName string) error {
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		if err := os.Remove(dbName + suffix); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -82,8 +82,13 @@ func withMigrator(dbName string, fn func(*repository.Migrator) error) error {
 		return err
 	}
 	defer db.Close()
+	// One connection, so the setting holds for everything below.
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
+		return err
+	}
 
-	m, err := repository.NewSQLiteMigrator(db, dbName, emojix.DatabaseFS())
+	m, err := repository.NewSQLiteMigrator(db, emojix.DatabaseFS())
 	if err != nil {
 		return err
 	}

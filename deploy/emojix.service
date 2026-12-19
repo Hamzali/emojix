@@ -12,6 +12,7 @@ Restart=on-failure
 RestartSec=2
 # The server needs at most about 8s to stop.
 TimeoutStopSec=20
+MemoryMax=512M
 
 # /var/lib/emojix is created by systemd and is the only writable place.
 StateDirectory=emojix

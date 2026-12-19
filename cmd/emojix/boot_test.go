@@ -140,6 +140,42 @@ func TestServe_upgradesOldDatabaseWithData(t *testing.T) {
 	}
 }
 
+// A second copy started by mistake must not touch the database.
+func TestServe_claimsPortBeforeDatabase(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	dbPath := filepath.Join(t.TempDir(), "x.db")
+	if err := serve(context.Background(), []string{"-addr", ln.Addr().String(), "-db", dbPath}); err == nil {
+		t.Fatal("expected an error for a taken port")
+	}
+	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
+		t.Errorf("database was touched: %v", err)
+	}
+}
+
+// Another writer (a backup, a second start) must delay the boot, not fail it.
+func TestMigrateWaitsForLockedDatabase(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "x.db")
+	if err := migrate([]string{"fresh", "-db", dbPath}); err != nil {
+		t.Fatal(err)
+	}
+	db := openDB(t, dbPath)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("INSERT INTO users VALUES ('u1', 'ann', 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { _ = tx.Commit() })
+	if err := migrate([]string{"seed", "-db", dbPath}); err != nil {
+		t.Errorf("seed while locked: %v", err)
+	}
+}
+
 func TestServe_failsLoudlyOnUnusableDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(path, []byte("this is certainly not a sqlite database file"), 0o600); err != nil {

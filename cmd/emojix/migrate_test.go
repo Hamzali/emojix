@@ -48,10 +48,10 @@ func TestMigrateSeedTwiceIsSafe(t *testing.T) {
 	}
 }
 
-// A leftover -wal from the old database must not be replayed into a new one.
-func TestMigrateResetRemovesWAL(t *testing.T) {
+// A leftover -wal or -journal from the old database must not be replayed into a new one.
+func TestMigrateResetRemovesSidecars(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "x.db")
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		if err := os.WriteFile(dbPath+suffix, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}

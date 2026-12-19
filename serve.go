@@ -12,8 +12,10 @@ import (
 const (
 	// shutdownGrace is how long running requests get to finish. Streams are
 	// told to end right away and do not use it up.
-	shutdownGrace = 8 * time.Second
-	healthTimeout = 2 * time.Second
+	shutdownGrace      = 8 * time.Second
+	healthTimeout      = 2 * time.Second
+	defaultReadTimeout = 15 * time.Second
+	maxBody            = 64 << 10
 )
 
 type Option func(*webServer)
@@ -23,14 +25,21 @@ func WithHealthCheck(check func(context.Context) error) Option {
 	return func(e *webServer) { e.healthCheck = check }
 }
 
+// handler is the router with a cap on request bodies: the game only takes
+// short forms.
+func (e *webServer) handler() http.Handler {
+	return http.MaxBytesHandler(e.mux(), maxBody)
+}
+
 // Serve handles requests on ln until ctx is done, then shuts down cleanly.
 func (e *webServer) Serve(ctx context.Context, ln net.Listener) error {
 	e.stopping = ctx
 	srv := &http.Server{
-		Handler: e.mux(),
-		// No ReadTimeout or WriteTimeout: both would cut off live SSE streams.
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
+		Handler: e.handler(),
+		// Streams lift ReadTimeout for themselves, see longLived. There is no
+		// WriteTimeout, as it would cut them off.
+		ReadTimeout: e.readTimeout,
+		IdleTimeout: 2 * time.Minute,
 	}
 
 	served := make(chan error, 1)
@@ -53,11 +62,14 @@ func (e *webServer) Serve(ctx context.Context, ln net.Listener) error {
 	return nil
 }
 
-// endOnShutdown ends a long-lived request when the server stops. Shutdown
-// waits for running requests, and a stream would never finish by itself.
-// Ordinary requests are left alone so they can complete.
-func (e *webServer) endOnShutdown(next http.HandlerFunc) http.HandlerFunc {
+// longLived wraps a stream: it may outlive ReadTimeout, and it ends when the
+// server stops, as Shutdown would wait forever for it. Ordinary requests are
+// left alone so they can complete.
+func (e *webServer) longLived(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// net/http already does this for requests without a body, but does not
+		// promise it. The error only means there is no deadline to lift.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 		if e.stopping != nil {
 			ctx, cancel := context.WithCancel(r.Context())
 			defer cancel()

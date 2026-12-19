@@ -22,7 +22,7 @@ go test -race -cover ./...
 
 ```bash
 go run ./cmd/emojix migrate up
-go run ./cmd/emojix migrate create add_something
+go run ./cmd/emojix migrate create add_something   # then fill it in: serve refuses a migration without SQL
 go run ./cmd/emojix migrate seed
 go run ./cmd/emojix migrate reset
 ```

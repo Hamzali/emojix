@@ -35,7 +35,7 @@ func newTestMigrator(t *testing.T, db *sql.DB, files map[string]string) (*Migrat
 	for name, content := range files {
 		fsys["migrations/"+name] = &fstest.MapFile{Data: []byte(content)}
 	}
-	m, err := NewSQLiteMigrator(db, ":memory:", fsys)
+	m, err := NewSQLiteMigrator(db, fsys)
 	if err != nil {
 		t.Fatalf("new migrator: %v", err)
 	}
@@ -263,36 +263,14 @@ func TestMigrator_applyMigration_failureRollsBack(t *testing.T) {
 	}
 }
 
-func TestMigrator_ResetCmd(t *testing.T) {
-	dir := t.TempDir()
-	dbname := filepath.Join(dir, "test.db")
-
-	// Create the file so ResetCmd has something to remove.
-	if err := os.WriteFile(dbname, []byte{}, 0644); err != nil {
-		t.Fatalf("write db file: %v", err)
-	}
-
-	db, err := InitSqliteDB(dbname)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-
-	m, err := NewSQLiteMigrator(db, dbname, fstest.MapFS{"migrations": {Mode: fs.ModeDir | 0755}})
-	if err != nil {
-		t.Fatalf("new migrator: %v", err)
-	}
-
-	if err := m.ResetCmd(); err != nil {
-		t.Fatalf("ResetCmd first call: %v", err)
-	}
-	if _, err := os.Stat(dbname); !os.IsNotExist(err) {
-		t.Fatalf("expected db file removed after ResetCmd, got err=%v", err)
-	}
-
-	// Idempotent: removing a missing file returns nil.
-	if err := m.ResetCmd(); err != nil {
-		t.Fatalf("ResetCmd second call on missing file: %v", err)
+// Recording a file without SQL as applied would skip the SQL added to it later.
+func TestMigrator_refusesMigrationWithoutSQL(t *testing.T) {
+	for _, content := range []string{"", " \n\n", "-- one\n  -- two\n"} {
+		db := newMemoryDB(t)
+		m, _ := newTestMigrator(t, db, map[string]string{"0001_a.sql": content})
+		if err := m.UpCmd(); err == nil {
+			t.Errorf("%q: expected an error", content)
+		}
 	}
 }
 

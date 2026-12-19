@@ -19,14 +19,13 @@ type Migration struct {
 
 type Migrator struct {
 	fsys             fs.FS // migrations/*.sql and seed.sql
-	dbname           string
 	db               *sql.DB
 	migrationFiles   []string
 	appliedMigration []Migration
 }
 
-func NewSQLiteMigrator(db *sql.DB, dbname string, fsys fs.FS) (*Migrator, error) {
-	migrator := Migrator{fsys: fsys, dbname: dbname, db: db}
+func NewSQLiteMigrator(db *sql.DB, fsys fs.FS) (*Migrator, error) {
+	migrator := Migrator{fsys: fsys, db: db}
 	err := migrator.init()
 
 	return &migrator, err
@@ -100,8 +99,6 @@ func (m *Migrator) readLocalMigrationFiles() ([]string, error) {
 	return result, nil
 }
 
-const migrationPlaceholder = "-- write your migration here"
-
 // CreateMigration writes a new migration file named "<unix>_<name>.sql" in dir.
 func CreateMigration(dir, name string) error {
 	if name == "" {
@@ -109,7 +106,7 @@ func CreateMigration(dir, name string) error {
 	}
 	filename := fmt.Sprintf("%d_%s.sql", time.Now().Unix(), name)
 
-	err := os.WriteFile(path.Join(dir, filename), []byte(migrationPlaceholder), 0644)
+	err := os.WriteFile(path.Join(dir, filename), []byte("-- write your migration here"), 0644)
 
 	if err != nil {
 		return err
@@ -147,6 +144,18 @@ func (m *Migrator) UpCmd() error {
 	return nil
 
 }
+
+// hasSQL reports whether anything but blank lines and -- comments is there.
+func hasSQL(content string) bool {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "--") {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Migrator) applyMigration(migrationName string) error {
 
 	content, err := fs.ReadFile(m.fsys, path.Join("migrations", migrationName))
@@ -154,7 +163,7 @@ func (m *Migrator) applyMigration(migrationName string) error {
 		return err
 	}
 	migrationSql := string(content)
-	if strings.TrimSpace(migrationSql) == migrationPlaceholder {
+	if !hasSQL(migrationSql) {
 		return fmt.Errorf("migration %s has no SQL yet", migrationName)
 	}
 
@@ -181,16 +190,6 @@ func (m *Migrator) applyMigration(migrationName string) error {
 		return err
 	}
 	return nil
-}
-
-func (m *Migrator) ResetCmd() error {
-	err := os.Remove(m.dbname)
-
-	if os.IsNotExist(err) {
-		return nil
-	}
-
-	return err
 }
 
 // SeedCmd loads the built-in words. seed.sql must only add missing rows, as it

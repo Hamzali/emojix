@@ -25,7 +25,7 @@ sudo install -m 755 emojix /usr/local/bin/emojix
 sudo install -m 644 emojix.service /etc/systemd/system/emojix.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now emojix
-curl http://127.0.0.1:9000/healthz   # ok
+curl --retry 5 --retry-connrefused http://127.0.0.1:9000/healthz   # ok
 ```
 
 Logs: `journalctl -u emojix -f`. Data: `/var/lib/emojix/emojix.db`.
@@ -66,30 +66,37 @@ Copy backups to another machine now and then.
 Back up first, then, with the new binary copied to the server:
 
 ```bash
-sudo cp /usr/local/bin/emojix /usr/local/bin/emojix.prev
+sudo cp /usr/local/bin/emojix /usr/local/bin/emojix.$(date +%F-%H%M%S)   # for roll back
 sudo install -m 755 emojix /usr/local/bin/emojix
 sudo systemctl restart emojix
-curl http://127.0.0.1:9000/healthz
+curl --retry 5 --retry-connrefused http://127.0.0.1:9000/healthz
 ```
 
-A restart interrupts running games for a moment. New migrations and new words
-are added on boot. Words you edited stay as they are; built-in words you
-deleted come back.
+Running games lose the current turn. Open pages reconnect by themselves, and
+the game goes on with a fresh turn once the players are back. Ask players with
+the game open to reload, or they keep the old styles.
+
+New migrations and new words are added on boot. Words you edited stay as they
+are; built-in words you deleted come back.
 
 ## Roll back
 
+Pick the last version that worked from `ls /usr/local/bin/emojix.*`:
+
 ```bash
-sudo install -m 755 /usr/local/bin/emojix.prev /usr/local/bin/emojix
+sudo install -m 755 /usr/local/bin/emojix.CHOSEN /usr/local/bin/emojix
 sudo systemctl restart emojix
 ```
 
 Migrations only go forward. If the old version cannot work with the new
-database, restore the backup too. This loses everything since that backup:
+database, restore the backup too. This loses everything since that backup. The
+side files must go, or SQLite mixes old writes into the restored file:
 
 ```bash
 sudo systemctl stop emojix
-sudo rm -f /var/lib/emojix/emojix.db-wal /var/lib/emojix/emojix.db-shm
+sudo rm -f /var/lib/emojix/emojix.db-wal /var/lib/emojix/emojix.db-shm /var/lib/emojix/emojix.db-journal
 sudo install -o emojix -g emojix -m 600 /var/lib/emojix/backups/CHOSEN.db /var/lib/emojix/emojix.db
+sudo -u emojix sqlite3 /var/lib/emojix/emojix.db "PRAGMA integrity_check"   # must print ok
 sudo systemctl start emojix
 ```
 
