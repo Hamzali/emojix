@@ -67,12 +67,22 @@
             <p class="pick-prompt">Pick a word to tell</p>
             <div class="word-options">
               {{ range .WordOptions }}
-                <form method="post" action="/game/{{ $.GameID }}/pick">
+                {{/* Not a page load: the name editor outside .root must survive. The
+                     answer redirects to the game, which redraws .root. */}}
+                <form
+                  method="post"
+                  action="/game/{{ $.GameID }}/pick"
+                  hx-post="/game/{{ $.GameID }}/pick"
+                  hx-select=".root"
+                  hx-target="closest .root"
+                  hx-swap="outerHTML"
+                >
                   <input type="hidden" name="word-id" value="{{ .ID }}" />
                   <button type="submit" class="word-option">
                     <span class="word-option-text">{{ .Word }}</span>
                     <span class="word-option-hint">{{ .Hint }}</span>
                   </button>
+                  <span class="guess-flash" aria-live="polite" hidden></span>
                 </form>
               {{ end }}
             </div>

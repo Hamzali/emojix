@@ -312,6 +312,10 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 	err = e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID)
 	// Late or double clicks are no failure: just show how the game went on.
 	if err != nil && !errors.Is(err, usecase.ErrPickTooLate) && !errors.Is(err, usecase.ErrAlreadyPicked) {
+		if r.Header.Get("HX-Request") != "" {
+			e.rejectInput(w, err, "failed to pick word")
+			return
+		}
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
