@@ -44,7 +44,7 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		INSERT INTO word_lists VALUES ('hp', 'Harry Potter'), ('got', 'Game of Thrones');
 		INSERT INTO words (id, list_id, word, hint) VALUES
 			('h42', 'hp', 'Philosopher Stone', ''), ('h46', 'hp', 'Azakaban', ''), ('g44', 'got', 'My Own Word', '');
-		INSERT INTO users VALUES ('u1', 'Ada', 1, 1);
+		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'Ada', 1, 1);
 		INSERT INTO games (id, list_id, created_at, updated_at) VALUES ('g1', 'hp', 1, 1);
 		INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at, started_at)
 			VALUES ('t1', 'g1', 'h46', 'u1', 'h46', 'h46', 'h46', 1, 1);

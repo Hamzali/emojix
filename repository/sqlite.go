@@ -78,7 +78,7 @@ func NewUserRepository(db DBTX) UserRepository {
 }
 
 func (r *sqliteUserRepository) FindByID(ctx context.Context, id string) (model.User, error) {
-	row := r.db.QueryRowContext(ctx, "SELECT id, nickname, created_at, updated_at FROM users WHERE id = ?", id)
+	row := r.db.QueryRowContext(ctx, "SELECT id, nickname, avatar, created_at, updated_at FROM users WHERE id = ?", id)
 
 	err := row.Err()
 
@@ -90,7 +90,7 @@ func (r *sqliteUserRepository) FindByID(ctx context.Context, id string) (model.U
 
 	var createdAt, updatedAt int64
 
-	err = row.Scan(&user.ID, &user.Nickname, &createdAt, &updatedAt)
+	err = row.Scan(&user.ID, &user.Nickname, &user.Avatar, &createdAt, &updatedAt)
 
 	if err != nil {
 		return user, err
@@ -116,7 +116,7 @@ func (r *sqliteUserRepository) CreateOrUpdate(ctx context.Context, id string, pa
 	nowMs := time.Now().UnixMicro()
 
 	if err == sql.ErrNoRows {
-		_, err = r.db.ExecContext(ctx, "INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, ?, ?)", id, params.Nickname, nowMs, nowMs)
+		_, err = r.db.ExecContext(ctx, "INSERT INTO users (id, nickname, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", id, params.Nickname, params.Avatar, nowMs, nowMs)
 		if err != nil {
 			return err
 		}
@@ -128,12 +128,30 @@ func (r *sqliteUserRepository) CreateOrUpdate(ctx context.Context, id string, pa
 		return err
 	}
 
-	_, err = r.db.ExecContext(ctx, "UPDATE users SET nickname = ?, updated_at = ? WHERE id = ?", params.Nickname, nowMs, id)
+	_, err = r.db.ExecContext(ctx, "UPDATE users SET nickname = ?, avatar = ?, updated_at = ? WHERE id = ?", params.Nickname, params.Avatar, nowMs, id)
 	if err != nil {
 		return err
 	}
 
 	return nil
+}
+
+func (r *sqliteUserRepository) GameIDs(ctx context.Context, userID string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT DISTINCT game_id FROM players WHERE player_id = ?", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 type sqliteGameRepository struct {
@@ -234,7 +252,7 @@ func (r *sqliteGameRepository) AddPlayer(ctx context.Context, gameID string, use
 
 func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([]model.Player, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.nickname, p.state, p.joined_at
+		SELECT u.id, u.nickname, u.avatar, p.state, p.joined_at
 		FROM players p
 		JOIN users u ON p.player_id = u.id
 		WHERE p.game_id = ?`, gameID)
@@ -247,7 +265,7 @@ func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([
 	for rows.Next() {
 		var player model.Player
 		var joinedAt int64
-		err = rows.Scan(&player.ID, &player.Nickname, &player.State, &joinedAt)
+		err = rows.Scan(&player.ID, &player.Nickname, &player.Avatar, &player.State, &joinedAt)
 		if err != nil {
 			return nil, err
 		}

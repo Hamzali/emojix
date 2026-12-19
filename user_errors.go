@@ -36,6 +36,13 @@ var userErrors = []struct {
 	{usecase.ErrInvalidOption, http.StatusUnprocessableEntity, "That word is not one of the options."},
 	{usecase.ErrTellerEmojiOnly, http.StatusUnprocessableEntity, "Only emojis, you're the teller."},
 	{usecase.ErrEmptyMessage, http.StatusUnprocessableEntity, "Type something first."},
+	{usecase.ErrNicknameEmpty, http.StatusUnprocessableEntity, "Type a nickname first."},
+	{usecase.ErrNicknameTooLong, http.StatusUnprocessableEntity, fmt.Sprintf("Keep your nickname to %d characters or fewer.", usecase.MaxNicknameLength)},
+	{usecase.ErrNicknameInvalid, http.StatusUnprocessableEntity, "Your nickname has a hidden or unsupported character. Try retyping it."},
+	{usecase.ErrNicknameNumbered, http.StatusUnprocessableEntity, "A number in brackets at the end is for repeated names. Leave it out."},
+	{usecase.ErrNicknameReserved, http.StatusUnprocessableEntity, "“Got it” is reserved for correct guesses. Pick another nickname."},
+	{usecase.ErrInvalidAvatar, http.StatusUnprocessableEntity, "Pick one of the avatars."},
+	{usecase.ErrNicknameTaken, http.StatusConflict, "Someone in your game already uses that name."},
 	{usecase.ErrSpoiler, http.StatusUnprocessableEntity, "Not sent: it gives the answer away."},
 }
 

@@ -129,6 +129,7 @@ type MockUserRepository struct {
 	FindByIDMock         func(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdateMock   func(ctx context.Context, id string, params repository.UserCreateOrUpdateParams) error
 	CreateOrUpdateCalled bool
+	GameIDsMock          func(ctx context.Context, userID string) ([]string, error)
 }
 
 func (m *MockUserRepository) FindByID(ctx context.Context, id string) (model.User, error) {
@@ -138,6 +139,10 @@ func (m *MockUserRepository) FindByID(ctx context.Context, id string) (model.Use
 func (m *MockUserRepository) CreateOrUpdate(ctx context.Context, id string, params repository.UserCreateOrUpdateParams) error {
 	m.CreateOrUpdateCalled = true
 	return m.CreateOrUpdateMock(ctx, id, params)
+}
+
+func (m *MockUserRepository) GameIDs(ctx context.Context, userID string) ([]string, error) {
+	return m.GameIDsMock(ctx, userID)
 }
 
 type MockUnitOfWork struct {

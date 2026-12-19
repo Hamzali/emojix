@@ -38,7 +38,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 		},
 		{
 			name:     "renderIndexPage",
-			contains: "Welcome, <em>y</em>",
+			contains: "<em><bdi>y</bdi></em>",
 			render: func(buf *bytes.Buffer) error {
 				return view.renderIndexPage(buf, IndexPageViewParam{Title: "x", Nickname: "y"})
 			},
@@ -85,7 +85,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 		},
 		{
 			name:     "renderGamePage waiting names teller",
-			contains: "Waiting for Announcer",
+			contains: "<bdi>Announcer</bdi>…",
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGamePage(buf, GamePageViewParam{
 					GameID:         "game-1",

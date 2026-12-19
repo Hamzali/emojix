@@ -80,6 +80,9 @@ type MockEmojixUsecase struct {
 	GameWordCalls      int
 	GameWordLastGameID string
 	GameWordLastUserID string
+
+	UpdateProfileFn func(ctx context.Context, userID, nickname, avatar string) error
+	GamePlayerFn    func(ctx context.Context, gameID, userID string) (model.Player, error)
 }
 
 func newMockUsecase() *MockEmojixUsecase {
@@ -90,7 +93,7 @@ func newMockUsecase() *MockEmojixUsecase {
 	}
 	m.GetUserFn = func(ctx context.Context, userID string) (model.User, error) {
 		// Default: session user exists so existing handler tests keep working.
-		return model.User{ID: userID}, nil
+		return model.User{ID: userID, Nickname: "sillyCat"}, nil
 	}
 	m.InitGameFn = func(ctx context.Context, userID string, listID string) (model.Game, error) {
 		return model.Game{}, nil
@@ -122,7 +125,20 @@ func newMockUsecase() *MockEmojixUsecase {
 	m.GameWordFn = func(ctx context.Context, gameID, userID string) (string, error) {
 		return "", nil
 	}
+	m.UpdateProfileFn = func(context.Context, string, string, string) error { return nil }
+	// Default: not seated, so handlers fall back to the name they have.
+	m.GamePlayerFn = func(context.Context, string, string) (model.Player, error) {
+		return model.Player{}, usecase.ErrUserNotInGame
+	}
 	return m
+}
+
+func (m *MockEmojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
+	return m.UpdateProfileFn(ctx, userID, nickname, avatar)
+}
+
+func (m *MockEmojixUsecase) GamePlayer(ctx context.Context, gameID, userID string) (model.Player, error) {
+	return m.GamePlayerFn(ctx, gameID, userID)
 }
 
 func (m *MockEmojixUsecase) InitUser(ctx context.Context) (model.User, error) {
@@ -279,6 +295,15 @@ type MockView struct {
 	renderGameLeaderboardCalls     int
 	renderGameLeaderboardLastParam GameLeaderboardViewParam
 	renderGameLeaderboardWriter    io.Writer
+
+	renderProfileFormCalls int
+}
+
+func (m *MockView) renderProfileForm(io.Writer, ProfileViewParam) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.renderProfileFormCalls++
+	return nil
 }
 
 func (m *MockView) renderErrorPage(wr io.Writer, msg string) error {
