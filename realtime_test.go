@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ type rtWorld struct {
 	timings usecase.Timings
 	ts      *httptest.Server
 	loop    service.GameLoop
+	gn      service.GameNotifier
 }
 
 func newRtWorld(t *testing.T, timings usecase.Timings) *rtWorld {
@@ -59,8 +61,9 @@ func newRtWorld(t *testing.T, timings usecase.Timings) *rtWorld {
 
 func (w *rtWorld) boot() {
 	w.loop = service.NewGameLoop(service.NewRealClock())
+	w.gn = service.NewGameNotifier()
 	uc := usecase.NewEmojixUsecase(repository.NewUserRepository(w.db), repository.NewGameRepository(w.db),
-		repository.NewWordRepository(w.db), repository.NewUnitOfWorkFactory(w.db), service.NewGameNotifier(),
+		repository.NewWordRepository(w.db), repository.NewUnitOfWorkFactory(w.db), w.gn,
 		w.loop, service.NewRealClock(), usecase.WithTimings(w.timings))
 	w.ts = httptest.NewServer((&webServer{view: NewHTMLView(), emojixUsecase: uc, kickDelay: w.timings.Rejoin}).mux())
 }
@@ -134,7 +137,8 @@ type rtStream struct {
 
 var sseURL = regexp.MustCompile(`sse-connect="([^"]+)"`)
 
-// connect opens the event stream that the given page would open.
+// connect opens the event stream that the given page would open and waits until
+// the server has subscribed it.
 func (p *rtPlayer) connect(page string) *rtStream {
 	t := p.w.t
 	t.Helper()
@@ -172,6 +176,9 @@ func (p *rtPlayer) connect(page string) *rtStream {
 			}
 		}
 	}()
+	for !slices.Contains(p.w.gn.Subs(strings.TrimPrefix(p.game, "/game/")), p.id) {
+		time.Sleep(time.Millisecond)
+	}
 	return s
 }
 
@@ -256,7 +263,7 @@ func TestRealtime_LatePickDoesNotDisturbNextTeller(t *testing.T) {
 }
 
 func TestRealtime_ChatArrivesIntactAndNoIDsLeak(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: 100 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Second})
 	host, friend := w.player(), w.player()
 	host.newGame()
 	events := host.connect(host.page())
@@ -264,6 +271,7 @@ func TestRealtime_ChatArrivesIntactAndNoIDsLeak(t *testing.T) {
 	var seen strings.Builder
 	record := func(e rtEvent) string { seen.WriteString(e.typ + e.data); return e.data }
 	record(events.next("join"))
+	friendStream := friend.connect(friend.page())
 
 	for _, text := range []string{"hello, world", "a,b,c", "fake news,1", "first\r\nsecond\rthird"} {
 		friend.do("POST", friend.game+"/message", url.Values{"content": {text}})
@@ -282,8 +290,6 @@ func TestRealtime_ChatArrivesIntactAndNoIDsLeak(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen.WriteString(host.page() + friend.page())
-	friendStream := friend.connect(friend.page())
-	friendStream.next("init")
 	friend.do("POST", friend.game+"/guess", url.Values{"content": {word}})
 	record(events.next("guessed"))
 	friendStream.close()
@@ -303,13 +309,14 @@ func TestRealtime_ResyncsWhenEventsWereMissed(t *testing.T) {
 	page := friend.page()
 
 	fresh := friend.connect(page)
+	fresh.next("init")
+	select {
+	case e := <-fresh.events:
+		t.Errorf("up-to-date page got %q, want no event", e.typ)
+	case <-time.After(100 * time.Millisecond):
+	}
 	host.pick(options(host.page())[0])
-	if e := <-fresh.events; e.typ != "init" {
-		t.Fatalf("first event = %q, want init", e.typ)
-	}
-	if e := <-fresh.events; e.typ != "wordpicked" {
-		t.Errorf("up-to-date page got %q, want no resync", e.typ)
-	}
+	fresh.next("wordpicked")
 	fresh.close()
 
 	friend.connect(page).next("resync") // same URL, as EventSource reconnects
