@@ -150,6 +150,35 @@
   .player-list .score {
     min-width: 0;
   }
+
+  .player-list .player-name {
+    gap: 0.25rem;
+  }
+
+  .player-list .player-nick {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Just the mask on the corner of the avatar, so that the name fits. Screen
+     readers still read the word. */
+  .player-list .player {
+    position: relative;
+  }
+
+  .player-list .teller-badge {
+    position: absolute;
+    bottom: 0;
+    left: 0.1rem;
+    padding: 0.05rem;
+    font-size: 0;
+  }
+
+  .player-list .teller-badge::before {
+    content: "🎭" / "";
+    font-size: 0.55rem;
+  }
 }
 
 /* ── controls ─────────────────────────────────────────── */
