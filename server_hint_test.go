@@ -92,6 +92,11 @@ func TestE2EHintBoard(t *testing.T) {
 
 	post("undo", "/hint/undo", "", teller, 200, "<li>🔫</li>", "👨‍👩‍👧")
 	post("clear", "/hint/clear", "", teller, 200, "Tap an emoji", "<li>")
+	post("flag", "/hint", "🇹🇴", teller, 200, "<li>🇹🇴</li>", "")
+	post("second flag", "/hint", "🇵🇬", teller, 409, "One country flag", "<li>")
+	post("undo the flag", "/hint/undo", "", teller, 200, "Tap an emoji", "<li>")
+	post("flag after undo", "/hint", "🇵🇬", teller, 200, "<li>🇵🇬</li>", "")
+	post("clear the flag", "/hint/clear", "", teller, 200, "Tap an emoji", "<li>")
 	for range usecase.MaxHints {
 		post("fill", "/hint", "🔥", teller, 200, "<li>", "")
 	}
@@ -110,6 +115,11 @@ func TestEmojiData(t *testing.T) {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	script := doWithCookies(t, client, "GET", ts.URL+"/static/script/emoji-picker.js", nil, nil)
+	script.Body.Close()
+	if script.StatusCode != http.StatusOK {
+		t.Errorf("picker script status = %d", script.StatusCode)
 	}
 	if resp.Header.Get("Content-Type") != "application/json" || !strings.Contains(string(body), "water pistol") {
 		t.Errorf("unexpected emoji data: %s, %d bytes", resp.Header.Get("Content-Type"), len(body))

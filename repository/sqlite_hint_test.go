@@ -57,8 +57,13 @@ func TestTurnHint(t *testing.T) {
 			t.Error("append over the cap must fail")
 		}
 		for _, want := range []string{family + " " + flag + " ", family + " ", "", ""} {
-			if err := repo.UndoTurnHint(ctx, turnID); err != nil {
+			before := board(t, repo)
+			changed, err := repo.UndoTurnHint(ctx, turnID)
+			if err != nil {
 				t.Fatal(err)
+			}
+			if changed != (before != want) {
+				t.Errorf("undo on %q: changed = %v", before, changed)
 			}
 			if got := board(t, repo); got != want {
 				t.Errorf("after undo: %q, want %q", got, want)
@@ -66,8 +71,14 @@ func TestTurnHint(t *testing.T) {
 		}
 		add(t, repo, turnID, "🍎")
 		add(t, repo, turnID, "🍎")
-		if err := repo.ClearTurnHint(ctx, turnID); err != nil {
-			t.Fatal(err)
+		for _, want := range []bool{true, false} {
+			changed, err := repo.ClearTurnHint(ctx, turnID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changed != want {
+				t.Errorf("clear: changed = %v, want %v", changed, want)
+			}
 		}
 		if got := board(t, repo); got != "" {
 			t.Errorf("after clear: %q", got)
@@ -92,6 +103,32 @@ func TestTurnHint(t *testing.T) {
 		wg.Wait()
 		if got := board(t, repo); got != "🍎 🍎 🍎 " {
 			t.Errorf("board = %q, want three", got)
+		}
+	})
+
+	t.Run("one country flag at a time, also when sent together", func(t *testing.T) {
+		repo, turnID := setup(t)
+		if err := repo.SetTurnWord(ctx, turnID, "w"); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for range 5 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := repo.AppendTurnHint(ctx, turnID, "🇹🇴", 20); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		wg.Wait()
+		if got := board(t, repo); got != "🇹🇴 " {
+			t.Errorf("board = %q, want one flag", got)
+		}
+		for _, e := range []string{"🏴‍☠️", "🏁", flag, "🔫"} {
+			if ok, err := repo.AppendTurnHint(ctx, turnID, e, 20); err != nil || !ok {
+				t.Errorf("%s next to a country flag: %v, %v", e, ok, err)
+			}
 		}
 	})
 

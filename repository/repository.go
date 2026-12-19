@@ -36,11 +36,13 @@ type GameRepository interface {
 	// SetTurnWord assigns the picked word and starts the turn.
 	SetTurnWord(ctx context.Context, turnID string, wordID string) error
 	// AppendTurnHint adds one emoji to the turn's board. It reports false when
-	// the board already holds max emoji or the turn is not the running one.
+	// the board already holds max emoji, when it would hold a second country
+	// flag, or when the turn is not the running one.
 	AppendTurnHint(ctx context.Context, turnID string, emoji string, max int) (bool, error)
-	// UndoTurnHint removes the last emoji from the turn's board.
-	UndoTurnHint(ctx context.Context, turnID string) error
-	ClearTurnHint(ctx context.Context, turnID string) error
+	// UndoTurnHint removes the last emoji from the turn's board and
+	// ClearTurnHint removes all. Both report whether the board changed.
+	UndoTurnHint(ctx context.Context, turnID string) (bool, error)
+	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	CountTurns(ctx context.Context, gameID string) (int, error)
 
 	// Message/Content

@@ -14,30 +14,39 @@ const onRunningTurn = `
 		ORDER BY latest.created_at DESC LIMIT 1
 	)`
 
+// countryFlag matches text with a country flag in it: flags are regional letters.
+const countryFlag = `'*[🇦-🇿]*'`
+
 func (r *sqliteGameRepository) AppendTurnHint(ctx context.Context, turnID string, emoji string, max int) (bool, error) {
-	res, err := r.db.ExecContext(ctx,
+	// One country flag at a time: their two-letter codes can spell the answer.
+	return r.editTurnHint(ctx,
 		`UPDATE game_turns SET emoji_hint = emoji_hint || ? || ' '`+onRunningTurn+`
-		AND length(emoji_hint) - length(replace(emoji_hint, ' ', '')) < ?`,
-		emoji, turnID, max,
+		AND length(emoji_hint) - length(replace(emoji_hint, ' ', '')) < ?
+		AND NOT (? GLOB `+countryFlag+` AND emoji_hint GLOB `+countryFlag+`)`,
+		emoji, turnID, max, emoji,
 	)
+}
+
+func (r *sqliteGameRepository) UndoTurnHint(ctx context.Context, turnID string) (bool, error) {
+	// Trimming every non-space character from the right stops at the space
+	// that ends the previous emoji.
+	return r.editTurnHint(ctx,
+		`UPDATE game_turns SET emoji_hint = rtrim(rtrim(emoji_hint, ' '), replace(emoji_hint, ' ', ''))`+onRunningTurn+`
+		AND emoji_hint != ''`,
+		turnID,
+	)
+}
+
+func (r *sqliteGameRepository) ClearTurnHint(ctx context.Context, turnID string) (bool, error) {
+	return r.editTurnHint(ctx, `UPDATE game_turns SET emoji_hint = ''`+onRunningTurn+` AND emoji_hint != ''`, turnID)
+}
+
+// editTurnHint runs one board UPDATE and reports whether it changed the board.
+func (r *sqliteGameRepository) editTurnHint(ctx context.Context, query string, args ...any) (bool, error) {
+	res, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
-}
-
-func (r *sqliteGameRepository) UndoTurnHint(ctx context.Context, turnID string) error {
-	// Trimming every non-space character from the right stops at the space
-	// that ends the previous emoji.
-	_, err := r.db.ExecContext(ctx,
-		`UPDATE game_turns SET emoji_hint = rtrim(rtrim(emoji_hint, ' '), replace(emoji_hint, ' ', ''))`+onRunningTurn,
-		turnID,
-	)
-	return err
-}
-
-func (r *sqliteGameRepository) ClearTurnHint(ctx context.Context, turnID string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE game_turns SET emoji_hint = ''`+onRunningTurn, turnID)
-	return err
 }

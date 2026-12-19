@@ -41,6 +41,15 @@ func load() map[string]struct{} {
 	return set
 }
 
+// IsCountryFlag reports whether a valid emoji is a country flag, which is a pair
+// of regional letters. Other flags, such as 🏴‍☠️, are not.
+func IsCountryFlag(s string) bool {
+	for _, r := range s {
+		return r >= '🇦' && r <= '🇿'
+	}
+	return false
+}
+
 // Valid reports whether s is exactly one emoji a teller may send.
 func Valid(s string) bool {
 	_, ok := known[s]

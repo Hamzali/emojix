@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"emojix/emoji"
+	"emojix/model"
 )
 
 // MaxHints caps the board so it stays readable on a phone.
@@ -13,6 +14,7 @@ const MaxHints = 20
 var (
 	ErrNotEmoji       = errors.New("not an emoji the teller can send")
 	ErrHintBoardFull  = errors.New("hint board is full")
+	ErrSecondFlag     = errors.New("only one country flag at a time")
 	ErrTurnNotRunning = errors.New("turn is not running")
 )
 
@@ -27,29 +29,33 @@ func (e *emojixUsecase) AddHint(ctx context.Context, gameID, userID, hint string
 	if !emoji.Valid(hint) {
 		return ErrNotEmoji
 	}
-	return e.editHints(ctx, gameID, userID, func(turnID string) error {
-		added, err := e.gameRepo.AppendTurnHint(ctx, turnID, hint, MaxHints)
-		if err == nil && !added {
-			return ErrHintBoardFull
+	return e.editHints(ctx, gameID, userID, func(state model.GameState) (bool, error) {
+		added, err := e.gameRepo.AppendTurnHint(ctx, state.TurnID, hint, MaxHints)
+		if err != nil || added {
+			return added, err
 		}
-		return err
+		if emoji.IsCountryFlag(hint) && len(state.Hints) < MaxHints {
+			return false, ErrSecondFlag
+		}
+		return false, ErrHintBoardFull
 	})
 }
 
 func (e *emojixUsecase) UndoHint(ctx context.Context, gameID, userID string) error {
-	return e.editHints(ctx, gameID, userID, func(turnID string) error {
-		return e.gameRepo.UndoTurnHint(ctx, turnID)
+	return e.editHints(ctx, gameID, userID, func(state model.GameState) (bool, error) {
+		return e.gameRepo.UndoTurnHint(ctx, state.TurnID)
 	})
 }
 
 func (e *emojixUsecase) ClearHint(ctx context.Context, gameID, userID string) error {
-	return e.editHints(ctx, gameID, userID, func(turnID string) error {
-		return e.gameRepo.ClearTurnHint(ctx, turnID)
+	return e.editHints(ctx, gameID, userID, func(state model.GameState) (bool, error) {
+		return e.gameRepo.ClearTurnHint(ctx, state.TurnID)
 	})
 }
 
-// editHints runs edit on the running turn if userID is its teller.
-func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, edit func(turnID string) error) error {
+// editHints runs edit on the running turn if userID is its teller, and tells
+// the players when the board changed.
+func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, edit func(model.GameState) (changed bool, err error)) error {
 	state, err := e.GameState(ctx, gameID, userID)
 	if err != nil {
 		return err
@@ -60,9 +66,12 @@ func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, ed
 	if state.AwaitingPick || state.TurnEnded {
 		return ErrTurnNotRunning
 	}
-	if err := edit(state.TurnID); err != nil {
+	changed, err := edit(state)
+	if err != nil {
 		return err
 	}
-	go e.gameNotifier.PubAll(gameID, &HintNotification{})
+	if changed {
+		go e.gameNotifier.PubAll(gameID, &HintNotification{})
+	}
 	return nil
 }

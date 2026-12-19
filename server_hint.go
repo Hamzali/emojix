@@ -21,8 +21,13 @@ func (e *webServer) HintBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (e *webServer) AddHint(w http.ResponseWriter, r *http.Request) {
+	// ParseForm, unlike PostFormValue, never writes file uploads to disk.
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "That didn't send. Try again.", http.StatusBadRequest)
+		return
+	}
 	e.editHints(w, r, func(gameID, userID string) error {
-		return e.emojixUsecase.AddHint(r.Context(), gameID, userID, r.PostFormValue("emoji"))
+		return e.emojixUsecase.AddHint(r.Context(), gameID, userID, r.PostForm.Get("emoji"))
 	})
 }
 
@@ -74,6 +79,8 @@ func (e *webServer) hintError(w http.ResponseWriter, err error) {
 		http.Error(w, "That emoji can't be sent.", http.StatusUnprocessableEntity)
 	case errors.Is(err, usecase.ErrHintBoardFull):
 		http.Error(w, "The board is full. Undo one to add more.", http.StatusConflict)
+	case errors.Is(err, usecase.ErrSecondFlag):
+		http.Error(w, "One country flag at a time. Undo to swap it.", http.StatusConflict)
 	case errors.Is(err, usecase.ErrTurnNotRunning):
 		http.Error(w, "This turn is over.", http.StatusConflict)
 	case errors.Is(err, usecase.ErrNotTeller), errors.Is(err, usecase.ErrUserNotInGame):
