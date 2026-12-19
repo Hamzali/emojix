@@ -30,6 +30,7 @@ var TellerEmojiKeyboard = []string{
 
 type GamePageViewParam struct {
 	GameID            string
+	Version           string // what the page shows; see stateVersion
 	Leaderboard       []model.LeaderboardEntry
 	Messages          []model.GameStateMessage
 	MaskedWord        []string

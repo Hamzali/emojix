@@ -8,6 +8,7 @@ import (
 	"emojix/repository"
 	"emojix/service"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -51,17 +53,25 @@ type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
 	Pick time.Duration // skip the teller if they don't pick in time
 	Gap  time.Duration // pause between turns
+	// Rejoin is how long a seated player may stay disconnected before losing
+	// the seat. Zero means the default.
+	Rejoin time.Duration
 }
 
 var DefaultTimings = Timings{
 	Turn: 60 * time.Second,
 	Pick: 10 * time.Second,
 	Gap:  5 * time.Second,
+
+	Rejoin: 30 * time.Second,
 }
 
 type Option func(*emojixUsecase)
 
 func WithTimings(t Timings) Option {
+	if t.Rejoin == 0 {
+		t.Rejoin = DefaultTimings.Rejoin
+	}
 	return func(e *emojixUsecase) { e.timings = t }
 }
 
@@ -105,15 +115,26 @@ type emojixUsecase struct {
 	gameLoop          service.GameLoop
 	clock             service.Clock
 	timings           Timings
+	startMu           sync.Mutex // serializes tryStartGame
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
 	gameSubCh, cleanup := e.gameNotifier.Sub(gameID, userID)
 	defer cleanup()
+
+	// Events published from here on are queued, so a state check now can't miss any.
+	if err := handler(SyncEvent, ""); err != nil {
+		return err
+	}
+	e.playerConnected(ctx, gameID)
+
 	for {
 
 		select {
-		case notif := <-gameSubCh:
+		case notif, ok := <-gameSubCh:
+			if !ok {
+				return ErrFellBehind
+			}
 			err := handler(notif.GetType(), notif.GetData())
 			if err != nil {
 				return err
@@ -124,17 +145,10 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 	}
 }
 
-type UserLeftNotification struct {
-	UserID string
-}
+type UserLeftNotification struct{}
 
-func (gmn *UserLeftNotification) GetType() string {
-	return "left"
-}
-
-func (gmn *UserLeftNotification) GetData() string {
-	return fmt.Sprintf("%s", gmn.UserID)
-}
+func (gmn *UserLeftNotification) GetType() string { return "left" }
+func (gmn *UserLeftNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) KickInactiveUser(ctx context.Context, gameID, userID string) error {
 	activePlayers := e.gameNotifier.Subs(gameID)
@@ -143,7 +157,10 @@ func (e *emojixUsecase) KickInactiveUser(ctx context.Context, gameID, userID str
 	}
 	err := e.gameRepo.SetPlayerState(ctx, gameID, userID, model.InactivePlayerState)
 
-	go e.gameNotifier.Pub(gameID, userID, &UserLeftNotification{userID})
+	e.gameNotifier.Pub(gameID, userID, &UserLeftNotification{})
+	if !e.gameLoop.Running(gameID) {
+		e.gameNotifier.PubAll(gameID, &GamePausedNotification{})
+	}
 
 	return err
 }
@@ -197,8 +214,9 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	latestTurn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	paused := err == nil && len(activePlayers) < minPlayersToStart && !e.gameLoop.Running(gameID)
+	if err != nil || paused {
+		if paused || errors.Is(err, sql.ErrNoRows) {
 			gameState.GameID = gameID
 			gameState.CurrentUserID = currentUserID
 			gameState.WaitingForPlayers = true
@@ -222,6 +240,11 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
 		gameState.TurnDuration = e.timings.Pick
+		if e.clock.Now().After(latestTurn.CreatedAt.Add(e.timings.Pick)) {
+			// Too late to pick: between turns, so no options either.
+			gameState.TurnEnded = true
+			return gameState, nil
+		}
 		if gameState.IsTeller {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
 			if err != nil {
@@ -446,39 +469,13 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	return game, nil
 }
 
-// tryStartGame starts the loop + first turn when enough players are seated and
-// no loop is running yet. Safe to call on every join.
-func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
-	if e.gameLoop.Running(gameID) {
-		return
-	}
-	players, err := e.gameRepo.GetPlayers(ctx, gameID)
-	if err != nil {
-		log.Printf("tryStartGame GetPlayers: %v", err)
-		return
-	}
-	if len(e.filterActivePlayers(players)) < minPlayersToStart {
-		return
-	}
-	game, err := e.gameRepo.FindByID(ctx, gameID)
-	if err != nil {
-		log.Printf("tryStartGame FindByID: %v", err)
-		return
-	}
-	if err := e.newGameTurn(ctx, e.gameRepo, gameID, game.ListID); err != nil {
-		log.Printf("tryStartGame newGameTurn: %v", err)
-		return
-	}
-	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
-	go e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
-}
-
 var (
 	ErrNotTeller       = errors.New("only the teller can pick the word")
 	ErrAlreadyPicked   = errors.New("word already picked for this turn")
 	ErrInvalidOption   = errors.New("word is not one of the turn options")
 	ErrTellerEmojiOnly = errors.New("teller may only send emoji")
 	ErrEmptyMessage    = errors.New("message is empty")
+	ErrPickTooLate     = errors.New("too late to pick a word for this turn")
 	ErrPickFirst       = errors.New("pick a word before sending hints")
 )
 
@@ -516,12 +513,17 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 		return err
 	}
 
-	if err := e.gameRepo.SetTurnWord(ctx, turn.ID, wordID, word.Hint); err != nil {
+	err = e.gameLoop.BeginTurn(gameID, turn.ID, func() error {
+		return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID, word.Hint)
+	})
+	if errors.Is(err, service.ErrTurnOver) {
+		return ErrPickTooLate
+	}
+	if err != nil {
 		return err
 	}
 
-	e.gameLoop.BeginTurn(gameID)
-	go e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
+	e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
 	return nil
 }
 
@@ -536,39 +538,21 @@ func (gmn *GameMsgNotification) GetType() string {
 	return "msg"
 }
 
+// GetData is for the server only: it carries the sender's ID, which is their
+// login, so it must be rendered (see ParseData) and never sent to clients as is.
 func (gmn *GameMsgNotification) GetData() string {
-	if gmn.IsSystem {
-		return fmt.Sprintf("%s,%s,%s,1", gmn.UserID, gmn.Nickname, gmn.Content)
-	}
-	return fmt.Sprintf("%s,%s,%s", gmn.UserID, gmn.Nickname, gmn.Content)
+	data, _ := json.Marshal(gmn) // plain strings and bools cannot fail
+	return string(data)
 }
 
 func (gmn *GameMsgNotification) ParseData(data string) error {
-	items := strings.Split(data, ",")
-	if len(items) < 3 || len(items) > 4 {
-		return errors.New("invalid msg content")
-	}
-
-	gmn.UserID = items[0]
-	gmn.Nickname = items[1]
-	gmn.Content = items[2]
-	gmn.IsSystem = len(items) == 4 && items[3] == "1"
-
-	return nil
+	return json.Unmarshal([]byte(data), gmn)
 }
 
-type GameCorrectGuessNotification struct {
-	UserID   string
-	Nickname string
-}
+type GameCorrectGuessNotification struct{}
 
-func (gmn *GameCorrectGuessNotification) GetType() string {
-	return "guessed"
-}
-
-func (gmn *GameCorrectGuessNotification) GetData() string {
-	return fmt.Sprintf("%s,%s", gmn.UserID, gmn.Nickname)
-}
+func (gmn *GameCorrectGuessNotification) GetType() string { return "guessed" }
+func (gmn *GameCorrectGuessNotification) GetData() string { return "" }
 
 type GameTurnEndNotification struct {
 }
@@ -627,7 +611,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		if err = uow.Commit(); err != nil {
 			return false, err
 		}
-		go e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{UserID: userID, Nickname: currPlayer.Nickname, Content: content})
+		e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{UserID: userID, Nickname: currPlayer.Nickname, Content: content})
 		return false, nil
 	}
 
@@ -697,13 +681,13 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	systemLine := GotItMessage(currPlayer.Nickname)
-	go e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
+	e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 		UserID: userID, Nickname: currPlayer.Nickname, Content: systemLine, IsSystem: true,
 	})
-	go e.gameNotifier.Pub(gameID, userID, &GameCorrectGuessNotification{userID, currPlayer.Nickname})
+	e.gameNotifier.Pub(gameID, userID, &GameCorrectGuessNotification{})
 
 	if totalGuessers == e.countGuessers(activePlayers, turn.TellerID) {
-		e.gameLoop.EndGameTurn(gameID)
+		e.gameLoop.EndGameTurn(gameID, turnID)
 	}
 
 	return true, nil
@@ -720,8 +704,11 @@ func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 		return
 	}
 	if len(e.filterActivePlayers(players)) < minPlayersToStart {
-		// Pause until another player joins (tryStartGame on JoinGame).
+		// Pause until another player joins (tryStartGame on JoinGame). One may
+		// have joined just before the stop, when the loop still looked alive.
 		e.gameLoop.StopGame(gameID)
+		e.tryStartGame(ctx, gameID)
+		e.gameNotifier.PubAll(gameID, &GamePausedNotification{})
 		return
 	}
 
@@ -779,14 +766,18 @@ func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepos
 	}
 	teller := active[turnCount%len(active)]
 
-	_, err = gr.AddTurn(ctx, repository.AddTurnParams{
+	turn, err := gr.AddTurn(ctx, repository.AddTurnParams{
 		GameID:   gameID,
 		TellerID: teller.ID,
 		OptionA:  options[0].ID,
 		OptionB:  options[1].ID,
 		OptionC:  options[2].ID,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	e.gameLoop.NextTurn(gameID, turn.ID)
+	return nil
 }
 
 // IsEmojiOnly reports whether s is non-empty and contains no letters or digits
@@ -861,7 +852,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		}
 	}
 
-	go e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{UserID: userID, Nickname: currPlayer.Nickname, Content: content})
+	e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{UserID: userID, Nickname: currPlayer.Nickname, Content: content})
 
 	return nil
 }

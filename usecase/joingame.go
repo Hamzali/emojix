@@ -4,7 +4,6 @@ import (
 	"context"
 	"emojix/model"
 	"errors"
-	"fmt"
 )
 
 var maxRoomCapacity = 10
@@ -12,18 +11,10 @@ var maxRoomCapacity = 10
 var ErrJoinGameUserAlreadyJoined = errors.New("already joined")
 var ErrJoinGameRoomFull = errors.New("room is full")
 
-type GameJoinNotification struct {
-	Nickname string
-	PlayerID string
-}
+type GameJoinNotification struct{}
 
-func (gmn *GameJoinNotification) GetType() string {
-	return "join"
-}
-
-func (gmn *GameJoinNotification) GetData() string {
-	return fmt.Sprintf("%s,%s", gmn.PlayerID, gmn.Nickname)
-}
+func (gmn *GameJoinNotification) GetType() string { return "join" }
+func (gmn *GameJoinNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID string) error {
 	// TODO: in the future there can be multiple users joined the game but only 10 of them can be active at the same time
@@ -71,10 +62,7 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	// First/second seat may unstick a waiting room or resume a paused game.
 	e.tryStartGame(ctx, gameID)
 
-	go e.gameNotifier.Pub(gameID, player.ID, &GameJoinNotification{
-		Nickname: player.Nickname,
-		PlayerID: player.ID,
-	})
+	e.gameNotifier.Pub(gameID, player.ID, &GameJoinNotification{})
 
 	return nil
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -28,8 +29,16 @@ func (RealClock) Now() time.Time {
 	return time.Now()
 }
 
+// ErrTurnOver is returned by BeginTurn when turnID can no longer be picked:
+// the pick timed out, the word was already picked, or the loop is not running.
+var ErrTurnOver = errors.New("turn is no longer waiting for a pick")
+
+// GameLoop paces games: each turn waits for a pick, then plays, then calls the
+// OnTurnEnd handler, which must either seat the NextTurn or StopGame.
+// Signals name the turn they are meant for, so a late one never affects
+// another turn.
 type GameLoop interface {
-	// Start begins the game loop for a game. Called once per game.
+	// Start begins the game loop for a game, which then waits for NextTurn.
 	// pickDuration bounds the wait for BeginTurn; on expiry OnTurnEnd runs so the
 	// next teller can be seated. turnDuration bounds play after BeginTurn.
 	// Logs a warning and returns early if gameID already has an active loop.
@@ -38,13 +47,19 @@ type GameLoop interface {
 	// Running reports whether gameID has an active loop.
 	Running(gameID string) bool
 
-	// BeginTurn starts the turn timer after the teller has picked a word.
-	// Blocks until the timer is armed so EndGameTurn/clock.Advance are safe after return.
-	BeginTurn(gameID string)
+	// NextTurn seats turnID and starts its pick timer. Call it once after Start
+	// and once per OnTurnEnd. No-op if the loop is not running.
+	NextTurn(gameID, turnID string)
 
-	// EndGameTurn signals that all players have guessed the current turn.
-	// Thread-safe, non-blocking.
-	EndGameTurn(gameID string)
+	// BeginTurn runs pick (which stores the word) and starts the turn timer,
+	// atomically with respect to the pick timeout. Returns ErrTurnOver without
+	// calling pick if turnID is not waiting for a pick. If pick fails its error
+	// is returned and the turn keeps waiting.
+	BeginTurn(gameID, turnID string, pick func() error) error
+
+	// EndGameTurn signals that all players have guessed turnID. No-op unless
+	// that turn is being played.
+	EndGameTurn(gameID, turnID string)
 
 	// SetOnTurnEndHandler sets the handler called when a turn ends.
 	// Must be called before Start.
@@ -57,12 +72,36 @@ type GameLoop interface {
 	Stop()
 }
 
+type turnPhase int
+
+const (
+	turnPicking turnPhase = iota
+	turnPlaying
+	turnOver
+)
+
+type loopTurn struct {
+	id        string
+	pickTimer <-chan time.Time
+
+	mu        sync.Mutex // held while the pick is stored; guards phase
+	phase     turnPhase
+	playTimer <-chan time.Time // set before began is closed
+	began     chan struct{}
+	ended     chan struct{} // buffered; all players guessed
+}
+
+type runningGame struct {
+	cancel       context.CancelFunc
+	turnDuration time.Duration
+	pickDuration time.Duration
+	turns        chan *loopTurn
+	current      *loopTurn // guarded by gameLoop.mu
+}
+
 type gameLoop struct {
 	mu        sync.Mutex
-	beginChs  map[string]chan struct{} // gameID -> begin-turn signal
-	endChs    map[string]chan struct{} // gameID -> end-turn signal
-	armedChs  map[string]chan struct{} // gameID -> closed when turn timer is armed
-	cancels   map[string]context.CancelFunc
+	games     map[string]*runningGame
 	clock     Clock
 	onTurnEnd OnTurnEndHandler
 }
@@ -73,13 +112,7 @@ func NewRealClock() Clock {
 }
 
 func NewGameLoop(clock Clock) GameLoop {
-	return &gameLoop{
-		beginChs: make(map[string]chan struct{}),
-		endChs:   make(map[string]chan struct{}),
-		armedChs: make(map[string]chan struct{}),
-		cancels:  make(map[string]context.CancelFunc),
-		clock:    clock,
-	}
+	return &gameLoop{games: make(map[string]*runningGame), clock: clock}
 }
 
 func (l *gameLoop) SetOnTurnEndHandler(handler OnTurnEndHandler) {
@@ -89,174 +122,152 @@ func (l *gameLoop) SetOnTurnEndHandler(handler OnTurnEndHandler) {
 func (l *gameLoop) Running(gameID string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	_, ok := l.cancels[gameID]
+	_, ok := l.games[gameID]
 	return ok
 }
 
 func (l *gameLoop) Start(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration) {
 	l.mu.Lock()
-	if _, ok := l.cancels[gameID]; ok {
-		l.mu.Unlock()
+	defer l.mu.Unlock()
+	if _, ok := l.games[gameID]; ok {
 		log.Printf("WARNING: GameLoop.Start called twice for game %s", gameID)
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	l.cancels[gameID] = cancel
-
-	// Wait for BeginTurn before the play timer. End channel is registered only
-	// while a turn is active so EndGameTurn during pick phase is a no-op.
-	beginCh := make(chan struct{}, 1)
-	l.beginChs[gameID] = beginCh
-	l.mu.Unlock()
-
-	go l.run(ctx, gameID, turnDuration, pickDuration, beginCh)
+	g := &runningGame{
+		cancel:       cancel,
+		turnDuration: turnDuration,
+		pickDuration: pickDuration,
+		turns:        make(chan *loopTurn, 1),
+	}
+	l.games[gameID] = g
+	go l.run(ctx, gameID, g)
 }
 
-func (l *gameLoop) BeginTurn(gameID string) {
+func (l *gameLoop) NextTurn(gameID, turnID string) {
 	l.mu.Lock()
-	beginCh, ok := l.beginChs[gameID]
+	defer l.mu.Unlock()
+	g, ok := l.games[gameID]
 	if !ok {
-		l.mu.Unlock()
 		return
 	}
-	armed := make(chan struct{})
-	l.armedChs[gameID] = armed
-	l.mu.Unlock()
-
-	select {
-	case beginCh <- struct{}{}:
-	default:
-		// Already signaled; still wait for arm in case a prior begin is in flight.
+	t := &loopTurn{
+		id:        turnID,
+		pickTimer: l.clock.After(g.pickDuration),
+		began:     make(chan struct{}),
+		ended:     make(chan struct{}, 1),
 	}
-
-	// Block until run() has registered endCh + timer so callers can Advance/End safely.
-	<-armed
+	select {
+	case g.turns <- t:
+		g.current = t
+	default:
+		log.Printf("WARNING: GameLoop.NextTurn called twice for game %s", gameID)
+	}
 }
 
-func (l *gameLoop) EndGameTurn(gameID string) {
+// turn returns the seated turn and its play time, or nil if it isn't turnID.
+func (l *gameLoop) turn(gameID, turnID string) (*loopTurn, time.Duration) {
 	l.mu.Lock()
-	ch, ok := l.endChs[gameID]
-	l.mu.Unlock()
-
-	if !ok {
-		return // no active turn, or loop not started
+	defer l.mu.Unlock()
+	g, ok := l.games[gameID]
+	if !ok || g.current == nil || g.current.id != turnID {
+		return nil, 0
 	}
+	return g.current, g.turnDuration
+}
 
-	// Non-blocking send: if channel is full (race between multiple callers), drop
+func (l *gameLoop) BeginTurn(gameID, turnID string, pick func() error) error {
+	t, turnDuration := l.turn(gameID, turnID)
+	if t == nil {
+		return ErrTurnOver
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.phase != turnPicking {
+		return ErrTurnOver
+	}
+	if err := pick(); err != nil {
+		return err
+	}
+	t.phase = turnPlaying
+	t.playTimer = l.clock.After(turnDuration)
+	close(t.began)
+	return nil
+}
+
+func (l *gameLoop) EndGameTurn(gameID, turnID string) {
+	t, _ := l.turn(gameID, turnID)
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.phase != turnPlaying {
+		return
+	}
 	select {
-	case ch <- struct{}{}:
-	default:
+	case t.ended <- struct{}{}:
+	default: // already signaled
 	}
 }
 
 func (l *gameLoop) StopGame(gameID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-
-	if cancel, ok := l.cancels[gameID]; ok {
-		cancel()
-		delete(l.cancels, gameID)
+	if g, ok := l.games[gameID]; ok {
+		g.cancel()
+		delete(l.games, gameID)
 	}
-	// Unblock any BeginTurn waiter.
-	if armed, ok := l.armedChs[gameID]; ok {
-		select {
-		case <-armed:
-		default:
-			close(armed)
-		}
-		delete(l.armedChs, gameID)
-	}
-	delete(l.beginChs, gameID)
-	delete(l.endChs, gameID)
 }
 
 func (l *gameLoop) Stop() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-
-	for _, cancel := range l.cancels {
-		cancel()
+	for _, g := range l.games {
+		g.cancel()
 	}
-	for _, armed := range l.armedChs {
-		select {
-		case <-armed:
-		default:
-			close(armed)
-		}
-	}
-	l.beginChs = make(map[string]chan struct{})
-	l.endChs = make(map[string]chan struct{})
-	l.armedChs = make(map[string]chan struct{})
-	l.cancels = make(map[string]context.CancelFunc)
+	l.games = make(map[string]*runningGame)
 }
 
-func (l *gameLoop) run(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration, beginCh chan struct{}) {
+func (l *gameLoop) run(ctx context.Context, gameID string, g *runningGame) {
 	for {
-		// Wait for teller pick; skip to next teller if they stall.
-		pickTimer := l.clock.After(pickDuration)
-		selected := false
+		var t *loopTurn
 		select {
 		case <-ctx.Done():
 			return
-		case <-beginCh:
-			selected = true
-		case <-pickTimer:
+		case t = <-g.turns:
 		}
 
-		if !selected {
-			// Drop any late BeginTurn and reseat via OnTurnEnd.
-			l.resetBegin(gameID, &beginCh)
-			if l.onTurnEnd != nil {
-				l.onTurnEnd(context.Background(), gameID)
+		select {
+		case <-ctx.Done():
+		case <-t.began:
+		case <-t.pickTimer:
+		}
+
+		// A pick that got in before the timeout wins; a later one is rejected.
+		t.mu.Lock()
+		playing := t.phase == turnPlaying
+		if !playing {
+			t.phase = turnOver
+		}
+		t.mu.Unlock()
+
+		if playing {
+			select {
+			case <-ctx.Done():
+			case <-t.ended:
+			case <-t.playTimer:
 			}
-			continue
+			t.mu.Lock()
+			t.phase = turnOver
+			t.mu.Unlock()
 		}
 
-		endCh := make(chan struct{}, 1)
-		// Register timer before signaling armed so Advance after BeginTurn is reliable.
-		timerCh := l.clock.After(turnDuration)
-
-		l.mu.Lock()
-		l.endChs[gameID] = endCh
-		// Refresh begin channel for the next pick phase after this turn ends.
-		beginCh = make(chan struct{}, 1)
-		l.beginChs[gameID] = beginCh
-		armed := l.armedChs[gameID]
-		delete(l.armedChs, gameID)
-		l.mu.Unlock()
-
-		if armed != nil {
-			close(armed)
-		}
-
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			return
-		case <-endCh:
-		case <-timerCh:
 		}
-
-		l.mu.Lock()
-		delete(l.endChs, gameID)
-		l.mu.Unlock()
-
 		if l.onTurnEnd != nil {
 			l.onTurnEnd(context.Background(), gameID)
 		}
-	}
-}
-
-func (l *gameLoop) resetBegin(gameID string, beginCh *chan struct{}) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	*beginCh = make(chan struct{}, 1)
-	l.beginChs[gameID] = *beginCh
-	if armed, ok := l.armedChs[gameID]; ok {
-		select {
-		case <-armed:
-		default:
-			close(armed)
-		}
-		delete(l.armedChs, gameID)
 	}
 }

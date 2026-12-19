@@ -22,14 +22,14 @@ func TestKickInactiveUser(t *testing.T) {
 	}
 
 	t.Run("kicks inactive user", func(t *testing.T) {
-		pubCh := make(chan int)
+		pubCh := make(chan int, 1)
 		mgn := &servicetest.MockGameNotifier{
 			SubsMock: subsMock,
 			PubMock: func(gameID, userID string, notif service.GameNotification) {
 				assertCalledWith(t, "GameID", "game-id", gameID)
 				assertCalledWith(t, "UserID", "user-4", userID)
 				assertCalledWith(t, "NotifType", "left", notif.GetType())
-				assertCalledWith(t, "NotifData", "user-4", notif.GetData())
+				assertCalledWith(t, "NotifData", "", notif.GetData())
 
 				pubCh <- 1
 				close(pubCh)

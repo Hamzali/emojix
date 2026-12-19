@@ -8,7 +8,7 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse">
+  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}">
     <aside class="rail">
       <div class="actions">
         <a class="btn btn-ghost" href="/">Home</a>
@@ -200,7 +200,7 @@
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"

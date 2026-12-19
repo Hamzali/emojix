@@ -244,6 +244,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
+		Version:           stateVersion(gameState),
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
 		MaskedWord:        strings.Split(gameState.Word, ""),
@@ -310,7 +311,9 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wordID := r.PostForm.Get("word-id")
-	if err := e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID); err != nil {
+	err = e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID)
+	// Late or double clicks are no failure: just show how the game went on.
+	if err != nil && !errors.Is(err, usecase.ErrPickTooLate) && !errors.Is(err, usecase.ErrAlreadyPicked) {
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
@@ -418,7 +421,7 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	log.Println("sse connected", userID, gameID)
+	log.Println("sse connected", gameID)
 
 	rc := http.NewResponseController(w)
 	if rc == nil {
@@ -427,13 +430,15 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The connection may serve other requests after this one.
+	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	sendSseMsg := func(msgType string, content string) error {
-		safeContent := strings.ReplaceAll(content, "\n", "")
-		sseContent := fmt.Sprintf("event: %s\ndata: %s\n\n", msgType, safeContent)
-		io.WriteString(w, sseContent)
-		err := rc.Flush()
-		return err
-
+		// A client that stopped reading must not hold this handler forever.
+		_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+		if _, err := io.WriteString(w, formatSseMsg(msgType, content)); err != nil {
+			return err
+		}
+		return rc.Flush()
 	}
 
 	err = sendSseMsg("init", "")
@@ -443,6 +448,12 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notifType string, data string) error {
+		if notifType == usecase.SyncEvent {
+			if !e.pageIsStale(r, gameID, userID) {
+				return nil
+			}
+			return sendSseMsg("resync", "")
+		}
 		if notifType == "msg" {
 			msgNotif := usecase.GameMsgNotification{}
 

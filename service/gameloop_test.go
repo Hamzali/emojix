@@ -24,7 +24,8 @@ func TestGameLoop_Timeout(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	gl.BeginTurn("g1")
+	gl.NextTurn("g1", "t1")
+	begin(t, gl, "t1")
 	fc.Advance(61 * time.Second)
 
 	select {
@@ -48,6 +49,7 @@ func TestGameLoop_NoPlayTimerUntilBeginTurn(t *testing.T) {
 
 	// Long pick window so we can prove play timer is not running yet.
 	gl.Start(context.Background(), "g1", testTurn, 5*time.Minute)
+	gl.NextTurn("g1", "t1")
 	fc.Advance(120 * time.Second)
 
 	select {
@@ -67,8 +69,7 @@ func TestGameLoop_PickTimeoutSkipsTeller(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	// run() registers the pick timer asynchronously; wait until it exists.
-	waitForTimers(t, fc, 1)
+	gl.NextTurn("g1", "t1")
 	fc.Advance(testPick + time.Second)
 
 	select {
@@ -81,16 +82,13 @@ func TestGameLoop_PickTimeoutSkipsTeller(t *testing.T) {
 	}
 }
 
-func waitForTimers(t *testing.T, fc *servicetest.FakeClock, n int) {
+func noPick() error { return nil }
+
+func begin(t *testing.T, gl service.GameLoop, turnID string) {
 	t.Helper()
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if fc.PendingTimers() >= n {
-			return
-		}
-		time.Sleep(time.Millisecond)
+	if err := gl.BeginTurn("g1", turnID, noPick); err != nil {
+		t.Fatalf("BeginTurn(%s): %v", turnID, err)
 	}
-	t.Fatalf("timed out waiting for %d fake timers (have %d)", n, fc.PendingTimers())
 }
 
 func TestGameLoop_EndGameTurn(t *testing.T) {
@@ -103,8 +101,9 @@ func TestGameLoop_EndGameTurn(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("g1") // signal early
+	gl.NextTurn("g1", "t1")
+	begin(t, gl, "t1")
+	gl.EndGameTurn("g1", "t1") // signal early
 
 	select {
 	case id := <-calls:
@@ -126,9 +125,10 @@ func TestGameLoop_TimeoutBeforeAllGuessed(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	gl.BeginTurn("g1")
+	gl.NextTurn("g1", "t1")
+	begin(t, gl, "t1")
 	fc.Advance(30 * time.Second) // advance partway
-	gl.EndGameTurn("g1")         // all guessed
+	gl.EndGameTurn("g1", "t1")   // all guessed
 	fc.Advance(31 * time.Second) // past original timeout
 
 	select {
@@ -158,9 +158,10 @@ func TestGameLoop_DoubleEndGameTurn(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("g1")
-	gl.EndGameTurn("g1") // second send should be dropped (buffered ch + default)
+	gl.NextTurn("g1", "t1")
+	begin(t, gl, "t1")
+	gl.EndGameTurn("g1", "t1")
+	gl.EndGameTurn("g1", "t1") // second send should be dropped (buffered ch + default)
 
 	// Expect exactly one call: wait for it, then ensure no second call arrives.
 	select {
@@ -186,8 +187,9 @@ func TestGameLoop_StartDuplicateNoOp(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
+	gl.NextTurn("g1", "t1")
 	gl.Start(context.Background(), "g1", 30*time.Second, testPick) // no-op
-	gl.BeginTurn("g1")
+	begin(t, gl, "t1")
 
 	fc.Advance(31 * time.Second) // past 30s, but NOT past 60s
 	// OnTurnEnd should NOT fire yet
@@ -220,9 +222,12 @@ func TestGameLoop_AllGuessedAfterStop(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
+	gl.NextTurn("g1", "t1")
 	gl.StopGame("g1")
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("g1") // no-op, should not trigger callback
+	if err := gl.BeginTurn("g1", "t1", noPick); err != service.ErrTurnOver {
+		t.Fatalf("BeginTurn after StopGame = %v, want ErrTurnOver", err)
+	}
+	gl.EndGameTurn("g1", "t1") // no-op, should not trigger callback
 
 	select {
 	case <-calls:
@@ -241,8 +246,9 @@ func TestGameLoop_AllGuessedWrongGameID(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("nonexistent") // wrong gameID, no-op
+	gl.NextTurn("g1", "t1")
+	begin(t, gl, "t1")
+	gl.EndGameTurn("nonexistent", "t1") // wrong gameID, no-op
 
 	fc.Advance(61 * time.Second) // should still fire from timeout
 
@@ -266,7 +272,9 @@ func TestGameLoop_StopAll(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
+	gl.NextTurn("g1", "t1")
 	gl.Start(context.Background(), "g2", testTurn, testPick)
+	gl.NextTurn("g2", "t1")
 	gl.Stop()
 
 	// No callbacks should fire after Stop
@@ -288,20 +296,23 @@ func TestGameLoop_MultipleTurns(t *testing.T) {
 	})
 
 	gl.Start(context.Background(), "g1", testTurn, testPick)
+	gl.NextTurn("g1", "t1")
 
 	// Turn 1: end early
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("g1")
+	begin(t, gl, "t1")
+	gl.EndGameTurn("g1", "t1")
 	<-calls
 
 	// Turn 2: let it timeout
-	gl.BeginTurn("g1")
+	gl.NextTurn("g1", "t2")
+	begin(t, gl, "t2")
 	fc.Advance(61 * time.Second)
 	<-calls
 
 	// Turn 3: end early again
-	gl.BeginTurn("g1")
-	gl.EndGameTurn("g1")
+	gl.NextTurn("g1", "t3")
+	begin(t, gl, "t3")
+	gl.EndGameTurn("g1", "t3")
 	<-calls
 
 	// No extra calls

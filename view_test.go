@@ -100,7 +100,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 		},
 		{
 			name:     "renderGamePageInPlaceTurnRefresh",
-			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn"`,
+			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync"`,
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGamePage(buf, GamePageViewParam{GameID: "game-1"})
 			},

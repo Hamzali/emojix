@@ -105,6 +105,9 @@ func assertGameState(t *testing.T, expectedGameState model.GameState, gameState 
 	}
 }
 
+// runningLoop keeps single-player fixtures from counting as a paused game.
+var runningLoop = &servicetest.MockGameLoop{RunningMock: func(string) bool { return true }}
+
 func TestGameState(t *testing.T) {
 
 	t.Run("initial empty state", func(t *testing.T) {
@@ -149,7 +152,7 @@ func TestGameState(t *testing.T) {
 			mwr,
 			nil,
 			nil,
-			&servicetest.MockGameLoop{},
+			runningLoop,
 			service.NewRealClock(),
 		)
 
@@ -215,7 +218,7 @@ func TestGameState(t *testing.T) {
 			mwr,
 			nil,
 			nil,
-			&servicetest.MockGameLoop{},
+			runningLoop,
 			service.NewRealClock(),
 		)
 
@@ -274,7 +277,7 @@ func TestGameState(t *testing.T) {
 				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 
 		// p-2 has not guessed — must not see the raw word.
 		gameState, err := uc.GameState(context.Background(), "some-game-id", "p-2")
@@ -332,7 +335,7 @@ func TestGameState(t *testing.T) {
 				return model.Word{ID: "word-1", Word: "ice cream", Hint: "🍨"}, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 
 		gs, err := uc.GameState(context.Background(), "game-1", "p-1")
 		if err != nil {
@@ -379,7 +382,7 @@ func TestGameState(t *testing.T) {
 				return nil, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, nil, runningLoop, service.NewRealClock())
 
 		gs, err := uc.GameState(context.Background(), "game-1", "p-1")
 		if err != nil {
@@ -420,7 +423,7 @@ func TestGameState(t *testing.T) {
 				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 
 		gameState, err := uc.GameState(context.Background(), expectedGameID, "p-1")
 		if err != nil {
@@ -466,7 +469,7 @@ func TestGameState(t *testing.T) {
 				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 
 		gameState, err := uc.GameState(context.Background(), "some-game-id", "p-1")
 		if err != nil {
@@ -514,7 +517,7 @@ func TestGameState(t *testing.T) {
 				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 
 		gameState, err := uc.GameState(context.Background(), "some-game-id", "p-1")
 		if err != nil {
@@ -537,7 +540,7 @@ func TestGameState(t *testing.T) {
 			nil,
 			nil,
 			nil,
-			&servicetest.MockGameLoop{},
+			runningLoop,
 			service.NewRealClock(),
 		)
 
@@ -561,21 +564,21 @@ func TestGameUpdates(t *testing.T) {
 	}{
 		{
 			name:     "join",
-			notif:    &usecase.GameJoinNotification{Nickname: "nick-1", PlayerID: "player-1"},
+			notif:    &usecase.GameJoinNotification{},
 			wantType: "join",
-			wantData: "player-1,nick-1",
+			wantData: "",
 		},
 		{
 			name:     "msg",
 			notif:    &usecase.GameMsgNotification{UserID: "u1", Nickname: "n1", Content: "hi"},
 			wantType: "msg",
-			wantData: "u1,n1,hi",
+			wantData: `{"UserID":"u1","Nickname":"n1","Content":"hi","IsSystem":false}`,
 		},
 		{
 			name:     "guessed",
-			notif:    &usecase.GameCorrectGuessNotification{UserID: "u1", Nickname: "n1"},
+			notif:    &usecase.GameCorrectGuessNotification{},
 			wantType: "guessed",
-			wantData: "u1,n1",
+			wantData: "",
 		},
 		{
 			name:     "turnended",
@@ -585,9 +588,9 @@ func TestGameUpdates(t *testing.T) {
 		},
 		{
 			name:     "left",
-			notif:    &usecase.UserLeftNotification{UserID: "u1"},
+			notif:    &usecase.UserLeftNotification{},
 			wantType: "left",
-			wantData: "u1",
+			wantData: "",
 		},
 		{
 			name:       "handler error aborts and returns error",
@@ -613,13 +616,22 @@ func TestGameUpdates(t *testing.T) {
 					return ch, func() { cleanupCount++ }
 				},
 			}
-			uc := usecase.NewEmojixUsecase(nil, nil, nil, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
+			mgr := &repotest.MockGameRepository{
+				GetPlayersMock: func(context.Context, string) ([]model.Player, error) { return nil, nil },
+			}
+			uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
 			var gotType, gotData string
+			synced := false
 			handler := func(notifType, content string) error {
+				if !synced {
+					synced = true
+					assertValue(t, "first event", usecase.SyncEvent, notifType)
+					return nil
+				}
 				gotType = notifType
 				gotData = content
 				return tc.handlerErr
@@ -703,7 +715,7 @@ func TestGameState_TurnTimedOut(t *testing.T) {
 		mwr,
 		nil,
 		nil,
-		&servicetest.MockGameLoop{},
+		runningLoop,
 		clock,
 	)
 
@@ -1000,6 +1012,17 @@ func notifByType(ns []service.GameNotification, typ string) service.GameNotifica
 	return nil
 }
 
+func assertMsg(t *testing.T, n service.GameNotification, want usecase.GameMsgNotification) {
+	t.Helper()
+	got := usecase.GameMsgNotification{}
+	if err := got.ParseData(n.GetData()); err != nil {
+		t.Fatalf("ParseData: %v", err)
+	}
+	if got != want {
+		t.Errorf("msg = %+v, want %+v", got, want)
+	}
+}
+
 func TestGuess(t *testing.T) {
 	const (
 		gameID  = "game-1"
@@ -1066,9 +1089,7 @@ func TestGuess(t *testing.T) {
 		if pub.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", pub.GetType())
 		}
-		if got := pub.GetData(); got != userID+",Nick1,nope" {
-			t.Errorf("pub data: got %q, want %q", got, userID+",Nick1,nope")
-		}
+		assertMsg(t, pub, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "nope"})
 	})
 
 	t.Run("correct first guess scores points and pubs guessed but does not end turn", func(t *testing.T) {
@@ -1121,19 +1142,10 @@ func TestGuess(t *testing.T) {
 		if notifByType(pub, "guessed") == nil {
 			t.Error("expected a guessed pub")
 		}
-		wantMsg := userID + ",Nick1," + usecase.GotItMessage("Nick1") + ",1"
-		if m := notifByType(pub, "msg"); m != nil && m.GetData() != wantMsg {
-			t.Errorf("system msg data: got %q, want %q", m.GetData(), wantMsg)
-		}
-		// ParseData round-trip preserves IsSystem.
 		if m := notifByType(pub, "msg"); m != nil {
-			parsed := &usecase.GameMsgNotification{}
-			if err := parsed.ParseData(m.GetData()); err != nil {
-				t.Fatalf("ParseData: %v", err)
-			}
-			if !parsed.IsSystem || parsed.Content != usecase.GotItMessage("Nick1") {
-				t.Errorf("parsed system msg: %+v", parsed)
-			}
+			assertMsg(t, m, usecase.GameMsgNotification{
+				UserID: userID, Nickname: "Nick1", Content: usecase.GotItMessage("Nick1"), IsSystem: true,
+			})
 		}
 	})
 
@@ -1162,7 +1174,7 @@ func TestGuess(t *testing.T) {
 		pubCh := make(chan service.GameNotification, 2)
 		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
 		gl := &servicetest.MockGameLoop{
-			EndGameTurnMock: func(g string) {
+			EndGameTurnMock: func(g, _ string) {
 				assertCalledWith(t, "GameID", gameID, g)
 				endGameTurnCalled <- struct{}{}
 			},
@@ -1207,7 +1219,7 @@ func TestGuess(t *testing.T) {
 			},
 		}
 		gl := &servicetest.MockGameLoop{
-			EndGameTurnMock: func(g string) {
+			EndGameTurnMock: func(g, _ string) {
 				endGameTurnCalled <- struct{}{}
 			},
 		}
@@ -1247,7 +1259,7 @@ func TestGuess(t *testing.T) {
 		pubCh := make(chan service.GameNotification, 2)
 		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
 		gl := &servicetest.MockGameLoop{
-			EndGameTurnMock: func(g string) { t.Error("EndGameTurn must not be called on a duplicate guess") },
+			EndGameTurnMock: func(g, _ string) { t.Error("EndGameTurn must not be called on a duplicate guess") },
 		}
 		uc, uow := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
@@ -1379,7 +1391,7 @@ func TestGuess(t *testing.T) {
 		pubCh := make(chan service.GameNotification, 2)
 		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
 		gl := &servicetest.MockGameLoop{
-			EndGameTurnMock: func(g string) { endGameTurnCalled <- struct{}{} },
+			EndGameTurnMock: func(g, _ string) { endGameTurnCalled <- struct{}{} },
 		}
 		uc, _ := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
@@ -1444,18 +1456,7 @@ func TestMessage(t *testing.T) {
 		if n.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", n.GetType())
 		}
-		wantData := userID + ",Nick1,hello"
-		if got := n.GetData(); got != wantData {
-			t.Errorf("pub data: got %q, want %q", got, wantData)
-		}
-		// ParseData round-trip.
-		parsed := &usecase.GameMsgNotification{}
-		if err := parsed.ParseData(n.GetData()); err != nil {
-			t.Fatalf("ParseData: %v", err)
-		}
-		if parsed.UserID != userID || parsed.Nickname != "Nick1" || parsed.Content != "hello" {
-			t.Errorf("ParseData round-trip mismatch: %+v", parsed)
-		}
+		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "hello"})
 	})
 
 	t.Run("content equal to the secret word is published unmasked", func(t *testing.T) {
@@ -1486,9 +1487,7 @@ func TestMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		n := drainPub(t, pubCh, 1)[0]
-		if got := n.GetData(); got != userID+",Nick1,Secret" {
-			t.Errorf("expected unmasked secret word in pub data, got %q", got)
-		}
+		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "Secret"})
 	})
 
 	t.Run("GetLatestTurn fails propagates without SendMessage or pub", func(t *testing.T) {
@@ -2282,8 +2281,8 @@ func TestOnTurnEnd(t *testing.T) {
 		_ = usecase.NewEmojixUsecase(nil, mgr, nil, nil, mgn, gl, clock)
 		runHandler(t, gl, clock)
 
-		if m.pubAllCount != 1 {
-			t.Errorf("PubAll count: got %d, want 1 (turnended only)", m.pubAllCount)
+		if m.pubAllCount != 2 {
+			t.Errorf("PubAll count: got %d, want 2 (turnended+paused)", m.pubAllCount)
 		}
 		if m.stopCount != 1 {
 			t.Errorf("StopGame count: got %d, want 1", m.stopCount)
@@ -2323,7 +2322,11 @@ func TestPickWord(t *testing.T) {
 		}
 		beginCh := make(chan string, 1)
 		gl := &servicetest.MockGameLoop{
-			BeginTurnMock: func(g string) { beginCh <- g },
+			BeginTurnMock: func(g, turn string) error {
+				assertCalledWith(t, "TurnID", turnID, turn)
+				beginCh <- g
+				return nil
+			},
 		}
 		pubAllCh := make(chan service.GameNotification, 1)
 		mgn := &servicetest.MockGameNotifier{
@@ -2422,7 +2425,7 @@ func TestGameState_UsesTurnEmojiHint(t *testing.T) {
 			return model.Word{ID: "w1", Word: "Hi", Hint: "seed"}, nil
 		},
 	}
-	uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
+	uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
 	gs, err := uc.GameState(context.Background(), "g1", "u1")
 	if err != nil {
 		t.Fatal(err)
