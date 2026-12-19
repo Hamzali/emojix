@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,9 +13,8 @@ import (
 
 // ponytail: 300ms poll is fine for local dev; fsnotify if it ever feels laggy.
 func dev(args []string) error {
-	fs := flag.NewFlagSet("dev", flag.ContinueOnError)
-	dbName := fs.String("db", "emojix.db", "sqlite file")
-	if err := fs.Parse(args); err != nil {
+	// dev takes the same flags as serve and passes them through.
+	if _, err := parseServeFlags(args); err != nil {
 		return err
 	}
 
@@ -42,7 +40,7 @@ func dev(args []string) error {
 			cmd = nil
 			return nil
 		}
-		cmd = exec.Command(bin, "serve", "-db", *dbName)
+		cmd = exec.Command(bin, append([]string{"serve"}, args...)...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		return cmd.Start()
