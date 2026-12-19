@@ -160,9 +160,20 @@ func TestE2EProfile(t *testing.T) {
 	do("POST", game+"/message", url.Values{"content": {"1"}}, guest)
 	waitFor("Zoë, ok")
 
-	// The teller cannot spell the word through a rename.
-	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, host); resp.StatusCode != http.StatusConflict {
-		t.Errorf("teller rename status = %d, want 409", resp.StatusCode)
+	// Nobody can write the word in their name while it is being guessed. The
+	// page keeps the choice and sends it again, marked as pending.
+	for _, who := range [][]*http.Cookie{host, guest} {
+		form := url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}
+		if resp, body := do("POST", "/profile", form, who); resp.StatusCode != http.StatusAccepted || !strings.Contains(body, `value="apple"`) || !strings.Contains(body, "profile-pending") {
+			t.Errorf("save during the turn: status = %d, want 202 and the pending form:\n%s", resp.StatusCode, body)
+		}
+		form.Set("pending", "1")
+		if resp, _ := do("POST", "/profile", form, who); resp.StatusCode != http.StatusNoContent {
+			t.Errorf("asking again during the turn: status = %d, want 204", resp.StatusCode)
+		}
+	}
+	if _, lb := do("GET", game+"/leaderboard", nil, host); strings.Contains(lb, "apple") {
+		t.Error("the name changed during the turn")
 	}
 
 	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"IŞIK, çağrı"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusConflict {

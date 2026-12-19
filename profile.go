@@ -3,6 +3,7 @@ package emojix
 import (
 	"emojix/model"
 	"emojix/usecase"
+	"errors"
 	"net/http"
 )
 
@@ -13,6 +14,7 @@ type ProfileViewParam struct {
 	MaxLength int
 	Error     string // why the last save was rejected, shown to the player
 	Saved     bool
+	Pending   bool // the page saves it by itself once the turn is over
 }
 
 func newProfileViewParam(nickname, avatar string) ProfileViewParam {
@@ -36,6 +38,17 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	nickname, avatar := r.PostForm.Get("nickname"), r.PostForm.Get("avatar")
 	if err == nil {
 		err = e.emojixUsecase.UpdateProfile(r.Context(), session.UserID, nickname, avatar)
+	}
+	if errors.Is(err, usecase.ErrProfileLocked) {
+		if r.PostForm.Get("pending") != "" { // the page is asking again, see profile-form
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		param := newProfileViewParam(nickname, avatar)
+		param.Pending = true
+		w.WriteHeader(http.StatusAccepted)
+		_ = e.view.renderProfileForm(w, param)
+		return
 	}
 	if err != nil {
 		status, msg := userError(err)

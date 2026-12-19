@@ -43,7 +43,6 @@ var userErrors = []struct {
 	{usecase.ErrNicknameReserved, http.StatusUnprocessableEntity, "“Got it” is reserved for correct guesses. Pick another nickname."},
 	{usecase.ErrInvalidAvatar, http.StatusUnprocessableEntity, "Pick one of the avatars."},
 	{usecase.ErrNicknameTaken, http.StatusConflict, "Someone in your game already uses that name."},
-	{usecase.ErrProfileLocked, http.StatusConflict, "You can change this after the turn."},
 	{usecase.ErrSpoiler, http.StatusUnprocessableEntity, "Not sent: it gives the answer away."},
 }
 

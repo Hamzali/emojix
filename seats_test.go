@@ -383,8 +383,11 @@ func TestAbortedRequestsStillTakeEffect(t *testing.T) {
 	if err := g.uc.JoinGame(aborted, g.id, u.ID); err != nil {
 		t.Errorf("join: %v", err)
 	}
+	if err := g.uc.UpdateProfile(aborted, u.ID, "Newcomer", "🦊"); err != nil {
+		t.Errorf("profile: %v", err)
+	}
 	got := g.seen()
-	for _, want := range []string{"wordpicked", "msg", "guessed", "turnended", "join"} {
+	for _, want := range []string{"wordpicked", "msg", "guessed", "turnended", "join", "profile"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("no %q event in %v", want, got)
 		}

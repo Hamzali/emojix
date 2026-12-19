@@ -5,6 +5,7 @@
     action="/profile"
     hx-post="/profile"
     hx-swap="outerHTML"
+    oninput="this.querySelector('.profile-pending')?.remove()"
     hx-on::before-swap="if (event.detail.xhr.status >= 400 && event.detail.xhr.status < 500) event.detail.shouldSwap = true"
   >
     <div class="field">
@@ -43,6 +44,18 @@
       </div>
     </fieldset>
     {{ if .Error }}<p class="profile-error" id="profile-error" role="alert">{{ .Error }}</p>{{ end }}
+    {{ if .Pending }}
+      {{/* Sends the form again until the turn is over (204 = not yet). Editing
+           the form removes this, so a half-typed name is never sent. */}}
+      <p
+        class="profile-pending"
+        role="status"
+        hx-post="/profile"
+        hx-vals='{"pending": "1"}'
+        hx-trigger="every 1s"
+        hx-target="closest form"
+      >Looks good! This is saved by itself when the turn ends. You can close this and keep playing.</p>
+    {{ end }}
     {{ if .Saved }}<p class="profile-saved" role="status">Saved</p>{{ end }}
     <button type="submit" id="profile-save">Save</button>
   </form>

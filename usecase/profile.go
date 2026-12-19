@@ -23,7 +23,7 @@ type ProfileUsecase interface {
 
 var (
 	ErrInvalidAvatar = errors.New("avatar is not in the set")
-	ErrProfileLocked = errors.New("player knows the word of a running turn")
+	ErrProfileLocked = errors.New("profile cannot change during a turn")
 	ErrNicknameTaken = errors.New("nickname is used in a game of the player")
 )
 
@@ -54,6 +54,7 @@ func (n *ProfileNotification) GetType() string { return "profile" }
 func (n *ProfileNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	nickname, err := CleanNickname(nickname)
 	if err != nil {
 		return err
@@ -75,14 +76,13 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	if err != nil {
 		return err
 	}
+	locked := false
 	for _, gameID := range gameIDs {
-		knows, err := e.knowsRunningWord(ctx, gameID, userID)
+		gameLocked, err := e.profileLocked(ctx, gameID, userID)
 		if err != nil {
 			return err
 		}
-		if knows {
-			return ErrProfileLocked
-		}
+		locked = locked || gameLocked
 		if nickname == user.Nickname {
 			continue
 		}
@@ -93,6 +93,9 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 		if taken {
 			return ErrNicknameTaken
 		}
+	}
+	if locked {
+		return ErrProfileLocked
 	}
 
 	err = e.userRepo.CreateOrUpdate(ctx, userID, repository.UserCreateOrUpdateParams{Nickname: nickname, Avatar: avatar})
@@ -105,9 +108,10 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	return nil
 }
 
-// knowsRunningWord reports whether the user tells or has solved the word others
-// are still guessing. They could otherwise give it away through their name.
-func (e *emojixUsecase) knowsRunningWord(ctx context.Context, gameID, userID string) (bool, error) {
+// profileLocked reports whether the game has a word to give away through a name:
+// for everyone while it is being guessed (a guesser could rename to the answer
+// and then solve it), and for the teller from the moment they see the options.
+func (e *emojixUsecase) profileLocked(ctx context.Context, gameID, userID string) (bool, error) {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -115,21 +119,10 @@ func (e *emojixUsecase) knowsRunningWord(ctx context.Context, gameID, userID str
 	if err != nil {
 		return false, err
 	}
-	over := e.turnOver(turn)
 	if turn.WordID == "" {
-		over = e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
+		return turn.TellerID == userID && !e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick)), nil
 	}
-	if over {
-		return false, nil
-	}
-	if turn.TellerID == userID {
-		return true, nil
-	}
-	scores, err := e.gameRepo.GetScores(ctx, gameID)
-	if err != nil {
-		return false, err
-	}
-	return solvedTurn(scores, turn.ID, userID), nil
+	return !e.turnOver(turn), nil
 }
 
 // isNameTaken reports whether someone else in the game goes by nickname, even

@@ -18,7 +18,6 @@ import (
 type profileFixture struct {
 	turn    model.GameTurn
 	turnErr error
-	scores  []model.Score
 	players []model.Player
 }
 
@@ -36,7 +35,6 @@ func (f profileFixture) update(t *testing.T, name, avatar string) (saved *reposi
 	}
 	mgr := &repotest.MockGameRepository{
 		GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return f.turn, f.turnErr },
-		GetScoresMock:     func(context.Context, string) ([]model.Score, error) { return f.scores, nil },
 		GetPlayersMock:    func(context.Context, string) ([]model.Player, error) { return f.players, nil },
 	}
 	published = make(chan string, 1)
@@ -98,24 +96,22 @@ func TestUpdateProfile(t *testing.T) {
 		}
 	})
 
-	t.Run("whoever knows the running word is locked, seated or not", func(t *testing.T) {
+	t.Run("locked while a word is being guessed, seated or not", func(t *testing.T) {
 		now := time.Now()
 		pick, turn := usecase.DefaultTimings.Pick, usecase.DefaultTimings.Turn
-		running := model.GameTurn{ID: "t2", TellerID: "u2", WordID: "w", StartedAt: now}
 		for name, tc := range map[string]struct {
-			fixture profileFixture
-			want    error
+			turn model.GameTurn
+			want error
 		}{
-			"picking":            {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}}, usecase.ErrProfileLocked},
-			"telling":            {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", CreatedAt: now.Add(-turn), StartedAt: now.Add(-turn / 2)}}, usecase.ErrProfileLocked},
-			"solved":             {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t2"}}}, usecase.ErrProfileLocked},
-			"turn over":          {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}}, nil},
-			"everyone solved it": {profileFixture{turn: model.GameTurn{ID: "t2", TellerID: "u1", WordID: "w", StartedAt: now, EndedAt: now}}, nil},
-			"pick missed":        {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}}, nil},
-			"still at it":        {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u3", TurnID: "t2"}}}, nil},
-			"solved before":      {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t1"}}}, nil},
+			"telling":            {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn / 2)}, usecase.ErrProfileLocked},
+			"guessing":           {model.GameTurn{TellerID: "u2", WordID: "w", StartedAt: now.Add(-turn / 2)}, usecase.ErrProfileLocked},
+			"choosing the word":  {model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}, usecase.ErrProfileLocked},
+			"waiting for a pick": {model.GameTurn{TellerID: "u2", CreatedAt: now.Add(-pick / 2)}, nil},
+			"pick missed":        {model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}, nil},
+			"time is up":         {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}, nil},
+			"everyone solved it": {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now, EndedAt: now}, nil},
 		} {
-			saved, _, err := tc.fixture.update(t, "Ada", "🦊")
+			saved, _, err := profileFixture{turn: tc.turn}.update(t, "Ada", "🦊")
 			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
 				t.Errorf("%s: err = %v, want %v; saved %+v", name, err, tc.want, saved)
 			}

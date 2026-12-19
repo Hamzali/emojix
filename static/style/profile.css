@@ -96,6 +96,7 @@
 }
 
 .profile-error,
+.profile-pending,
 .profile-saved {
   margin: 0;
   font-size: 0.85rem;
@@ -107,6 +108,7 @@
   color: #a8261d; /* --ui-red is too light for small text */
 }
 
+.profile-pending,
 .profile-saved {
   color: #2f6b32;
 }
