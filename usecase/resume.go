@@ -21,6 +21,12 @@ type GamePausedNotification struct{}
 func (n *GamePausedNotification) GetType() string { return "paused" }
 func (n *GamePausedNotification) GetData() string { return "" }
 
+// ResyncNotification makes every page reload.
+type ResyncNotification struct{}
+
+func (n *ResyncNotification) GetType() string { return "resync" }
+func (n *ResyncNotification) GetData() string { return "" }
+
 // pauseGame stops the game until tryStartGame finds enough players again.
 // Callers hold startMu.
 func (e *emojixUsecase) pauseGame(gameID string) {
@@ -52,7 +58,10 @@ func (e *emojixUsecase) playerConnected(ctx context.Context, gameID string) {
 			e.seatAbsent(seat{gameID, p.ID})
 		}
 	}
-	if present >= minPlayersToStart {
+	// Don't queue every stream behind startMu. Should the game pause just now, this
+	// one gets the paused event, reloads and comes back here. Joins have no stream
+	// yet, so tryStartGame itself must not skip the lock.
+	if present >= minPlayersToStart && !e.gameLoop.Running(gameID) {
 		e.tryStartGame(ctx, gameID)
 	}
 }
