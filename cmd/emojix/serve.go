@@ -9,30 +9,27 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"time"
 )
 
 func serve(args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	dbName := fs.String("db", "emojix.db", "sqlite file")
-	addr := fs.String("addr", "0.0.0.0:9000", "listen address")
-	t := usecase.DefaultTimings
-	fs.DurationVar(&t.Turn, "turn", t.Turn, "guessing time per turn")
-	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
-	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
-	if err := fs.Parse(args); err != nil {
+	cfg, err := parseServeFlags(args)
+	if err != nil {
 		return err
 	}
-
-	_, port, err := net.SplitHostPort(*addr)
+	host, port, err := net.SplitHostPort(cfg.addr)
 	if err != nil {
 		return fmt.Errorf("invalid -addr: %w", err)
 	}
-	fmt.Printf("server running on http://localhost:%s...\n", port)
-	if localIP := getLocalIP(); localIP != "" {
-		fmt.Printf("server running on http://%s:%s...\n", localIP, port)
+
+	fmt.Printf("starting server on http://localhost:%s...\n", port)
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		if localIP := getLocalIP(); localIP != "" {
+			fmt.Printf("on your network: http://%s\n", net.JoinHostPort(localIP, port))
+		}
 	}
 
-	db, err := repository.InitSqliteDB(*dbName)
+	db, err := repository.InitSqliteDB(cfg.db)
 	if err != nil {
 		return err
 	}
@@ -46,10 +43,40 @@ func serve(args []string) error {
 			service.NewGameNotifier(),
 			service.NewGameLoop(service.NewRealClock()),
 			service.NewRealClock(),
-			usecase.WithTimings(t),
+			usecase.WithTimings(cfg.timings),
 		),
 		emojix.NewHTMLView(),
-	).Start(*addr)
+	).Start(cfg.addr)
+}
+
+type serveConfig struct {
+	db, addr string
+	timings  usecase.Timings
+}
+
+// minPhase keeps a typo like "-turn 0" from spinning the game loop.
+const minPhase = 100 * time.Millisecond
+
+func parseServeFlags(args []string) (serveConfig, error) {
+	cfg := serveConfig{timings: usecase.DefaultTimings}
+	t := &cfg.timings
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.StringVar(&cfg.db, "db", "emojix.db", "sqlite file")
+	fs.StringVar(&cfg.addr, "addr", "0.0.0.0:9000", "listen address")
+	fs.DurationVar(&t.Turn, "turn", t.Turn, "guessing time per turn")
+	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
+	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
+	if err := fs.Parse(args); err != nil {
+		return cfg, err
+	}
+	// flag stops at the first stray argument and would ignore the rest.
+	if fs.NArg() > 0 {
+		return cfg, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	if t.Turn < minPhase || t.Pick < minPhase || t.Gap < 0 {
+		return cfg, fmt.Errorf("-turn and -pick must be at least %v and -gap not negative", minPhase)
+	}
+	return cfg, nil
 }
 
 func getLocalIP() string {
