@@ -9,6 +9,8 @@ import (
 	"emojix/service/servicetest"
 	"emojix/usecase"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -57,7 +59,7 @@ func newTable(t *testing.T, word string) *table {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	m, err := repository.NewSQLiteMigrator(db, path, "../database/migrations")
+	m, err := repository.NewSQLiteMigrator(db, os.DirFS("../database"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,9 +297,6 @@ func TestMessage_Spoilers(t *testing.T) {
 		if err := send("bob", content); err != nil {
 			t.Errorf("chat %q: err = %v, want none", content, err)
 		}
-		if correct, err := tb.guess("bob", "maybe "+content); correct || err != nil {
-			t.Errorf("guess %q: correct=%v err=%v, want a plain wrong guess", content, correct, err)
-		}
 	}
 	if n := tb.count(t, "messages"); n != stored {
 		t.Errorf("%d spoilers stored", n-stored)
@@ -436,4 +435,126 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Errorf("%d chat lines published, want the message and the guess", tb.published.Load())
+}
+
+func TestJoinGame_SimultaneousJoins(t *testing.T) {
+	ctx := context.Background()
+	join := func(tb *table, ids []string) []error {
+		errs := make([]error, len(ids))
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, id := range ids {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				errs[i] = tb.uc.JoinGame(ctx, tb.gameID, id)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		return errs
+	}
+
+	t.Run("one player gets one seat", func(t *testing.T) {
+		for range 10 {
+			tb := newTable(t, "Heat")
+			joined := 0
+			for _, err := range join(tb, []string{"dan", "dan", "dan", "dan", "dan", "dan"}) {
+				if err == nil {
+					joined++
+				} else if !errors.Is(err, usecase.ErrJoinGameUserAlreadyJoined) {
+					t.Errorf("join: %v", err)
+				}
+			}
+			if seats := tb.count(t, "players"); joined != 1 || seats != 4 {
+				t.Fatalf("%d joins succeeded and %d seats are taken, want 1 and 4", joined, seats)
+			}
+		}
+	})
+
+	t.Run("the room never goes over capacity", func(t *testing.T) {
+		tb := newTable(t, "Heat") // 3 of 10 seats taken
+		var ids []string
+		for i := range 20 {
+			id := fmt.Sprintf("guest-%d", i)
+			ids = append(ids, id)
+			if err := repository.NewUserRepository(tb.db).CreateOrUpdate(ctx, id, repository.UserCreateOrUpdateParams{Nickname: id}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, err := range join(tb, ids) {
+			if err != nil && !errors.Is(err, usecase.ErrJoinGameRoomFull) {
+				t.Errorf("join: %v", err)
+			}
+		}
+		if seats := tb.count(t, "players"); seats != 10 {
+			t.Errorf("%d seats taken, want 10", seats)
+		}
+	})
+}
+
+// A guess that waited for the one that ended the turn must see that it ended.
+func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	turn, err := tb.games.GetLatestTurn(ctx, tb.gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ending, err := repository.NewUnitOfWorkFactory(tb.db).New(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ending.Rollback()
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := tb.guess("bob", "heat")
+		result <- err
+	}()
+	time.Sleep(200 * time.Millisecond) // the guess now waits for the write lock
+	if err := ending.GameRepository().EndTurn(ctx, turn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := ending.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, usecase.ErrTurnOver) {
+		t.Errorf("err = %v, want ErrTurnOver", err)
+	}
+}
+
+func TestGuess_LongerThanTheAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		word, guess string
+		want        int // words in the refusal, 0: not refused
+		correct     bool
+	}{
+		{"Blade Runner", "is it blade runner?", 2, false},
+		{"Blade Runner", "alien heat taken speed", 2, false},
+		{"Blade Runner", "the running man", 0, false},
+		{"Blade Runner", "the blade runner", 0, true},
+		{"The Matrix", "the matrix reloaded now", 2, false},
+		{"The Matrix", "matrix reloaded", 0, false},
+		{"Spiderman", "spider man", 0, true},
+		{"Spider-Man", "spider man", 0, true},
+		{"Con Air", "con-air", 0, true},
+		{"Heat", "is it alien", 1, false},
+	} {
+		tb := newTable(t, tc.word)
+		tb.pick(t)
+		correct, err := tb.guess("bob", tc.guess)
+		var tooMany usecase.TooManyWordsError
+		errors.As(err, &tooMany)
+		if correct != tc.correct || tooMany.Want != tc.want || (err != nil && tc.want == 0) {
+			t.Errorf("guess %q for %q: correct=%v err=%v", tc.guess, tc.word, correct, err)
+		}
+		if tc.want > 0 || tc.guess == "matrix reloaded" {
+			if n := tb.count(t, "messages"); n != 0 {
+				t.Errorf("guess %q for %q was stored", tc.guess, tc.word)
+			}
+		}
+	}
 }

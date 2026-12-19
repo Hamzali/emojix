@@ -6,6 +6,7 @@ import (
 	"emojix/model"
 	"emojix/repository"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +24,27 @@ var (
 	ErrMessageTooLong    = errors.New("message is too long")
 	ErrSpoiler           = errors.New("message contains the answer")
 )
+
+// Disconnects: an action that arrived is carried out in full even if the player
+// is gone by then. Stopping halfway could store a message nobody is told about,
+// or a pick that never starts the turn. Waiting is bounded by the busy timeout.
+
+// TooManyWordsError refuses a guess that can't be the answer by its length. The
+// word count is already on the page, so this tells the player nothing new.
+type TooManyWordsError struct{ Want int }
+
+func (e TooManyWordsError) Error() string {
+	return fmt.Sprintf("guess has more than %d words", e.Want)
+}
+
+// checkGuessLength counts words like the page does, ignoring a leading article.
+func checkGuessLength(guess, word string) error {
+	_, want := wordShape(word)
+	if len(withoutArticle(strings.Fields(strings.ToLower(guess)))) > want {
+		return TooManyWordsError{want}
+	}
+	return nil
+}
 
 // CheckPlayer returns ErrUserNotInGame unless userID is an active player of gameID.
 func (e *emojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) error {

@@ -38,11 +38,7 @@ func TestInitSession_RedirectsToLocalPathsOnly(t *testing.T) {
 }
 
 func TestRejectedInput_TellsThePlayer(t *testing.T) {
-	send := map[string]func(*webServer, http.ResponseWriter, *http.Request){
-		"message": (*webServer).Message,
-		"guess":   (*webServer).Guess,
-	}
-	for name, handler := range send {
+	for _, name := range []string{"message", "guess"} {
 		for _, tc := range []struct {
 			err    error
 			body   string
@@ -50,19 +46,20 @@ func TestRejectedInput_TellsThePlayer(t *testing.T) {
 		}{
 			{usecase.ErrSpoiler, "content=x", 422},
 			{usecase.ErrEmptyMessage, "content=", 422},
+			{usecase.TooManyWordsError{Want: 2}, "content=x", 422},
 			{usecase.ErrTurnOver, "content=x", 409},
 			{usecase.ErrUserNotInGame, "content=x", 403},
-			{nil, "content=" + strings.Repeat("x", maxFormBytes), 413},
+			{nil, "content=" + strings.Repeat("x", maxBody), 413},
 			{nil, "content=%zz", 400},
 		} {
 			uc := newMockUsecase()
 			uc.MessageFn = func(context.Context, string, string, string) error { return tc.err }
 			uc.GuessFn = func(context.Context, string, string, string) (bool, error) { return false, tc.err }
 			view := &MockView{}
-			r := setGameID(withSession(newReq("POST", "/game/g1/"+name, strings.NewReader(tc.body)), "u1", "nick"), "g1")
+			r := withSession(newReq("POST", "/game/g1/"+name, strings.NewReader(tc.body)), "u1", "nick")
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			w := httptest.NewRecorder()
-			handler(newServer(uc, view), w, r)
+			newServer(uc, view).handler().ServeHTTP(w, r)
 
 			if w.Code != tc.status {
 				t.Errorf("%s %v: status = %d, want %d", name, tc.err, w.Code, tc.status)
@@ -160,7 +157,7 @@ func TestE2EStrangerIsLockedOut(t *testing.T) {
 	}
 }
 
-// A swallowed spoiler must look exactly like a sent message to its sender.
+// Text with the answer must look exactly like any other text to its sender.
 func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 	ts, client := newE2EServer(t)
 	host, _ := initSession(t, ts, client)
@@ -182,14 +179,14 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 	doWithCookies(t, client, "GET", ts.URL+game+"/join", nil, guest).Body.Close()
 	post(game+"/pick", "-", host)
 
-	for _, box := range []string{"/message", "/guess"} {
+	for box, status := range map[string]string{"/message": "200", "/guess": "422"} {
 		spoiler, spoilerHeader := post(game+box, "is it apple", guest)
 		normal, normalHeader := post(game+box, "is it peach", guest)
 		if spoiler != normal || !reflect.DeepEqual(spoilerHeader, normalHeader) {
 			t.Errorf("%s differs:\n%s %v\n%s %v", box, spoiler, spoilerHeader, normal, normalHeader)
 		}
-		if !strings.HasPrefix(normal, "200") {
-			t.Errorf("%s = %s", box, normal)
+		if !strings.HasPrefix(normal, status) {
+			t.Errorf("%s = %s, want %s", box, normal, status)
 		}
 	}
 }
