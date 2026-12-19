@@ -522,6 +522,9 @@ func (gmn *GameTurnEndNotification) GetData() string {
 
 func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string, content string) (bool, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
+		return false, err
+	}
 	content, err := checkContent(content)
 	if err != nil {
 		return false, err
