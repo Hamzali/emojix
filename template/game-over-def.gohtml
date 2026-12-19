@@ -1,14 +1,5 @@
 {{ define "game-over" }}
   <h1 class="final-title">{{ .Headline }}</h1>
-  <ol class="standings">
-    {{ range .Standings }}
-      <li class="standing{{ if .Me }} is-me{{ end }}{{ if .Winner }} is-winner{{ end }}">
-        <span class="standing-rank">{{ if .Winner }}🏆{{ else }}{{ .Rank }}{{ end }}</span>
-        <span class="standing-name">{{ .Nickname }}{{ if .Me }} (you){{ end }}</span>
-        <span class="score">{{ .Score }}</span>
-      </li>
-    {{ end }}
-  </ol>
   <div class="final-actions">
     {{ if .NextGameID }}
       <a class="btn btn-primary" href="/game/{{ .NextGameID }}">Join the new game</a>
@@ -19,4 +10,13 @@
     {{ end }}
     <a class="btn btn-ghost" href="/">Home</a>
   </div>
+  <ol class="standings">
+    {{ range .Standings }}
+      <li class="standing{{ if .Me }} is-me{{ end }}{{ if .Winner }} is-winner{{ end }}">
+        <span class="standing-rank">{{ if .Winner }}🏆{{ else }}{{ .Rank }}{{ end }}</span>
+        <span class="standing-name">{{ .Nickname }}{{ if .Me }} (you){{ end }}</span>
+        <span class="score">{{ .Score }}</span>
+      </li>
+    {{ end }}
+  </ol>
 {{ end }}

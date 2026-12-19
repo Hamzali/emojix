@@ -92,6 +92,9 @@ func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
 	m.EndTurnCalled = true
 	return nil
 }
+func (m *MockGameRepository) SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error {
+	return nil
+}
 func (m *MockGameRepository) FinishGame(ctx context.Context, gameID string) error {
 	m.FinishGameCalled = true
 	return nil

@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"cmp"
 	"context"
 	"emojix/model"
 	"errors"
@@ -41,25 +40,57 @@ func byJoinOrder(players []model.Player) []model.Player {
 	return sorted
 }
 
-// nextTeller picks the player who told the fewest times, ties by join order.
-// ok is false when everyone has told for all rounds (or nobody is there).
-func nextTeller(active []model.Player, told map[string]int, rounds int) (teller model.Player, ok bool) {
-	if len(active) == 0 {
-		return model.Player{}, false
+// roundsTold is how far each player got: the turns they told plus the rounds
+// they missed. Turn order, round display and game end all go by it.
+func roundsTold(players []model.Player, turns map[string]int) map[string]int {
+	told := map[string]int{}
+	for _, p := range players {
+		told[p.ID] = turns[p.ID] + p.RoundsMissed
 	}
-	teller = slices.MinFunc(byJoinOrder(active), func(a, b model.Player) int {
-		return cmp.Compare(told[a.ID], told[b.ID])
-	})
-	return teller, told[teller.ID] < rounds
+	return told
+}
+
+// roundsMissed is the RoundsMissed of a player who sits down now, so that they
+// tell from the current round on. That is the lowest count among those seated,
+// but never the current round itself: its last teller alone would already count
+// as "everyone", and the newcomer would lose a turn they can still have.
+func roundsMissed(userID string, players, seated []model.Player, turns map[string]int) int {
+	told := roundsTold(players, turns)
+	target := currentRound(told) - 1
+	for _, p := range seated {
+		target = min(target, told[p.ID])
+	}
+	missed := 0
+	for _, p := range players {
+		if p.ID == userID {
+			missed = p.RoundsMissed
+		}
+	}
+	return max(missed, target-turns[userID])
+}
+
+// nextTeller picks the player who told the fewest times, ties by join order.
+// The last teller only goes again when nobody else has a turn left.
+// ok is false when everyone has told for all rounds (or nobody is there).
+func nextTeller(active []model.Player, told map[string]int, rounds int, last string) (teller model.Player, ok bool) {
+	for _, p := range byJoinOrder(active) {
+		if told[p.ID] >= rounds {
+			continue
+		}
+		if !ok || teller.ID == last || (p.ID != last && told[p.ID] < told[teller.ID]) {
+			teller, ok = p, true
+		}
+	}
+	return teller, ok
 }
 
 // tooManyTurns caps a game where players keep coming and going.
-func tooManyTurns(told map[string]int, rounds int) bool {
-	turns := 0
-	for _, n := range told {
-		turns += n
+func tooManyTurns(turns map[string]int, rounds int) bool {
+	total := 0
+	for _, n := range turns {
+		total += n
 	}
-	return turns >= rounds*maxRoomCapacity
+	return total >= rounds*maxRoomCapacity
 }
 
 // currentRound is the furthest anyone got, so a late joiner does not turn it back.
@@ -84,12 +115,12 @@ func (e *emojixUsecase) endLatestTurn(ctx context.Context, gameID string) {
 // everyoneTold reports whether the players still here are done telling.
 // An empty room is not done: they may all be reconnecting.
 func (e *emojixUsecase) everyoneTold(ctx context.Context, game model.Game, active []model.Player) bool {
-	told, err := e.gameRepo.CountTurnsByTeller(ctx, game.ID)
+	turns, err := e.gameRepo.CountTurnsByTeller(ctx, game.ID)
 	if err != nil {
 		log.Printf("everyoneTold: %v", err)
 		return false
 	}
-	_, more := nextTeller(active, told, game.Rounds)
+	_, more := nextTeller(active, roundsTold(active, turns), game.Rounds, "")
 	return len(active) > 0 && !more
 }
 
@@ -136,11 +167,18 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	if err != nil {
 		return state, err
 	}
+	state.Messages = chatLines(messages, scores, players, currentUserID)
+	return state, nil
+}
+
+// chatLines turns stored messages into what currentUserID sees, oldest first.
+func chatLines(messages []model.Message, scores []model.Score, players []model.Player, currentUserID string) []model.GameStateMessage {
 	correct := correctGuesses(messages, scores)
-	nicknames := map[string]string{}
+	nicknames := map[string]string{} // including players who left
 	for _, p := range players {
 		nicknames[p.ID] = p.Nickname
 	}
+	lines := []model.GameStateMessage{}
 	for _, msg := range messages {
 		line := model.GameStateMessage{
 			Me:       msg.PlayerID == currentUserID,
@@ -151,9 +189,9 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 		if line.IsSystem {
 			line.Content = GotItMessage(line.Nickname)
 		}
-		state.Messages = append(state.Messages, line)
+		lines = append(lines, line)
 	}
-	return state, nil
+	return lines
 }
 
 // rank numbers a leaderboard already sorted by score.

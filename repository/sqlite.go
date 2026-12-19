@@ -241,7 +241,7 @@ func (r *sqliteGameRepository) AddPlayer(ctx context.Context, gameID string, use
 
 func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([]model.Player, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.nickname, p.state, p.joined_at
+		SELECT u.id, u.nickname, p.state, p.rounds_missed, p.joined_at
 		FROM players p
 		JOIN users u ON p.player_id = u.id
 		WHERE p.game_id = ?`, gameID)
@@ -254,7 +254,7 @@ func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([
 	for rows.Next() {
 		var player model.Player
 		var joinedAt int64
-		err = rows.Scan(&player.ID, &player.Nickname, &player.State, &joinedAt)
+		err = rows.Scan(&player.ID, &player.Nickname, &player.State, &player.RoundsMissed, &joinedAt)
 		if err != nil {
 			return nil, err
 		}

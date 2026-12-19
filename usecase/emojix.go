@@ -223,11 +223,12 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	leaderboard := e.buildLeaderboard(currentUserID, latestTurn.ID, latestTurn.TellerID, scores, activePlayers)
 	gameState.Leaderboard = leaderboard
 
-	told, err := e.gameRepo.CountTurnsByTeller(ctx, gameID)
+	turns, err := e.gameRepo.CountTurnsByTeller(ctx, gameID)
 	if err != nil {
 		return gameState, err
 	}
-	_, more := nextTeller(activePlayers, told, game.Rounds)
+	told := roundsTold(players, turns)
+	_, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
 	gameState.LastTurn = !more
 	gameState.Round, gameState.Rounds = currentRound(told), game.Rounds
 
@@ -293,25 +294,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.Word = gameWord
 
 	// prepare messages (repo order is oldest→newest; keep newest at bottom)
-	gameMessages := []model.GameStateMessage{}
-	correct := correctGuesses(messages, scores)
-	nicknames := map[string]string{} // including players who left
-	for _, p := range players {
-		nicknames[p.ID] = p.Nickname
-	}
-	for _, msg := range messages {
-		gm := model.GameStateMessage{
-			Me:       msg.PlayerID == currentUserID,
-			Content:  msg.Content,
-			Nickname: nicknames[msg.PlayerID],
-			IsSystem: correct[msg.ID],
-		}
-		if gm.IsSystem {
-			gm.Content = GotItMessage(gm.Nickname)
-		}
-		gameMessages = append(gameMessages, gm)
-	}
-	gameState.Messages = gameMessages
+	gameState.Messages = chatLines(messages, scores, players, currentUserID)
 
 	return gameState, nil
 
@@ -827,12 +810,16 @@ func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepos
 	if len(active) == 0 {
 		return errors.New("no active players")
 	}
-	told, err := gr.CountTurnsByTeller(ctx, game.ID)
+	turns, err := gr.CountTurnsByTeller(ctx, game.ID)
 	if err != nil {
 		return err
 	}
-	teller, ok := nextTeller(active, told, game.Rounds)
-	if !ok || tooManyTurns(told, game.Rounds) {
+	last, err := gr.GetLatestTurn(ctx, game.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	teller, ok := nextTeller(active, roundsTold(active, turns), game.Rounds, last.TellerID)
+	if !ok || tooManyTurns(turns, game.Rounds) {
 		return errGameOver
 	}
 

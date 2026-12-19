@@ -40,3 +40,8 @@ func (r *sqliteGameRepository) SetNextGame(ctx context.Context, gameID, nextGame
 	n, err := res.RowsAffected()
 	return n == 1, err
 }
+
+func (r *sqliteGameRepository) SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE players SET rounds_missed = ? WHERE game_id = ? AND player_id = ?`, rounds, gameID, userID)
+	return err
+}

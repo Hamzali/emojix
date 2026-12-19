@@ -6,6 +6,7 @@
 .root {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a full player strip must not widen the page */
   grid-template-rows: auto auto auto;
   gap: var(--space-2);
   padding: var(--space-2);
@@ -213,6 +214,13 @@
   background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
 }
 
+/* The narrow strip has room for about one player: start with yourself. */
+@media screen and (width < 64rem) {
+  .player.is-me {
+    order: -1;
+  }
+}
+
 .player.is-teller {
   border-color: color-mix(in srgb, var(--ui-blue) 45%, var(--stroke-black));
 }
@@ -361,6 +369,27 @@
   line-height: 1;
   text-transform: uppercase;
   color: var(--text-primary);
+}
+
+/* Lines break between words only; a long word gets narrower boxes instead. */
+.word {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media screen and (width < 64rem) {
+  .word {
+    gap: 0.15rem;
+  }
+
+  .word .letter {
+    flex: 0 1 1.55rem;
+    min-width: 0;
+    padding: 0;
+    font-size: clamp(0.85rem, 5vw, 1.25rem);
+  }
 }
 
 .letter.is-blank {

@@ -91,6 +91,13 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	if err != nil {
 		return err
 	}
+	turns, err := gameRepo.CountTurnsByTeller(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	if err := gameRepo.SetRoundsMissed(ctx, gameID, player.ID, roundsMissed(player.ID, players, activePlayers, turns)); err != nil {
+		return err
+	}
 	if err := uow.Commit(); err != nil {
 		return err
 	}

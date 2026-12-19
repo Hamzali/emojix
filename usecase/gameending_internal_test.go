@@ -13,18 +13,22 @@ func TestNextTeller(t *testing.T) {
 		name   string
 		active []model.Player
 		told   map[string]int
+		last   string
 		want   string // empty: nobody left
 	}{
-		{"first to join starts", []model.Player{c, a, b}, nil, "a"},
-		{"fewest turns told goes next", []model.Player{a, b, c}, map[string]int{"a": 1, "b": 1}, "c"},
-		{"leaver does not shift the order", []model.Player{a, c}, map[string]int{"a": 1, "b": 1}, "c"},
-		{"late joiner catches up", []model.Player{a, b, c}, map[string]int{"a": 2, "b": 2, "c": 1}, "c"},
-		{"all rounds told", []model.Player{a, b}, map[string]int{"a": 2, "b": 2}, ""},
-		{"nobody here", nil, nil, ""},
+		{"first to join starts", []model.Player{c, a, b}, nil, "", "a"},
+		{"fewest turns told goes next", []model.Player{a, b, c}, map[string]int{"a": 1, "b": 1}, "b", "c"},
+		{"leaver does not shift the order", []model.Player{a, c}, map[string]int{"a": 1, "b": 1}, "b", "c"},
+		{"late joiner catches up", []model.Player{a, b, c}, map[string]int{"a": 2, "b": 2, "c": 1}, "b", "c"},
+		{"no two in a row on a tie", []model.Player{a, b}, map[string]int{"a": 1, "b": 1}, "a", "b"},
+		{"no two in a row when behind", []model.Player{a, b, c}, map[string]int{"a": 0, "b": 1, "c": 1}, "a", "b"},
+		{"again when the others are done", []model.Player{a, b}, map[string]int{"a": 1, "b": 2}, "a", "a"},
+		{"all rounds told", []model.Player{a, b}, map[string]int{"a": 2, "b": 2}, "b", ""},
+		{"nobody here", nil, nil, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := nextTeller(tc.active, tc.told, 2)
+			got, ok := nextTeller(tc.active, tc.told, 2, tc.last)
 			if ok != (tc.want != "") || (ok && got.ID != tc.want) {
 				t.Errorf("nextTeller = %q, %v; want %q", got.ID, ok, tc.want)
 			}

@@ -60,6 +60,8 @@ type Player struct {
 
 	State string
 
+	RoundsMissed int // rounds over before they sat down, counted as told
+
 	JoinedAt time.Time
 }
 

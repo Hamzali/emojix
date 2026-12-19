@@ -3,6 +3,7 @@ package emojix
 import (
 	"emojix/model"
 	"emojix/usecase"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,11 +44,14 @@ func headline(standings []model.Standing) string {
 			winners = append(winners, s.Nickname)
 		}
 	}
-	switch n := len(winners); n {
-	case 0:
+	const shown = 3
+	switch n := len(winners); {
+	case n == 0:
 		return "Nobody scored"
-	case 1:
+	case n == 1:
 		return winners[0] + " wins!"
+	case n > shown+1:
+		return fmt.Sprintf("%s and %d more tie!", strings.Join(winners[:shown], ", "), n-shown)
 	default:
 		return strings.Join(winners[:n-1], ", ") + " and " + winners[n-1] + " tie!"
 	}

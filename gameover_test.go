@@ -19,10 +19,12 @@ func TestHeadline(t *testing.T) {
 		return append(s, model.Standing{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Loser"}})
 	}
 	for want, s := range map[string][]model.Standing{
-		"Nobody scored":         standings(),
-		"Ann wins!":             standings("Ann"),
-		"Ann and Bob tie!":      standings("Ann", "Bob"),
-		"Ann, Bob and Cat tie!": standings("Ann", "Bob", "Cat"),
+		"Nobody scored":           standings(),
+		"Ann wins!":               standings("Ann"),
+		"Ann and Bob tie!":        standings("Ann", "Bob"),
+		"Ann, Bob and Cat tie!":   standings("Ann", "Bob", "Cat"),
+		"A, B, C and D tie!":      standings("A", "B", "C", "D"),
+		"A, B, C and 7 more tie!": standings("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"),
 	} {
 		if got := headline(s); got != want {
 			t.Errorf("headline = %q, want %q", got, want)
