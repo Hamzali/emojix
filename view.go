@@ -18,6 +18,7 @@ type IndexPageViewParam struct {
 	Title    string
 	Nickname string
 	Lists    []model.WordList
+	Rounds   []RoundChoice
 	Profile  ProfileViewParam
 }
 
@@ -43,6 +44,16 @@ type GamePageViewParam struct {
 	WordOptions       []model.Word
 	TurnEnded         bool
 	Profile           ProfileViewParam
+	Round             int
+	Rounds            int
+	LastTurn          bool
+
+	// Final screen
+	Finished   bool
+	Headline   string
+	Standings  []model.Standing
+	Spectator  bool
+	NextGameID string
 }
 
 // LastMessageID is the newest chat line on the page, empty if there is none.
@@ -110,6 +121,7 @@ func NewHTMLView() View {
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
+		"template/game-over-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-word.gohtml",

@@ -55,6 +55,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
 	mux.HandleFunc("POST /game/{id}/hint/clear", e.ClearHint)
 	mux.HandleFunc("GET /emoji.json", e.EmojiData)
+	mux.HandleFunc("POST /game/{id}/again", e.PlayAgain)
 	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("POST /profile", e.UpdateProfile)
@@ -160,6 +161,7 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 		Title:    "Emojix!",
 		Nickname: session.Nickname,
 		Lists:    lists,
+		Rounds:   roundChoices(),
 		Profile:  newProfileViewParam(session.Nickname, session.Avatar),
 	})
 	if err != nil {
@@ -208,7 +210,13 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	game, err := e.emojixUsecase.InitGame(ctx, session.UserID, listID)
+	rounds, err := parseRounds(r.PostForm.Get("rounds"))
+	if err != nil {
+		e.handleError(w, err, "failed to read rounds")
+		return
+	}
+
+	game, err := e.emojixUsecase.InitGame(ctx, session.UserID, listID, rounds)
 	if err != nil {
 		e.handleError(w, err, "failed to create game")
 		return
@@ -240,6 +248,13 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A final screen refreshes itself when the rematch is created: take it there.
+	// Not when it only redraws the names ("final" is the id of that element).
+	if gameState.Finished && gameState.NextGameID != "" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "final" {
+		w.Header().Set("HX-Redirect", "/game/"+gameState.NextGameID)
+		return
+	}
+
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
@@ -261,6 +276,14 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WordCount:         gameState.WordCount,
 		WordOptions:       gameState.WordOptions,
 		TurnEnded:         gameState.TurnEnded,
+		Round:             gameState.Round,
+		Rounds:            gameState.Rounds,
+		LastTurn:          gameState.LastTurn,
+		Finished:          gameState.Finished,
+		Headline:          headline(gameState.Standings),
+		Standings:         gameState.Standings,
+		Spectator:         gameState.Spectator,
+		NextGameID:        gameState.NextGameID,
 		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
 	}
 	err = e.view.renderGamePage(w, pageData)

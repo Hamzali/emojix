@@ -164,7 +164,7 @@ func NewGameRepository(db DBTX) GameRepository {
 
 func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.Game, error) {
 
-	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, created_at, updated_at FROM games WHERE id = ?", id)
+	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, rounds, finished_at, next_game_id, created_at, updated_at FROM games WHERE id = ?", id)
 
 	err := row.Err()
 
@@ -175,15 +175,20 @@ func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.G
 	}
 
 	var createdAt, updatedAt int64
-	var listID sql.NullString
+	var listID, nextGameID sql.NullString
+	var finishedAt sql.NullInt64
 
-	err = row.Scan(&game.ID, &listID, &createdAt, &updatedAt)
+	err = row.Scan(&game.ID, &listID, &game.Rounds, &finishedAt, &nextGameID, &createdAt, &updatedAt)
 
 	if err != nil {
 		return game, err
 	}
 
 	game.ListID = listID.String
+	game.NextGameID = nextGameID.String
+	if finishedAt.Valid {
+		game.FinishedAt = time.UnixMicro(finishedAt.Int64)
+	}
 	game.CreatedAt = time.UnixMicro(createdAt)
 	game.UpdatedAt = time.UnixMicro(updatedAt)
 
@@ -204,7 +209,7 @@ func generateRandomID() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-func (r *sqliteGameRepository) Create(ctx context.Context, listID string) (model.Game, error) {
+func (r *sqliteGameRepository) Create(ctx context.Context, listID string, rounds int) (model.Game, error) {
 	id, err := generateRandomID()
 	if err != nil {
 		return model.Game{}, err
@@ -213,11 +218,12 @@ func (r *sqliteGameRepository) Create(ctx context.Context, listID string) (model
 	game := model.Game{
 		ID:        id,
 		ListID:    listID,
+		Rounds:    rounds,
 		UpdatedAt: time.Now(),
 		CreatedAt: time.Now(),
 	}
 
-	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, updated_at, created_at) VALUES (?, ?, ?, ?)", game.ID, game.ListID, game.UpdatedAt.UnixMicro(), game.CreatedAt.UnixMicro())
+	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, rounds, updated_at, created_at) VALUES (?, ?, ?, ?, ?)", game.ID, game.ListID, game.Rounds, game.UpdatedAt.UnixMicro(), game.CreatedAt.UnixMicro())
 
 	if err != nil {
 		return model.Game{}, err
@@ -252,7 +258,7 @@ func (r *sqliteGameRepository) AddPlayer(ctx context.Context, gameID string, use
 
 func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([]model.Player, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.nickname, u.avatar, p.state, p.joined_at
+		SELECT u.id, u.nickname, u.avatar, p.state, p.rounds_missed, p.joined_at
 		FROM players p
 		JOIN users u ON p.player_id = u.id
 		WHERE p.game_id = ?`, gameID)
@@ -265,7 +271,7 @@ func (r *sqliteGameRepository) GetPlayers(ctx context.Context, gameID string) ([
 	for rows.Next() {
 		var player model.Player
 		var joinedAt int64
-		err = rows.Scan(&player.ID, &player.Nickname, &player.Avatar, &player.State, &joinedAt)
+		err = rows.Scan(&player.ID, &player.Nickname, &player.Avatar, &player.State, &player.RoundsMissed, &joinedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -411,13 +417,6 @@ func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, w
 func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE game_turns SET ended_at = ? WHERE id = ?", time.Now().UnixMicro(), turnID)
 	return err
-}
-
-func (r *sqliteGameRepository) CountTurns(ctx context.Context, gameID string) (int, error) {
-	row := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM game_turns WHERE game_id = ?`, gameID)
-	var n int
-	err := row.Scan(&n)
-	return n, err
 }
 
 func (r *sqliteGameRepository) GetScores(ctx context.Context, gameID string) ([]model.Score, error) {

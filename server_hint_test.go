@@ -187,3 +187,62 @@ func TestHintBoard_CatchesUpAfterReconnectAndRestart(t *testing.T) {
 		t.Error("the teller of an older turn must not reach the new board")
 	}
 }
+
+// The board belongs to a running turn: nothing of it is left once the game is
+// over, and a rematch starts empty.
+func TestHintBoard_EndsWithTheGame(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 200 * time.Millisecond, Rejoin: time.Minute})
+	ann, bob := w.player(), w.player()
+	_, ann.game, _ = ann.do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {"1"}})
+	bob.join(ann.game)
+	live := ann.connect(ann.page())
+
+	answer := map[string]string{"w1": "Apple", "w2": "Banana", "w3": "Cherry", "w4": "Date", "w5": "Elder", "w6": "Fig"}
+	hint := url.Values{"emoji": {"🔫"}}
+	for _, turn := range []struct {
+		teller, guesser *rtPlayer
+		next            string
+	}{{ann, bob, "newturn"}, {bob, ann, "gameover"}} {
+		word := options(turn.teller.page())[0]
+		turn.teller.pick(word)
+		if code, _, body := turn.teller.do("POST", ann.game+"/hint", hint); code != 200 || strings.Count(body, "<li>") != 1 {
+			t.Fatalf("hint = %d, want a board with only this one: %s", code, body)
+		}
+		turn.guesser.do("POST", ann.game+"/guess", url.Values{"content": {answer[word]}})
+		if code, _, _ := turn.teller.do("POST", ann.game+"/hint", hint); code != http.StatusConflict {
+			t.Errorf("hint between turns = %d, want 409", code)
+		}
+		if page := turn.teller.page(); !strings.Contains(page, "The word was") || strings.Contains(page, `class="picker"`) {
+			t.Error("the reveal is missing or still has the picker")
+		}
+		live.next(turn.next)
+	}
+
+	for _, p := range []*rtPlayer{ann, bob} {
+		page := p.page()
+		for _, gone := range []string{`class="picker"`, `class="hint-board"`, "is-telling", "🔫"} {
+			if strings.Contains(page, gone) {
+				t.Errorf("final screen still has %s", gone)
+			}
+		}
+		for _, path := range []string{"/hint", "/hint/undo", "/hint/clear"} {
+			if code, _, _ := p.do("POST", ann.game+path, hint); code != http.StatusForbidden {
+				t.Errorf("%s after the game = %d, want 403", path, code)
+			}
+		}
+		if code, _, _ := p.do("POST", ann.game+"/message", url.Values{"content": {"good game"}}); code != 200 {
+			t.Errorf("chat after the game = %d, want 200", code)
+		}
+	}
+
+	_, rematch, _ := ann.do("POST", ann.game+"/again", url.Values{})
+	ann.game = rematch
+	bob.join(rematch)
+	ann.pick(options(ann.page())[0])
+	for _, p := range []*rtPlayer{ann, bob} {
+		p.game = rematch
+		if page := p.page(); !strings.Contains(page, `class="hint-board"`) || strings.Contains(page, "<li>🔫") {
+			t.Error("the rematch must start with an empty board")
+		}
+	}
+}

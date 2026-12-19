@@ -47,12 +47,17 @@ func checkGuessLength(guess, word string) error {
 }
 
 // CheckPlayer returns ErrUserNotInGame unless userID is an active player of gameID.
+// Once the game is finished, everyone who played counts, also without a seat.
 func (e *emojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) error {
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
 		return err
 	}
-	return e.isPlayerInGame(userID, e.filterActivePlayers(players))
+	err = e.isPlayerInGame(userID, e.filterActivePlayers(players))
+	if err != nil && e.isPlayerInGame(userID, players) == nil && e.isFinished(ctx, gameID) {
+		return nil
+	}
+	return err
 }
 
 // playerTurn returns the latest turn of a game that userID is playing.

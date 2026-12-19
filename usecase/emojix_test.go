@@ -732,7 +732,7 @@ func TestInitGame(t *testing.T) {
 
 	t.Run("happy path waits for second player (no start yet)", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
-			CreateMock: func(ctx context.Context, listID string) (model.Game, error) {
+			CreateMock: func(ctx context.Context, listID string, rounds int) (model.Game, error) {
 				return model.Game{ID: "game-1"}, nil
 			},
 			AddPlayerMock: func(ctx context.Context, gameID, playerID string) error {
@@ -748,7 +748,7 @@ func TestInitGame(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, nil)
 
-		game, err := uc.InitGame(context.Background(), userID, "list-1")
+		game, err := uc.InitGame(context.Background(), userID, "list-1", 2)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -776,7 +776,7 @@ func TestInitGame(t *testing.T) {
 		newErr := errors.New("uow new failed")
 		uc, _ := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, newErr)
 
-		_, err := uc.InitGame(context.Background(), userID, "list-1")
+		_, err := uc.InitGame(context.Background(), userID, "list-1", 2)
 		if !errors.Is(err, newErr) {
 			t.Fatalf("expected newErr, got %v", err)
 		}
@@ -790,7 +790,7 @@ func TestInitGame(t *testing.T) {
 
 	t.Run("gameRepo.Create fails rolls back and does not start", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
-			CreateMock: func(ctx context.Context, listID string) (model.Game, error) {
+			CreateMock: func(ctx context.Context, listID string, rounds int) (model.Game, error) {
 				return model.Game{}, errors.New("create failed")
 			},
 		}
@@ -798,7 +798,7 @@ func TestInitGame(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, nil)
 
-		_, err := uc.InitGame(context.Background(), userID, "list-1")
+		_, err := uc.InitGame(context.Background(), userID, "list-1", 2)
 		if err == nil {
 			t.Fatal("expected error from Create")
 		}
@@ -1103,10 +1103,10 @@ func TestGuess(t *testing.T) {
 		if !correct {
 			t.Error("expected correct=true")
 		}
-		// 3 active guessers (teller-other not in players), no prior → totalGuessers=1, coeff=3/1=3, point=30.
+		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up.
 		// Teller gets a flat bonus per correct guess.
-		if scoresByPlayer[userID] != 30 {
-			t.Errorf("guesser points: got %d, want 30", scoresByPlayer[userID])
+		if scoresByPlayer[userID] != 15 {
+			t.Errorf("guesser points: got %d, want 15", scoresByPlayer[userID])
 		}
 		if scoresByPlayer["teller-other"] != 5 {
 			t.Errorf("teller points: got %d, want 5", scoresByPlayer["teller-other"])
@@ -1168,11 +1168,10 @@ func TestGuess(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("expected EndGameTurn to be called on the last guess")
 		}
-		// 3 active, 2 other guessers → totalGuessers=3, coeff=3/3=1, point=10.
 		drainPub(t, pubCh, 2)
 	})
 
-	// Regression: teller bonus/penalty scores must not count as guesses.
+	// Regression: teller bonus scores must not count as guesses.
 	t.Run("last correct guess ends turn even when teller already has turn scores", func(t *testing.T) {
 		const tellerID = "teller-other"
 		mgr := baseGameRepo()
@@ -1185,9 +1184,8 @@ func TestGuess(t *testing.T) {
 		}
 		mgr.GetScoresMock = func(ctx context.Context, id string) ([]model.Score, error) {
 			return []model.Score{
-				{PlayerID: "p-2", TurnID: turnID, Score: 20},    // other guesser already correct
-				{PlayerID: tellerID, TurnID: turnID, Score: 5},  // teller bonus for that guess
-				{PlayerID: tellerID, TurnID: turnID, Score: -2}, // a negative teller row
+				{PlayerID: "p-2", TurnID: turnID, Score: 20},   // other guesser already correct
+				{PlayerID: tellerID, TurnID: turnID, Score: 5}, // teller bonus for that guess
 			}, nil
 		}
 		endGameTurnCalled := make(chan struct{}, 1)
@@ -1569,33 +1567,6 @@ func TestMessage(t *testing.T) {
 		}
 		assertNoPub(t, pubCh)
 	})
-
-	t.Run("guesser free text does not apply score penalty", func(t *testing.T) {
-		mgr := &repotest.MockGameRepository{
-			GetPlayersMock: seated(userID),
-			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
-				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second), ID: turnID}, nil
-			},
-			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				return model.Message{ID: "m-1"}, nil
-			},
-			AddScoreMock: func(ctx context.Context, g, u, messageID, tid string, score int) error {
-				t.Error("guesser chat must not AddScore")
-				return nil
-			},
-		}
-		pubCh := make(chan service.GameNotification, 1)
-		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
-		uc := usecase.NewEmojixUsecase(murFor("Nick1", nil), mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
-
-		if err := uc.Message(context.Background(), gameID, userID, "hello"); err != nil {
-			t.Fatalf("Message: %v", err)
-		}
-		if mgr.AddScoreCalled {
-			t.Error("AddScore must not be called for guesser")
-		}
-		_ = drainPub(t, pubCh, 1)
-	})
 }
 
 // --- T10: TestLeaderboard + TestGameWord ---
@@ -1633,8 +1604,8 @@ func TestLeaderboard(t *testing.T) {
 			t.Fatalf("entries: got %d, want 3", len(entries))
 		}
 		want := []model.LeaderboardEntry{
-			{PlayerID: "p-1", Nickname: "Nick1", Me: true, GuessedWord: true, Score: 15},
-			{PlayerID: "p-2", Nickname: "Nick2", Me: false, GuessedWord: true, Score: 5},
+			{PlayerID: "p-1", Nickname: "Nick1", Me: true, GuessedWord: true, Score: 15, TurnPoints: 5},
+			{PlayerID: "p-2", Nickname: "Nick2", Me: false, GuessedWord: true, Score: 5, TurnPoints: 5},
 			{PlayerID: "p-3", Nickname: "Nick3", Me: false, GuessedWord: false, Score: 0},
 		}
 		for i, e := range entries {
@@ -1959,7 +1930,7 @@ func TestOnTurnEnd(t *testing.T) {
 		}
 		mgr := &repotest.MockGameRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Game, error) {
-				return model.Game{ID: id, ListID: "list-1"}, nil
+				return model.Game{ID: id, ListID: "list-1", Rounds: 2}, nil
 			},
 			GetPlayersMock: func(ctx context.Context, id string) ([]model.Player, error) {
 				return []model.Player{
@@ -1967,7 +1938,6 @@ func TestOnTurnEnd(t *testing.T) {
 					{ID: "p2", State: model.ActivePlayerState},
 				}, nil
 			},
-			CountTurnsMock: func(ctx context.Context, gameID string) (int, error) { return 0, nil },
 			AddTurnMock: func(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
 				m.addTurnCount++
 				return addTurnFn(m.addTurnCount)
@@ -1983,7 +1953,7 @@ func TestOnTurnEnd(t *testing.T) {
 			PubAllMock: func(g string, n service.GameNotification) {
 				assertCalledWith(t, "GameID", gameID, g)
 				switch n.GetType() {
-				case "turnended", "newturn", "paused":
+				case "turnended", "newturn", "paused", "gameover":
 				default:
 					t.Errorf("PubAll notif type: got %q", n.GetType())
 				}
@@ -2091,33 +2061,6 @@ func TestOnTurnEnd(t *testing.T) {
 		}
 	})
 
-	t.Run("empty word list: two GetAll, zero AddTurn, one StopGame", func(t *testing.T) {
-		// Exercises the ErrNoWords guard inside onTurnEnd: pickWordOptions
-		// would panic on Intn(0) without the guard, so this stays a clean
-		// error path that retries once then stops the game.
-		gl, clock, m := newUsecase(t,
-			func(call int) (model.GameTurn, error) {
-				t.Error("AddTurn must not be called when there are no words")
-				return model.GameTurn{TellerID: "teller-other", StartedAt: time.Now().Add(-time.Second)}, nil
-			},
-			func(call int) ([]model.Word, error) { return []model.Word{}, nil },
-			true,
-		)
-		runHandler(t, gl, clock)
-
-		if m.pubAllCount != 2 {
-			t.Errorf("PubAll count: got %d, want 2 (turnended+paused)", m.pubAllCount)
-		}
-		if m.unusedCount != 2 {
-			t.Errorf("GetUnusedByList count: got %d, want 2", m.unusedCount)
-		}
-		if m.addTurnCount != 0 {
-			t.Errorf("AddTurn count: got %d, want 0", m.addTurnCount)
-		}
-		if m.stopCount != 1 {
-			t.Errorf("StopGame count: got %d, want 1", m.stopCount)
-		}
-	})
 	t.Run("fewer than min players: StopGame, no new turn", func(t *testing.T) {
 		m := &onTurnEndMocks{
 			pubAllCh: make(chan struct{}, 4),

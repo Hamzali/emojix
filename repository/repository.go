@@ -27,12 +27,13 @@ type AddTurnParams struct {
 
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
-	Create(ctx context.Context, listID string) (model.Game, error)
+	Create(ctx context.Context, listID string, rounds int) (model.Game, error)
 
 	// Players/Users
 	AddPlayer(ctx context.Context, gameID string, userID string) error
 	SetPlayerState(ctx context.Context, gameID string, userID string, state model.PlayerState) error
 	GetPlayers(ctx context.Context, gameID string) ([]model.Player, error)
+	SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
@@ -48,7 +49,10 @@ type GameRepository interface {
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
-	CountTurns(ctx context.Context, gameID string) (int, error)
+	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
+
+	FinishGame(ctx context.Context, gameID string) error
+	SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error)
 
 	// Message/Content
 	GetMessages(ctx context.Context, gameID string) ([]model.Message, error)

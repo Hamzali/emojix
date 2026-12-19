@@ -160,7 +160,7 @@ func TestGameTimestampsRoundTrip(t *testing.T) {
 	db := newTestDB(t)
 	seedList(t, db, "l1", "List")
 	repo := NewGameRepository(db)
-	game, err := repo.Create(context.Background(), "l1")
+	game, err := repo.Create(context.Background(), "l1", 2)
 	if err != nil {
 		t.Fatal(err)
 	}

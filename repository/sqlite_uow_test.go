@@ -22,7 +22,7 @@ func TestUnitOfWork(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		game, err := uow.GameRepository().Create(context.Background(), "list-1")
+		game, err := uow.GameRepository().Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +55,7 @@ func TestUnitOfWork(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		game, err := uow.GameRepository().Create(context.Background(), "list-1")
+		game, err := uow.GameRepository().Create(context.Background(), "list-1", 2)
 		if err != nil {
 			t.Fatal(err)
 		}
