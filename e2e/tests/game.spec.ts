@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   chatInput,
   findTeller,
@@ -7,17 +7,17 @@ import {
   hostGame,
   joinByLink,
   messages,
-  newPlayer,
   pickWord,
   playerRows,
   say,
   shownWord,
   startGame,
+  test,
   wordOptions,
 } from './helpers';
 
-test('a friend joins with the copied link and the game starts for both', async ({ browser }) => {
-  const host = await newPlayer(browser, { permissions: ['clipboard-read', 'clipboard-write'] });
+test('a friend joins with the copied link and the game starts for both', async ({ newPlayer }) => {
+  const host = await newPlayer({ permissions: ['clipboard-read', 'clipboard-write'] });
   await hostGame(host);
   await expect(playerRows(host)).toHaveCount(1);
   await expect(wordOptions(host)).toHaveCount(0);
@@ -26,7 +26,7 @@ test('a friend joins with the copied link and the game starts for both', async (
   await expect(host.getByRole('button', { name: 'Copied' })).toBeVisible();
   const link = await host.evaluate(() => navigator.clipboard.readText());
 
-  const friend = await newPlayer(browser);
+  const friend = await newPlayer();
   await joinByLink(friend, link);
 
   await expect(playerRows(host)).toHaveCount(2);
@@ -36,9 +36,9 @@ test('a friend joins with the copied link and the game starts for both', async (
   await expect(wordOptions(guessers[0])).toHaveCount(0);
 });
 
-test('a right guess shows up for everyone without a reload', async ({ browser }) => {
+test('a right guess shows up for everyone without a reload', async ({ newPlayer }) => {
   // Three players, so one right guess does not end the turn.
-  const { teller, guessers } = await findTeller(await startGame(browser, 3));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const [solver, other] = guessers;
   const word = await pickWord(teller, guessers);
   expect(await shownWord(teller)).toBe(word);
@@ -57,8 +57,8 @@ test('a right guess shows up for everyone without a reload', async ({ browser })
   await expect(guessInput(other)).toBeVisible();
 });
 
-test('a wrong guess gets feedback, clears the box and is shown to the others', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser));
+test('a wrong guess gets feedback, clears the box and is shown to the others', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
   const [guesser] = guessers;
   await pickWord(teller, guessers);
 
@@ -70,8 +70,8 @@ test('a wrong guess gets feedback, clears the box and is shown to the others', a
   await expect(messages(teller)).toContainText('definitely not it');
 });
 
-test('chat arrives live', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser));
+test('chat arrives live', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
   await pickWord(teller, guessers);
 
   await say(guessers[0], 'hello there');
@@ -82,8 +82,8 @@ test('chat arrives live', async ({ browser }) => {
   }
 });
 
-test('chat with commas arrives whole', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser));
+test('chat with commas arrives whole', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
   await pickWord(teller, guessers);
   // After the setup, so a broken setup still fails the test.
   test.fail(true, 'live messages are split on commas; fixed in fix/realtime');
@@ -93,8 +93,8 @@ test('chat with commas arrives whole', async ({ browser }) => {
   await expect(messages(teller)).toContainText('red, green, blue');
 });
 
-test('the answer typed into chat is not shown to a player still guessing', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser, 3));
+test('the answer typed into chat is not shown to a player still guessing', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const word = await pickWord(teller, guessers);
   test.fail(true, 'live chat sends the exact answer unmasked; only reloaded history masks it');
 
@@ -105,8 +105,8 @@ test('the answer typed into chat is not shown to a player still guessing', async
   await expect(messages(guessers[1])).not.toContainText(word, { timeout: 1 });
 });
 
-test('a right guess with a trailing space counts', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser, 3));
+test('a right guess with a trailing space counts', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const word = await pickWord(teller, guessers);
   test.fail(true, 'guesses are compared untrimmed; fixed in fix/storage-access');
 
@@ -115,8 +115,8 @@ test('a right guess with a trailing space counts', async ({ browser }) => {
   await expect.poll(() => shownWord(guessers[0])).toBe(word);
 });
 
-test('once the word is guessed the other player tells', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser));
+test('once the word is guessed the other player tells', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
   const word = await pickWord(teller, guessers);
 
   await guess(guessers[0], word);
@@ -126,16 +126,16 @@ test('once the word is guessed the other player tells', async ({ browser }) => {
   await expect(guessInput(guessers[0])).toBeHidden();
 });
 
-test('a teller who does not pick in time is skipped', async ({ browser }) => {
-  const { teller, guessers } = await findTeller(await startGame(browser));
+test('a teller who does not pick in time is skipped', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
 
   await expect(wordOptions(guessers[0])).toHaveCount(3, { timeout: 15_000 });
   await expect(wordOptions(teller)).toHaveCount(0);
 });
 
-test('a player who closes the tab disappears for the others', async ({ browser }) => {
+test('a player who closes the tab disappears for the others', async ({ newPlayer }) => {
   test.setTimeout(90_000); // the server gives a lost player 30s to come back
-  const [host, friend, leaver] = await startGame(browser, 3);
+  const [host, friend, leaver] = await startGame(newPlayer, 3);
 
   await leaver.context().close();
 

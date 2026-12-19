@@ -1,5 +1,5 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { chatInput, findTeller, guessInput, pickWord, startGame, wordOptions } from './helpers';
+import { devices, expect, type Locator, type Page } from '@playwright/test';
+import { chatInput, findTeller, guessInput, pickWord, startGame, test, wordOptions } from './helpers';
 
 async function expectUsable(page: Page, ...controls: Locator[]): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -7,9 +7,9 @@ async function expectUsable(page: Page, ...controls: Locator[]): Promise<void> {
   for (const control of controls) await expect(control).toBeInViewport({ ratio: 1 });
 }
 
-test('a whole turn is playable on a phone', async ({ browser }) => {
+test('a whole turn is playable on a phone', async ({ newPlayer }) => {
   const { defaultBrowserType, ...phone } = devices['Pixel 7'];
-  const { teller, guessers } = await findTeller(await startGame(browser, 2, phone));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, phone));
   const [guesser] = guessers;
   await expectUsable(teller, ...(await wordOptions(teller).all()));
   await expectUsable(guesser);

@@ -18,6 +18,23 @@ go vet ./...
 go test -race -cover ./...
 ```
 
+### In a browser
+
+Needs Node. The suite builds the app and serves it on a fresh database, port 9104 (`E2E_PORT` to change).
+
+```bash
+cd e2e
+npm ci && npx playwright install chromium   # once
+npx playwright test                         # add --ui to watch and debug
+```
+
+To play by hand, with one browser session per player (needs `npm i -g @playwright/cli`):
+
+```bash
+e2e/play.sh start 3   # starts a server and a game, prints how to drive each player
+e2e/play.sh stop
+```
+
 ## Migrate
 
 ```bash

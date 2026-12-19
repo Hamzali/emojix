@@ -6,7 +6,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
-  workers: 4, // each test drives up to 3 players
+  workers: 1, // each test already drives up to 3 players; --workers=N on an idle machine
   timeout: 60_000,
   expect: { timeout: 8_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -14,7 +14,7 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     baseURL,
     actionTimeout: 10_000,
-    trace: 'retain-on-failure',
+    trace: 'retain-on-failure', // video is off by default
   },
   webServer: {
     // Turn is long enough to act in; pick is short enough to wait for its timeout.

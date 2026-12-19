@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 
 // The word buttons only the teller sees. Matched by form target, not copy.
 export const wordOptions = (page: Page): Locator => page.locator('form[action$="/pick"] button');
@@ -12,10 +12,21 @@ export const playerRows = (page: Page): Locator => page.locator('.players').getB
 // before the action that (re)opens it: every stage change reconnects it.
 const live = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/sse'), { timeout: 10_000 });
 
-// One context per player: separate cookies mean separate users.
-export async function newPlayer(browser: Browser, options: BrowserContextOptions = {}): Promise<Page> {
-  return (await browser.newContext(options)).newPage();
-}
+type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
+
+// One context per player: separate cookies mean separate users. They are closed
+// after the test; otherwise its game would keep running behind the next one.
+export const test = base.extend<{ newPlayer: NewPlayer }>({
+  newPlayer: async ({ browser }, use) => {
+    const contexts: BrowserContext[] = [];
+    await use(async (options) => {
+      const context = await browser.newContext(options);
+      contexts.push(context);
+      return context.newPage();
+    });
+    await Promise.all(contexts.map((c) => c.close()));
+  },
+});
 
 export async function hostGame(page: Page): Promise<void> {
   await page.goto('/');
@@ -32,12 +43,12 @@ export async function joinByLink(page: Page, url: string): Promise<void> {
   await connected;
 }
 
-export async function startGame(browser: Browser, players = 2, options: BrowserContextOptions = {}): Promise<Page[]> {
-  const host = await newPlayer(browser, options);
+export async function startGame(newPlayer: NewPlayer, players = 2, options: BrowserContextOptions = {}): Promise<Page[]> {
+  const host = await newPlayer(options);
   await hostGame(host);
   const pages = [host];
   while (pages.length < players) {
-    const friend = await newPlayer(browser, options);
+    const friend = await newPlayer(options);
     await joinByLink(friend, host.url());
     pages.push(friend);
   }
