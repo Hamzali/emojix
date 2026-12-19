@@ -432,9 +432,14 @@
             if (!box) continue;
             outbox.sending = line;
             htmx.trigger(box.form, "send");
-            if (!line.sent) outbox.sending = null;
+            if (line.sent) return;
+            // htmx connects a redrawn form a moment after showing it, see htmx:load.
+            outbox.sending = null;
+            outbox.waiting.unshift(line);
+            return;
           }
         };
+        document.body.addEventListener("htmx:load", () => Object.values(outboxes).forEach(sendNext));
         const giveBack = (outbox, line) => {
           const box = boxFor(line);
           if (!box) return;
