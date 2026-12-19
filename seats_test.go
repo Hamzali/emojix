@@ -11,6 +11,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -29,6 +30,22 @@ type seatGame struct {
 	players []string
 	streams map[string]func()
 	events  chan string // what the first player receives
+
+	// onRelease, if set, runs right before a seat release is written.
+	onRelease func(player string)
+}
+
+// releaseHook lets a test act in the middle of a seat release.
+type releaseHook struct {
+	repository.GameRepository
+	g *seatGame
+}
+
+func (h releaseHook) SetPlayerState(ctx context.Context, gameID, player string, state model.PlayerState) error {
+	if h.g.onRelease != nil {
+		h.g.onRelease(player)
+	}
+	return h.GameRepository.SetPlayerState(ctx, gameID, player, state)
 }
 
 func newSeatGame(t *testing.T, players int) *seatGame {
@@ -53,7 +70,7 @@ func newSeatGame(t *testing.T, players int) *seatGame {
 	clock := servicetest.NewFakeClock()
 	g := &seatGame{t: t, db: db, clock: clock, loop: service.NewGameLoop(clock), streams: map[string]func(){}, events: make(chan string, 1000)}
 	t.Cleanup(g.loop.Stop)
-	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(db), repository.NewGameRepository(db),
+	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(db), releaseHook{repository.NewGameRepository(db), g},
 		repository.NewWordRepository(db), repository.NewUnitOfWorkFactory(db), service.NewGameNotifier(), g.loop, clock)
 
 	ctx := context.Background()
@@ -271,6 +288,74 @@ func TestSeats_TurnEndsWhenOnlySolversRemain(t *testing.T) {
 	}
 	if !g.state(g.players[0]).TurnEnded {
 		t.Error("page still shows a running turn")
+	}
+}
+
+// holdRelease makes the next seat release wait before its write. It returns the
+// channels that tell when it got there and that let it go on.
+func (g *seatGame) holdRelease() (reached, goOn chan struct{}) {
+	reached, goOn = make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	g.onRelease = func(string) {
+		once.Do(func() { close(reached); <-goOn })
+	}
+	return reached, goOn
+}
+
+func (g *seatGame) waitFor(typ string) {
+	g.t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case e := <-g.events:
+			if e == typ {
+				return
+			}
+		case <-timeout:
+			g.t.Fatalf("no %q event", typ)
+		}
+	}
+}
+
+func TestSeats_ReturnWhileReleaseIsQueuedKeepsTheSeat(t *testing.T) {
+	g := newSeatGame(t, 4)
+	g.pick()
+	p, other := g.players[0], g.players[3]
+	reached, goOn := g.holdRelease()
+	g.close(other)
+	g.pass(time.Second)
+	g.close(p)
+	g.pass(grace - time.Second)
+	<-reached           // the other release is being written
+	g.pass(time.Second) // p's release is due and has to queue behind it
+
+	g.open(p)
+	g.seen()
+	if err := g.uc.Message(context.Background(), g.id, g.players[1], "hi"); err != nil {
+		t.Fatal(err)
+	}
+	g.waitFor("msg") // connecting must not queue behind the release as well
+	close(goOn)
+	g.waitFor("left")
+	if events := g.seen(); count(events, "left") != 0 || !g.active(p) {
+		t.Errorf("player lost the seat although connected, events %v", events)
+	}
+}
+
+func TestSeats_ReturnDuringReleaseIsToldToReload(t *testing.T) {
+	g := newSeatGame(t, 3)
+	g.pick()
+	p := g.players[0]
+	reached, goOn := g.holdRelease()
+	g.close(p)
+	g.pass(grace)
+	<-reached
+	g.open(p) // still seated, so the stream is accepted
+	g.seen()
+	close(goOn)
+	g.waitFor("resync")
+	if g.active(p) {
+		t.Fatal("test is pointless: the seat was never released")
 	}
 }
 

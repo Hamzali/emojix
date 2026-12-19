@@ -422,7 +422,7 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// The page reacts to the refusal by rejoining, see game.gohtml.
 		status, msg := userError(err)
-		log.Printf("sse refused for game %s: %v", gameID, err)
+		log.Printf("sse refused for game %q: %v", gameID, err)
 		http.Error(w, msg, status)
 		return
 	}
