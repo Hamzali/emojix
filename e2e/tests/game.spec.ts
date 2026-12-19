@@ -42,6 +42,21 @@ test('a friend joins with the copied link and the game starts for both', async (
   await expect(wordOptions(guessers[0])).toHaveCount(0);
 });
 
+test('the link can be copied over plain http', async ({ newPlayer, baseURL }) => {
+  const host = await newPlayer({ baseURL: baseURL!.replace('127.0.0.1', 'emojix.local') });
+  await hostGame(host);
+  expect(await host.evaluate(() => isSecureContext)).toBe(false);
+  const link = host.url();
+
+  await host.getByRole('button', { name: 'Copy link' }).click();
+  await expect(host.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+  await host.goto('/');
+  await host.getByLabel('Game link or code').focus();
+  await host.keyboard.press('ControlOrMeta+V');
+  await expect(host.getByLabel('Game link or code')).toHaveValue(link);
+});
+
 test('a right guess shows up for everyone without a reload', async ({ newPlayer }) => {
   // Three players, so one right guess does not end the turn.
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
