@@ -17,10 +17,6 @@ import (
 type webServer struct {
 	view          View
 	emojixUsecase usecase.EmojixUsecase
-	// kickDelay is how long the Sse handler waits before kicking an
-	// inactive user. It is a field (rather than a package var) so server
-	// tests can inject a near-zero duration without touching global state.
-	kickDelay time.Duration
 
 	readTimeout time.Duration               // to receive a whole request; 0: no limit
 	healthCheck func(context.Context) error // nil: always healthy
@@ -31,7 +27,6 @@ func NewWebServer(emojixUsecase usecase.EmojixUsecase, view View, opts ...Option
 	e := &webServer{
 		view:          view,
 		emojixUsecase: emojixUsecase,
-		kickDelay:     defaultKickDelay,
 		readTimeout:   defaultReadTimeout,
 	}
 	for _, opt := range opts {
@@ -57,27 +52,24 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
 	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
+	mux.HandleFunc("POST /profile", e.UpdateProfile)
 	mux.HandleFunc("GET /", e.Index)
 	return mux
 }
 
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 	log.Printf("%s: %v\n", msg, err)
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = e.view.renderErrorPage(w)
+	status, userMsg := userError(err)
+	w.WriteHeader(status)
+	_ = e.view.renderErrorPage(w, userMsg)
 }
 
 const userIdCookieKey = "userid"
 
-const nicknameCookieKey = "nickname"
-
-// defaultKickDelay is how long the Sse handler waits before kicking an
-// inactive user in production.
-const defaultKickDelay = time.Second * 30
-
 type Session struct {
 	UserID   string
 	Nickname string
+	Avatar   string
 }
 
 func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session, error) {
@@ -98,15 +90,9 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 		return Session{}, err
 	}
 
-	nicknameCookie, err := r.Cookie(nicknameCookieKey)
-	if err != nil {
-		redirectToInit()
-		return Session{}, err
-	}
-
 	// Cookies can outlive the DB (common when resetting local state). If the
 	// user row is gone, force a fresh /init instead of failing later with an FK error.
-	_, err = e.emojixUsecase.GetUser(r.Context(), userIdCookie.Value)
+	user, err := e.emojixUsecase.GetUser(r.Context(), userIdCookie.Value)
 	if err != nil {
 		redirectToInit()
 		return Session{}, err
@@ -114,12 +100,13 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 
 	return Session{
 		UserID:   userIdCookie.Value,
-		Nickname: nicknameCookie.Value,
+		Nickname: user.Nickname,
+		Avatar:   user.Avatar,
 	}, nil
 }
 
 func setCookie(key string, value string) string {
-	cookieOptions := []string{"Path=/", "HttpOnly"}
+	cookieOptions := []string{"Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=31536000"}
 
 	// TODO: setup a general config and consume here
 	if os.Getenv("ENV") == "prod" {
@@ -130,18 +117,13 @@ func setCookie(key string, value string) string {
 }
 
 func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
-	fromUrl := r.URL.Query().Get("from")
-	if fromUrl == "" {
-		fromUrl = "/"
-	}
+	fromUrl := localPath(r.URL.Query().Get("from"))
 
 	// Reuse a still-valid session instead of minting a new user every visit.
 	if userIDCookie, err := r.Cookie(userIdCookieKey); err == nil {
-		if _, err := r.Cookie(nicknameCookieKey); err == nil {
-			if _, err := e.emojixUsecase.GetUser(r.Context(), userIDCookie.Value); err == nil {
-				http.Redirect(w, r, fromUrl, http.StatusFound)
-				return
-			}
+		if _, err := e.emojixUsecase.GetUser(r.Context(), userIDCookie.Value); err == nil {
+			http.Redirect(w, r, fromUrl, http.StatusFound)
+			return
 		}
 	}
 
@@ -152,7 +134,6 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Add("Set-Cookie", setCookie(userIdCookieKey, user.ID))
-	w.Header().Add("Set-Cookie", setCookie(nicknameCookieKey, user.Nickname))
 
 	http.Redirect(w, r, fromUrl, http.StatusFound)
 }
@@ -170,7 +151,12 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = e.view.renderIndexPage(w, IndexPageViewParam{Title: "Emojix!", Nickname: session.Nickname, Lists: lists})
+	err = e.view.renderIndexPage(w, IndexPageViewParam{
+		Title:    "Emojix!",
+		Nickname: session.Nickname,
+		Lists:    lists,
+		Profile:  newProfileViewParam(session.Nickname, session.Avatar),
+	})
 	if err != nil {
 		e.handleError(w, err, "failed to render template")
 		return
@@ -190,7 +176,8 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	err = e.emojixUsecase.JoinGame(ctx, gameID, session.UserID)
-	if err != nil {
+	// A player following the link again just wants to get back in.
+	if err != nil && !errors.Is(err, usecase.ErrJoinGameUserAlreadyJoined) {
 		e.handleError(w, err, "failed to join")
 		return
 	}
@@ -206,7 +193,7 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	if err := r.ParseForm(); err != nil {
+	if err := parseForm(r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
@@ -237,7 +224,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	gameState, err := e.emojixUsecase.GameState(ctx, gameID, session.UserID)
 	if err != nil {
 		if errors.Is(err, usecase.ErrUserNotInGame) {
-			if joinErr := e.emojixUsecase.JoinGame(ctx, gameID, session.UserID); joinErr != nil {
+			if joinErr := e.emojixUsecase.JoinGame(ctx, gameID, session.UserID); joinErr != nil && !errors.Is(joinErr, usecase.ErrJoinGameUserAlreadyJoined) {
 				e.handleError(w, joinErr, "failed to join")
 				return
 			}
@@ -250,6 +237,9 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
+		Version:           stateVersion(gameState),
+		NamesVersion:      namesVersion(gameState),
+		TurnID:            gameState.TurnID,
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
 		MaskedWord:        strings.Split(gameState.Word, ""),
@@ -260,11 +250,13 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		IsTeller:          gameState.IsTeller,
 		TellerNickname:    gameState.TellerNickname,
+		TellerAvatar:      gameState.TellerAvatar,
 		LetterCount:       gameState.LetterCount,
 		WordCount:         gameState.WordCount,
 		WordOptions:       gameState.WordOptions,
 		TurnEnded:         gameState.TurnEnded,
 		EmojiKeyboard:     TellerEmojiKeyboard,
+		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {
@@ -283,9 +275,9 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = r.ParseForm()
+	err = parseForm(r)
 	if err != nil {
-		e.handleError(w, err, "failed to parse form")
+		e.rejectInput(w, err, "failed to parse form")
 		return
 	}
 
@@ -293,11 +285,12 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 
 	err = e.emojixUsecase.Message(ctx, gameID, session.UserID, content)
 	if err != nil {
-		e.handleError(w, err, "failed to send message")
+		e.rejectInput(w, err, "failed to send message")
 		return
 	}
 
 	msg := model.GameStateMessage{Me: true, Content: content, Nickname: session.Nickname}
+	e.signMessage(r, gameID, session.UserID, &msg)
 	err = e.view.renderGameMsg(w, msg)
 	if err != nil {
 		e.handleError(w, err, "failed to render")
@@ -311,12 +304,18 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gameID := r.PathValue("id")
-	if err := r.ParseForm(); err != nil {
+	if err := parseForm(r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
 	wordID := r.PostForm.Get("word-id")
-	if err := e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID); err != nil {
+	err = e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID)
+	// Late or double clicks are no failure: just show how the game went on.
+	if err != nil && !errors.Is(err, usecase.ErrPickTooLate) && !errors.Is(err, usecase.ErrAlreadyPicked) {
+		if r.Header.Get("HX-Request") != "" {
+			e.rejectInput(w, err, "failed to pick word")
+			return
+		}
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
@@ -332,9 +331,9 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = r.ParseForm()
+	err = parseForm(r)
 	if err != nil {
-		e.handleError(w, err, "failed to parse form")
+		e.rejectInput(w, err, "failed to parse form")
 		return
 	}
 
@@ -343,14 +342,15 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	// process message
 	correct, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
 	if err != nil {
-		e.handleError(w, err, "failed to process guess")
+		e.rejectInput(w, err, "failed to process guess")
 		return
 	}
 
 	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
+	e.signMessage(r, gameID, session.UserID, &msg)
 	if correct {
 		w.Header().Set("Hx-Trigger", "guessed")
-		msg.Content = usecase.GotItMessage(session.Nickname)
+		msg.Content = usecase.GotItMessage(msg.Nickname)
 		msg.IsSystem = true
 	} else {
 		w.Header().Set("Hx-Trigger", "wrongguess")
@@ -408,17 +408,28 @@ func (e *webServer) GameWord(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
-	userIdCookie, err := r.Cookie(userIdCookieKey)
+// checkSsePlayer returns the session's user if they are playing the game.
+func (e *webServer) checkSsePlayer(r *http.Request, gameID string) (string, error) {
+	cookie, err := r.Cookie(userIdCookieKey)
 	if err != nil {
-		e.handleError(w, err, "no user id")
+		return "", usecase.ErrUserNotFound
+	}
+	if _, err := e.emojixUsecase.GetUser(r.Context(), cookie.Value); err != nil {
+		return "", err
+	}
+	return cookie.Value, e.emojixUsecase.CheckPlayer(r.Context(), gameID, cookie.Value)
+}
+
+func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
+	gameID := r.PathValue("id")
+	userID, err := e.checkSsePlayer(r, gameID)
+	if err != nil {
+		// The page reacts to the refusal by rejoining, see game.gohtml.
+		status, msg := userError(err)
+		log.Printf("sse refused for game %q: %v", gameID, err)
+		http.Error(w, msg, status)
 		return
 	}
-	userID := userIdCookie.Value
-
-	gameID := r.PathValue("id")
-
-	// TODO: validate session id and game id
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -434,13 +445,23 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The connection may serve other requests after this one.
+	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	sendSseMsg := func(msgType string, content string) error {
-		safeContent := strings.ReplaceAll(content, "\n", "")
-		sseContent := fmt.Sprintf("event: %s\ndata: %s\n\n", msgType, safeContent)
-		io.WriteString(w, sseContent)
-		err := rc.Flush()
-		return err
+		// A client that stopped reading must not hold this handler forever.
+		_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+		if _, err := io.WriteString(w, formatSseMsg(msgType, content)); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
 
+	sendGameMsg := func(m model.GameStateMessage) error {
+		var html strings.Builder
+		if err := e.view.renderGameMsg(&html, m); err != nil {
+			return err
+		}
+		return sendSseMsg("msg", html.String())
 	}
 
 	err = sendSseMsg("init", "")
@@ -450,6 +471,23 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notifType string, data string) error {
+		if notifType == usecase.SyncEvent {
+			missed, stale, renamed := e.checkPage(r, gameID, userID)
+			if stale {
+				return sendSseMsg("resync", "")
+			}
+			if renamed {
+				if err := sendSseMsg((&usecase.ProfileNotification{}).GetType(), ""); err != nil {
+					return err
+				}
+			}
+			for _, m := range missed {
+				if err := sendGameMsg(m); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		if notifType == "msg" {
 			msgNotif := usecase.GameMsgNotification{}
 
@@ -458,23 +496,15 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 
-			gameMsg := model.GameStateMessage{
+			msg := model.GameStateMessage{
+				ID:       msgNotif.ID,
 				Me:       userID == msgNotif.UserID,
 				Nickname: msgNotif.Nickname,
 				Content:  msgNotif.Content,
 				IsSystem: msgNotif.IsSystem,
 			}
-			var sseContent strings.Builder
-			err = e.view.renderGameMsg(&sseContent, gameMsg)
-			if err != nil {
-				return err
-			}
-
-			sseMsg := sseContent.String()
-
-			err = sendSseMsg(notifType, sseMsg)
-
-			return err
+			e.signMessage(r, gameID, msgNotif.UserID, &msg)
+			return sendGameMsg(msg)
 		}
 
 		err := sendSseMsg(notifType, data)
@@ -485,16 +515,4 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("failed to send message: %v", err)
 	}
-
-	go func() {
-		// TODO: experiment and find a better wait amount
-		// NOTE: should be higher than the turn start wait time
-		time.Sleep(e.kickDelay)
-
-		ctx := context.Background()
-		err := e.emojixUsecase.KickInactiveUser(ctx, gameID, userID)
-		if err != nil {
-			log.Println("failed to kick inactive user", err)
-		}
-	}()
 }

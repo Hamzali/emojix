@@ -1,9 +1,9 @@
 {{ define "game-msg" }}
-  <p class="msg{{ if .Me }} is-me{{ end }}{{ if .IsSystem }} is-system{{ end }}{{ if .IsGuess }} is-guess{{ end }}">
+  <p class="msg{{ if .Me }} is-me{{ end }}{{ if .IsSystem }} is-system{{ end }}{{ if .IsGuess }} is-guess{{ end }}"{{ if .ID }} data-id="{{ .ID }}"{{ end }}>
     {{ if .IsSystem }}
       {{ .Content }}
     {{ else }}
-      <span class="msg-name">{{ .Nickname }}</span>
+      <span class="msg-name"><span class="avatar" aria-hidden="true">{{ .Avatar }}</span> <bdi>{{ .Nickname }}</bdi></span>
       {{ if .Me }}
         <strong>{{ .Content }}</strong>
       {{ else }}

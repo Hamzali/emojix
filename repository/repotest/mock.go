@@ -28,6 +28,7 @@ type MockGameRepository struct {
 	SetTurnWordMock      func(ctx context.Context, turnID, wordID, emojiHint string) error
 	SetTurnWordCalled    bool
 	SetTurnWordLastHint  string
+	EndTurnCalled        bool
 	CountTurnsMock       func(ctx context.Context, gameID string) (int, error)
 	SendMessageMock      func(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error)
 	SendMessageCalled    bool
@@ -70,6 +71,10 @@ func (m *MockGameRepository) SetTurnWord(ctx context.Context, turnID, wordID, em
 	if m.SetTurnWordMock != nil {
 		return m.SetTurnWordMock(ctx, turnID, wordID, emojiHint)
 	}
+	return nil
+}
+func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
+	m.EndTurnCalled = true
 	return nil
 }
 func (m *MockGameRepository) CountTurns(ctx context.Context, gameID string) (int, error) {
@@ -124,6 +129,7 @@ type MockUserRepository struct {
 	FindByIDMock         func(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdateMock   func(ctx context.Context, id string, params repository.UserCreateOrUpdateParams) error
 	CreateOrUpdateCalled bool
+	GameIDsMock          func(ctx context.Context, userID string) ([]string, error)
 }
 
 func (m *MockUserRepository) FindByID(ctx context.Context, id string) (model.User, error) {
@@ -133,6 +139,10 @@ func (m *MockUserRepository) FindByID(ctx context.Context, id string) (model.Use
 func (m *MockUserRepository) CreateOrUpdate(ctx context.Context, id string, params repository.UserCreateOrUpdateParams) error {
 	m.CreateOrUpdateCalled = true
 	return m.CreateOrUpdateMock(ctx, id, params)
+}
+
+func (m *MockUserRepository) GameIDs(ctx context.Context, userID string) ([]string, error) {
+	return m.GameIDsMock(ctx, userID)
 }
 
 type MockUnitOfWork struct {

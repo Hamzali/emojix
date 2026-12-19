@@ -17,13 +17,13 @@ import (
 // --- test helpers -------------------------------------------------------
 
 func newServer(uc *MockEmojixUsecase, view *MockView) *webServer {
-	return &webServer{view: view, emojixUsecase: uc, kickDelay: 10 * time.Millisecond}
+	return &webServer{view: view, emojixUsecase: uc}
 }
 
-// withSession returns r with both session cookies set.
-func withSession(r *http.Request, userID, nickname string) *http.Request {
+// withSession returns r with the session cookie set. The nickname comes from
+// the DB (GetUserFn), so the last argument is only a label for the reader.
+func withSession(r *http.Request, userID, _ string) *http.Request {
 	r.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: userID})
-	r.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: nickname})
 	return r
 }
 
@@ -156,16 +156,12 @@ func TestInitSession_SetsCookiesAndRedirects(t *testing.T) {
 		t.Errorf("Location = %q, want /game/x", loc)
 	}
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1: %v", len(cookies), cookies)
 	}
-	wantUserID := "userid=u1; Path=/; HttpOnly"
-	wantNick := "nickname=sillyCat; Path=/; HttpOnly"
+	wantUserID := "userid=u1; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 	if cookies[0] != wantUserID {
 		t.Errorf("Set-Cookie[0] = %q, want %q", cookies[0], wantUserID)
-	}
-	if cookies[1] != wantNick {
-		t.Errorf("Set-Cookie[1] = %q, want %q", cookies[1], wantNick)
 	}
 }
 
@@ -214,10 +210,10 @@ func TestInitSession_StaleSession_CreatesNewUser(t *testing.T) {
 		t.Fatalf("InitUserCalls = %d, want 1", uc.InitUserCalls)
 	}
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1: %v", len(cookies), cookies)
 	}
-	if cookies[0] != "userid=fresh; Path=/; HttpOnly" {
+	if cookies[0] != "userid=fresh; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" {
 		t.Errorf("Set-Cookie[0] = %q", cookies[0])
 	}
 }
@@ -253,8 +249,8 @@ func TestInitSession_ProdSetsSecureCookie(t *testing.T) {
 	srv.InitSession(w, r)
 
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2", len(cookies))
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1", len(cookies))
 	}
 	for _, c := range cookies {
 		if !strings.HasSuffix(c, "; Secure") {
@@ -324,7 +320,7 @@ func TestJoinGame_QueryID_Redirects(t *testing.T) {
 	}
 }
 
-func TestJoinGame_AlreadyJoined_500(t *testing.T) {
+func TestJoinGame_AlreadyJoined_Redirects(t *testing.T) {
 	uc := newMockUsecase()
 	uc.JoinGameFn = func(ctx context.Context, gameID, userID string) error {
 		return usecase.ErrJoinGameUserAlreadyJoined
@@ -337,15 +333,12 @@ func TestJoinGame_AlreadyJoined_500(t *testing.T) {
 
 	srv.JoinGame(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500 (current behavior pins the UX gap as backlog)", w.Code)
-	}
-	if view.renderErrorPageCalls != 1 {
-		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/game/g1" {
+		t.Fatalf("status = %d to %q, want 302 to the game", w.Code, w.Header().Get("Location"))
 	}
 }
 
-func TestJoinGame_RoomFull_500(t *testing.T) {
+func TestJoinGame_RoomFull_409(t *testing.T) {
 	uc := newMockUsecase()
 	uc.JoinGameFn = func(ctx context.Context, gameID, userID string) error {
 		return usecase.ErrJoinGameRoomFull
@@ -358,8 +351,8 @@ func TestJoinGame_RoomFull_500(t *testing.T) {
 
 	srv.JoinGame(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", w.Code)
 	}
 }
 
@@ -615,7 +608,7 @@ func TestGame_NotInGame_JoinsAndRedirects(t *testing.T) {
 	}
 }
 
-func TestGame_NotInGame_RoomFull_500(t *testing.T) {
+func TestGame_NotInGame_RoomFull_409(t *testing.T) {
 	uc := newMockUsecase()
 	uc.GameStateFn = func(ctx context.Context, gameID, userID string) (model.GameState, error) {
 		return model.GameState{}, usecase.ErrUserNotInGame
@@ -634,11 +627,14 @@ func TestGame_NotInGame_RoomFull_500(t *testing.T) {
 	if uc.JoinGameCalls != 1 {
 		t.Fatalf("JoinGameCalls = %d, want 1", uc.JoinGameCalls)
 	}
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", w.Code)
 	}
 	if view.renderErrorPageCalls != 1 {
 		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	}
+	if view.renderErrorPageMsg != "This game is full." {
+		t.Errorf("error page says %q", view.renderErrorPageMsg)
 	}
 	if view.renderGamePageCalls != 0 {
 		t.Errorf("renderGamePageCalls = %d, want 0", view.renderGamePageCalls)
@@ -902,15 +898,10 @@ func TestGameWord_UsecaseError_500(t *testing.T) {
 
 // --- Sse ---------------------------------------------------------------
 
-func TestSse_HeadersInitEventAndKickOnContextCancel(t *testing.T) {
+func TestSse_HeadersInitEventAndReturnOnContextCancel(t *testing.T) {
 	uc := newMockUsecase()
-	kicked := make(chan struct{})
 	uc.GameUpdatesFn = func(ctx context.Context, gameID, userID string, h usecase.GameUpdateHandler) error {
 		<-ctx.Done()
-		return nil
-	}
-	uc.KickInactiveUserFn = func(ctx context.Context, gameID, userID string) error {
-		close(kicked)
 		return nil
 	}
 	view := &MockView{}
@@ -951,22 +942,9 @@ func TestSse_HeadersInitEventAndKickOnContextCancel(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "event: init\n") {
 		t.Errorf("body %q missing init event", w.Body.String())
 	}
-
-	// kick goroutine fires after the (near-zero) delay
-	select {
-	case <-kicked:
-	case <-time.After(2 * time.Second):
-		t.Fatal("KickInactiveUser was not called")
-	}
-	if uc.KickInactiveUserCalls != 1 {
-		t.Errorf("KickInactiveUserCalls = %d, want 1", uc.KickInactiveUserCalls)
-	}
-	if uc.KickInactiveUserLastGameID != "g1" || uc.KickInactiveUserLastUserID != "u1" {
-		t.Errorf("KickInactiveUser args = g1=%q u1=%q", uc.KickInactiveUserLastGameID, uc.KickInactiveUserLastUserID)
-	}
 }
 
-func TestSse_MissingCookie_500(t *testing.T) {
+func TestSse_MissingCookie_401(t *testing.T) {
 	uc := newMockUsecase()
 	view := &MockView{}
 	srv := newServer(uc, view)
@@ -977,11 +955,8 @@ func TestSse_MissingCookie_500(t *testing.T) {
 
 	srv.Sse(w, r)
 
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", w.Code)
-	}
-	if view.renderErrorPageCalls != 1 {
-		t.Errorf("renderErrorPageCalls = %d, want 1", view.renderErrorPageCalls)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
 	}
 	if uc.GameUpdatesCalls != 0 {
 		t.Errorf("GameUpdatesCalls = %d, want 0", uc.GameUpdatesCalls)
@@ -1030,7 +1005,6 @@ func TestRouting_SmokeTest(t *testing.T) {
 	// /game/join?game-id=g1 (query-id variant) with session cookies — expect 302.
 	req, _ := http.NewRequest("GET", ts.URL+"/game/join?game-id=g1", nil)
 	req.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	req.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "nick"})
 	resp2, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("GET /game/join: %v", err)

@@ -7,11 +7,14 @@ import (
 
 type UserCreateOrUpdateParams struct {
 	Nickname string
+	Avatar   string
 }
 
 type UserRepository interface {
 	FindByID(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error
+	// GameIDs returns every game the user ever joined.
+	GameIDs(ctx context.Context, userID string) ([]string, error)
 }
 
 type AddTurnParams struct {
@@ -35,6 +38,8 @@ type GameRepository interface {
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
 	// SetTurnWord assigns the picked word and seeds emoji_hint (typically word.Hint).
 	SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error
+	// EndTurn marks a turn as over before its time is up.
+	EndTurn(ctx context.Context, turnID string) error
 	CountTurns(ctx context.Context, gameID string) (int, error)
 
 	// Message/Content

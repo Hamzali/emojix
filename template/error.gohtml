@@ -1,7 +1,11 @@
 {{ define "base" }}
   <div class="page-center">
-    <h1>Something broke</h1>
-    <p class="muted">We hit an unexpected error. Head home and try again.</p>
+    {{ if . }}
+      <h1>{{ . }}</h1>
+    {{ else }}
+      <h1>Something broke</h1>
+      <p class="muted">We hit an unexpected error. Head home and try again.</p>
+    {{ end }}
     <a class="btn" href="/">Back home</a>
   </div>
 {{ end }}

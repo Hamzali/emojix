@@ -18,6 +18,7 @@ type IndexPageViewParam struct {
 	Title    string
 	Nickname string
 	Lists    []model.WordList
+	Profile  ProfileViewParam
 }
 
 // TellerEmojiKeyboard is the fixed palette shown to the active teller for chat.
@@ -30,6 +31,9 @@ var TellerEmojiKeyboard = []string{
 
 type GamePageViewParam struct {
 	GameID            string
+	Version           string // what the page shows; see stateVersion
+	NamesVersion      string
+	TurnID            string
 	Leaderboard       []model.LeaderboardEntry
 	Messages          []model.GameStateMessage
 	MaskedWord        []string
@@ -40,11 +44,21 @@ type GamePageViewParam struct {
 	WaitingForPlayers bool
 	IsTeller          bool
 	TellerNickname    string
+	TellerAvatar      string
 	LetterCount       int
 	WordCount         int
 	WordOptions       []model.Word
 	TurnEnded         bool
 	EmojiKeyboard     []string
+	Profile           ProfileViewParam
+}
+
+// LastMessageID is the newest chat line on the page, empty if there is none.
+func (p GamePageViewParam) LastMessageID() string {
+	if len(p.Messages) == 0 {
+		return ""
+	}
+	return p.Messages[len(p.Messages)-1].ID
 }
 
 type GameWordViewParam struct {
@@ -58,7 +72,8 @@ type GameLeaderboardViewParam struct {
 type GameMsgViewParam = model.GameStateMessage
 
 type View interface {
-	renderErrorPage(wr io.Writer) error
+	// renderErrorPage shows msg, or a generic apology when it is empty.
+	renderErrorPage(wr io.Writer, msg string) error
 
 	renderIndexPage(wr io.Writer, params IndexPageViewParam) error
 
@@ -66,6 +81,7 @@ type View interface {
 	renderGameWord(wr io.Writer, params GameWordViewParam) error
 	renderGameMsg(wr io.Writer, params GameMsgViewParam) error
 	renderGameLeaderboard(wr io.Writer, params GameLeaderboardViewParam) error
+	renderProfileForm(wr io.Writer, params ProfileViewParam) error
 }
 
 type htmlView struct {
@@ -75,17 +91,20 @@ type htmlView struct {
 	gameMsgTemplate         template.Template
 	gameLeaderboardTemplate template.Template
 	errorPageTemplate       template.Template
+	profileFormTemplate     template.Template
 }
 
 func NewHTMLView() View {
 	indexPageTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/base.gohtml",
 		"template/index.gohtml",
+		"template/profile-form-def.gohtml",
 	))
 
 	gamePageTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/base.gohtml",
 		"template/game.gohtml",
+		"template/profile-form-def.gohtml",
 		"template/game-msg-def.gohtml",
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
@@ -108,6 +127,11 @@ func NewHTMLView() View {
 		"template/error.gohtml",
 	))
 
+	profileFormTemplate := *template.Must(template.ParseFS(templateFS,
+		"template/profile-form.gohtml",
+		"template/profile-form-def.gohtml",
+	))
+
 	return &htmlView{
 		indexPageTemplate:       indexPageTemplate,
 		gamePageTemplate:        gamePageTemplate,
@@ -115,6 +139,7 @@ func NewHTMLView() View {
 		gameMsgTemplate:         gameMsgTemplate,
 		gameLeaderboardTemplate: gameLeaderboardTemplate,
 		errorPageTemplate:       errorPageTemplate,
+		profileFormTemplate:     profileFormTemplate,
 	}
 }
 
@@ -138,6 +163,10 @@ func (v *htmlView) renderGameWord(wr io.Writer, params GameWordViewParam) error 
 	return v.gameWordTemplate.Execute(wr, params)
 }
 
-func (v *htmlView) renderErrorPage(wr io.Writer) error {
-	return v.errorPageTemplate.Execute(wr, nil)
+func (v *htmlView) renderProfileForm(wr io.Writer, params ProfileViewParam) error {
+	return v.profileFormTemplate.Execute(wr, params)
+}
+
+func (v *htmlView) renderErrorPage(wr io.Writer, msg string) error {
+	return v.errorPageTemplate.Execute(wr, msg)
 }
