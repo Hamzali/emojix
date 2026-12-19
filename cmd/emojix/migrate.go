@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"emojix"
 	"emojix/repository"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// migrationsDir is where `migrate create` writes. Reading uses the embedded copy.
 const migrationsDir = "./database/migrations"
 
 func migrate(args []string) error {
@@ -37,35 +39,43 @@ func migrate(args []string) error {
 
 	switch action {
 	case "reset":
-		err := os.Remove(*dbName)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
+		return removeDB(*dbName)
 	case "fresh":
-		_ = os.Remove(*dbName)
-		return withMigrator(*dbName, func(m *repository.Migrator) error {
-			if err := m.UpCmd(); err != nil {
-				return err
-			}
-			return m.SeedCmd()
-		})
-	case "up", "seed", "create":
-		return withMigrator(*dbName, func(m *repository.Migrator) error {
-			switch action {
-			case "up":
-				return m.UpCmd()
-			case "seed":
-				return m.SeedCmd()
-			default:
-				return m.CreateCmd(createName)
-			}
-		})
+		if err := removeDB(*dbName); err != nil {
+			return err
+		}
+		return withMigrator(*dbName, upAndSeed)
+	case "up":
+		return withMigrator(*dbName, (*repository.Migrator).UpCmd)
+	case "seed":
+		return withMigrator(*dbName, (*repository.Migrator).SeedCmd)
+	case "create":
+		return repository.CreateMigration(migrationsDir, createName)
 	default:
 		return fmt.Errorf("unknown migrate action %q", action)
 	}
 }
 
+func upAndSeed(m *repository.Migrator) error {
+	if err := m.UpCmd(); err != nil {
+		return err
+	}
+	return m.SeedCmd()
+}
+
+// removeDB deletes the database with its -wal and -shm files: SQLite could
+// otherwise replay a leftover WAL into the next database of the same name.
+func removeDB(dbName string) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(dbName + suffix); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// withMigrator uses its own plain connection, not InitSqliteDB: a migration
+// that rebuilds a table drops the old one, which foreign keys would block.
 func withMigrator(dbName string, fn func(*repository.Migrator) error) error {
 	db, err := sql.Open("sqlite", dbName)
 	if err != nil {
@@ -73,7 +83,7 @@ func withMigrator(dbName string, fn func(*repository.Migrator) error) error {
 	}
 	defer db.Close()
 
-	m, err := repository.NewSQLiteMigrator(db, dbName, migrationsDir)
+	m, err := repository.NewSQLiteMigrator(db, dbName, emojix.DatabaseFS())
 	if err != nil {
 		return err
 	}

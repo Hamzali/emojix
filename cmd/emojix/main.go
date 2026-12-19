@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 )
 
 func main() {
@@ -13,7 +16,9 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "serve":
-		err = serve(os.Args[2:])
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		context.AfterFunc(ctx, stop) // a second signal kills at once
+		err = serve(ctx, os.Args[2:])
 	case "migrate":
 		err = migrate(os.Args[2:])
 	case "dev":
@@ -32,12 +37,12 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `usage: go run ./cmd/emojix <command>
+	fmt.Fprintf(os.Stderr, `usage: emojix <command>
 
 commands:
-  serve              start the game server
+  serve              start the game server (sets up or updates the db first)
   migrate <action>   db: up | reset | seed | fresh | create <name>
-  dev                serve with auto-reload on .go/.gohtml changes
+  dev                serve with auto-reload on source changes
 
 flags (serve, migrate, dev):
   -db string   sqlite file (default emojix.db)

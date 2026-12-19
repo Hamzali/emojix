@@ -2,10 +2,12 @@ package repository
 
 import (
 	"database/sql"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	_ "modernc.org/sqlite"
 )
@@ -24,25 +26,20 @@ func newMemoryDB(t *testing.T) *sql.DB {
 	return db
 }
 
-// newTestMigrator builds a Migrator pointing at a fresh temp migrations dir
-// populated with the given files (name -> content). It returns the migrator and
-// the base dir it was configured with.
-func newTestMigrator(t *testing.T, db *sql.DB, files map[string]string) (*Migrator, string) {
+// newTestMigrator builds a Migrator over an in-memory file system holding the
+// given migrations (name -> content). It also returns that file system so a
+// test can add seed.sql.
+func newTestMigrator(t *testing.T, db *sql.DB, files map[string]string) (*Migrator, fstest.MapFS) {
 	t.Helper()
-	basedir := filepath.Join(t.TempDir(), "migrations")
-	if err := os.MkdirAll(basedir, 0755); err != nil {
-		t.Fatalf("mkdir migrations: %v", err)
-	}
+	fsys := fstest.MapFS{"migrations": {Mode: fs.ModeDir | 0755}}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(basedir, name), []byte(content), 0644); err != nil {
-			t.Fatalf("write %s: %v", name, err)
-		}
+		fsys["migrations/"+name] = &fstest.MapFile{Data: []byte(content)}
 	}
-	m, err := NewSQLiteMigrator(db, ":memory:", basedir)
+	m, err := NewSQLiteMigrator(db, ":memory:", fsys)
 	if err != nil {
 		t.Fatalf("new migrator: %v", err)
 	}
-	return m, basedir
+	return m, fsys
 }
 
 // appliedNames queries the migrations table directly and returns the set of
@@ -155,7 +152,7 @@ func TestMigrator_readLocalMigrationFiles(t *testing.T) {
 		"0002_b.sql": "CREATE TABLE b (id INTEGER);",
 	})
 
-	// os.ReadDir returns entries sorted by filename.
+	// fs.ReadDir returns entries sorted by filename.
 	want := []string{"0001_a.sql", "0002_b.sql"}
 	if len(m.migrationFiles) != len(want) {
 		t.Fatalf("expected %d files, got %d (%v)", len(want), len(m.migrationFiles), m.migrationFiles)
@@ -281,11 +278,7 @@ func TestMigrator_ResetCmd(t *testing.T) {
 	}
 	defer db.Close()
 
-	basedir := filepath.Join(dir, "migrations")
-	if err := os.MkdirAll(basedir, 0755); err != nil {
-		t.Fatalf("mkdir migrations: %v", err)
-	}
-	m, err := NewSQLiteMigrator(db, dbname, basedir)
+	m, err := NewSQLiteMigrator(db, dbname, fstest.MapFS{"migrations": {Mode: fs.ModeDir | 0755}})
 	if err != nil {
 		t.Fatalf("new migrator: %v", err)
 	}
@@ -307,7 +300,7 @@ func TestMigrator_SeedCmd_appliesSeed(t *testing.T) {
 	db := newMemoryDB(t)
 	defer db.Close()
 
-	m, basedir := newTestMigrator(t, db, map[string]string{
+	m, fsys := newTestMigrator(t, db, map[string]string{
 		// words table is needed by the seed.
 		"0001_words.sql": "CREATE TABLE words (id TEXT PRIMARY KEY, word TEXT, hint TEXT);",
 	})
@@ -315,12 +308,8 @@ func TestMigrator_SeedCmd_appliesSeed(t *testing.T) {
 		t.Fatalf("UpCmd: %v", err)
 	}
 
-	// Place seed.sql in the parent dir of the migration basedir, which is where
-	// the fixed SeedCmd looks (filepath.Dir(basedir)/seed.sql).
-	seedPath := filepath.Join(filepath.Dir(basedir), "seed.sql")
-	seedSQL := "INSERT INTO words (id, word, hint) VALUES ('seed-1', 'seeded', '🌱');"
-	if err := os.WriteFile(seedPath, []byte(seedSQL), 0644); err != nil {
-		t.Fatalf("write seed: %v", err)
+	fsys["seed.sql"] = &fstest.MapFile{
+		Data: []byte("INSERT INTO words (id, word, hint) VALUES ('seed-1', 'seeded', '🌱');"),
 	}
 
 	if err := m.SeedCmd(); err != nil {
@@ -351,45 +340,57 @@ func TestMigrator_SeedCmd_missingFile(t *testing.T) {
 	}
 }
 
-func TestMigrator_CreateCmd(t *testing.T) {
-	db := newMemoryDB(t)
-	defer db.Close()
-
-	m, basedir := newTestMigrator(t, db, nil)
-
-	if err := m.CreateCmd("add_words"); err != nil {
-		t.Fatalf("CreateCmd: %v", err)
+func TestCreateMigration(t *testing.T) {
+	dir := t.TempDir()
+	if err := CreateMigration(dir, "add_words"); err != nil {
+		t.Fatalf("CreateMigration: %v", err)
 	}
 
-	entries, err := os.ReadDir(basedir)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("read basedir: %v", err)
+		t.Fatalf("read dir: %v", err)
 	}
 	if len(entries) != 1 {
 		t.Fatalf("expected 1 created migration file, got %d", len(entries))
 	}
-
 	filename := entries[0].Name()
 	if !strings.HasSuffix(filename, "_add_words.sql") {
 		t.Errorf("expected filename to end with _add_words.sql, got %q", filename)
 	}
-
-	body, err := os.ReadFile(filepath.Join(basedir, filename))
+	body, err := os.ReadFile(filepath.Join(dir, filename))
 	if err != nil {
 		t.Fatalf("read created migration: %v", err)
 	}
-	if string(body) != "-- write your migration here" {
-		t.Errorf("expected placeholder body, got %q", string(body))
+
+	// `dev` reloads as soon as the file appears. Applying the untouched
+	// placeholder would record it as done and skip the real SQL for good.
+	db := newMemoryDB(t)
+	m, _ := newTestMigrator(t, db, map[string]string{filename: string(body)})
+	if err := m.UpCmd(); err == nil {
+		t.Error("expected an untouched new migration to be refused")
+	}
+	if names := appliedNames(t, db); len(names) != 0 {
+		t.Errorf("placeholder recorded as applied: %v", names)
 	}
 }
 
-func TestMigrator_CreateCmd_emptyName(t *testing.T) {
-	db := newMemoryDB(t)
-	defer db.Close()
-
-	m, _ := newTestMigrator(t, db, nil)
-
-	if err := m.CreateCmd(""); err == nil {
+func TestCreateMigration_emptyName(t *testing.T) {
+	if err := CreateMigration(t.TempDir(), ""); err == nil {
 		t.Fatal("expected error for empty migration name")
+	}
+}
+
+// Begin failing used to panic on a nil transaction instead of returning.
+func TestMigrator_reportsUnavailableDatabase(t *testing.T) {
+	db := newMemoryDB(t)
+	m, fsys := newTestMigrator(t, db, map[string]string{"0001_a.sql": "CREATE TABLE a (id INTEGER);"})
+	fsys["seed.sql"] = &fstest.MapFile{Data: []byte("SELECT 1;")}
+	db.Close()
+
+	if err := m.UpCmd(); err == nil {
+		t.Error("UpCmd: expected an error")
+	}
+	if err := m.SeedCmd(); err == nil {
+		t.Error("SeedCmd: expected an error")
 	}
 }

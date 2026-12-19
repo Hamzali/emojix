@@ -1,0 +1,46 @@
+[Unit]
+Description=Emojix game server
+After=network.target
+
+[Service]
+User=emojix
+Group=emojix
+# prod marks cookies Secure, so players must come in over HTTPS.
+Environment=ENV=prod
+ExecStart=/usr/local/bin/emojix serve -addr 127.0.0.1:9000 -db /var/lib/emojix/emojix.db
+Restart=on-failure
+RestartSec=2
+# The server needs at most about 8s to stop.
+TimeoutStopSec=20
+
+# /var/lib/emojix is created by systemd and is the only writable place.
+StateDirectory=emojix
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/emojix
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -30,7 +30,7 @@ func newE2EServer(t *testing.T) (*httptest.Server, *http.Client) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	migrator, err := repository.NewSQLiteMigrator(db, dbPath, "database/migrations")
+	migrator, err := repository.NewSQLiteMigrator(db, dbPath, DatabaseFS())
 	if err != nil {
 		t.Fatalf("new migrator: %v", err)
 	}
