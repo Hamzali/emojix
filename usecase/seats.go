@@ -125,7 +125,7 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 		log.Printf("failed to end the turn of game %q: %v", s.gameID, err)
 	}
 	if len(others) < minPlayersToStart {
-		if err := e.pauseOrFinish(ctx, s.gameID, others); err != nil {
+		if err := e.pauseOrFinish(ctx, s.gameID); err != nil {
 			e.pauseGame(s.gameID)
 			return err
 		}

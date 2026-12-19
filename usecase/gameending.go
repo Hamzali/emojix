@@ -102,11 +102,15 @@ func currentRound(told map[string]int) int {
 	return round
 }
 
-// pauseOrFinish is for when too few players are left to go on. Waiting for
-// others makes no sense once those still here have told all their rounds.
-// An empty room only pauses: they may all be reconnecting. Callers hold startMu.
-func (e *emojixUsecase) pauseOrFinish(ctx context.Context, gameID string, active []model.Player) error {
+// pauseOrFinish is for when too few players are left to go on. It waits as long
+// as anyone has a round left to tell, also those who left: a lost connection
+// must not cost them their turn. Callers hold startMu.
+func (e *emojixUsecase) pauseOrFinish(ctx context.Context, gameID string) error {
 	game, err := e.gameRepo.FindByID(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
 		return err
 	}
@@ -114,7 +118,7 @@ func (e *emojixUsecase) pauseOrFinish(ctx context.Context, gameID string, active
 	if err != nil {
 		return err
 	}
-	if _, more := nextTeller(active, roundsTold(active, turns), game.Rounds, ""); len(active) > 0 && !more {
+	if _, more := nextTeller(players, roundsTold(players, turns), game.Rounds, ""); !more {
 		return e.finishGame(ctx, gameID)
 	}
 	e.pauseGame(gameID)

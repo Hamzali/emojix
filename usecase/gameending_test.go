@@ -284,9 +284,42 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 		}
 	})
 
-	t.Run("finishes when the one left is done", func(t *testing.T) {
+	t.Run("waits for whoever left with a turn to tell", func(t *testing.T) {
+		for name, restart := range map[string]bool{"same server": false, "after a restart": true} {
+			t.Run(name, func(t *testing.T) {
+				g := newEndingGame(t, 9, 1, "ann", "bob")
+				g.drop("bob") // while ann tells her only word
+				g.waitFor("paused")
+				if s := g.state("ann"); s.Finished || !s.WaitingForPlayers {
+					t.Fatalf("finished=%v waiting=%v, want the game to wait", s.Finished, s.WaitingForPlayers)
+				}
+				if restart {
+					g.boot()
+				}
+				g.join("bob")
+				if got := g.tellers(5); got != "bob" {
+					t.Errorf("tellers after the break = %q, want bob", got)
+				}
+				if !g.state("ann").Finished {
+					t.Error("game should be over once bob has told")
+				}
+			})
+		}
+	})
+
+	t.Run("goes on with someone new instead", func(t *testing.T) {
 		g := newEndingGame(t, 9, 1, "ann", "bob")
-		word := g.pick("ann")
+		g.drop("bob")
+		g.join("stranger")
+		if got := g.tellers(5); got != "stranger" || !g.state("ann").Finished {
+			t.Errorf("tellers = %q, want stranger and then the end", got)
+		}
+	})
+
+	t.Run("finishes at once when nobody has a turn left", func(t *testing.T) {
+		g := newEndingGame(t, 9, 1, "ann", "bob")
+		g.endTurn()
+		word := g.pick("bob")
 		g.drop("bob")
 		g.waitFor("gameover")
 		if g.loop.Running(g.id) {
@@ -300,12 +333,11 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 		}
 	})
 
-	t.Run("an empty room is not over", func(t *testing.T) {
-		g := newEndingGame(t, 9, 1, "ann", "bob")
-		g.drop("ann") // bob has not told yet, so the game waits for her
-		g.drop("bob")
-		if n := g.count("SELECT COUNT(*) FROM games WHERE finished_at IS NOT NULL"); n != 0 {
-			t.Error("everyone reconnecting must not end the game")
+	t.Run("two who stay do not wait for a third", func(t *testing.T) {
+		g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+		g.drop("cat")
+		if got := g.tellers(5); got != "ann bob" || !g.state("ann").Finished {
+			t.Errorf("tellers = %q, want ann bob and then the end", got)
 		}
 	})
 }

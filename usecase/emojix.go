@@ -723,8 +723,8 @@ func (e *emojixUsecase) nextTurn(ctx context.Context, gameID string) error {
 	if err != nil {
 		return err
 	}
-	if active := e.filterActivePlayers(players); len(active) < minPlayersToStart {
-		return e.pauseOrFinish(ctx, gameID, active)
+	if len(e.filterActivePlayers(players)) < minPlayersToStart {
+		return e.pauseOrFinish(ctx, gameID)
 	}
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
