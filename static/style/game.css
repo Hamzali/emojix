@@ -688,6 +688,10 @@
   color: var(--ui-blue);
 }
 
+.msg-name ~ * {
+  white-space: pre-line; /* Shift+Enter */
+}
+
 .msg strong {
   color: var(--ui-orange);
   font-weight: 800;
