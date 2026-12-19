@@ -42,27 +42,6 @@ func TestGotItMessage(t *testing.T) {
 	}
 }
 
-func TestMaskMessage(t *testing.T) {
-	t.Run("correct guess becomes system line", func(t *testing.T) {
-		got, sys := usecase.MaskMessage("Secret", "secret", "Ada")
-		if !sys {
-			t.Fatal("expected isSystem")
-		}
-		if got != "Ada got it!" {
-			t.Errorf("display = %q", got)
-		}
-	})
-	t.Run("normal chat unchanged", func(t *testing.T) {
-		got, sys := usecase.MaskMessage("hello", "secret", "Ada")
-		if sys {
-			t.Fatal("expected not system")
-		}
-		if got != "hello" {
-			t.Errorf("display = %q", got)
-		}
-	})
-}
-
 // assertGameState reports every mismatch between the expected and actual
 // GameState, not just the first one.
 func assertGameState(t *testing.T, expectedGameState model.GameState, gameState model.GameState) {

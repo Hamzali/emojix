@@ -154,15 +154,6 @@ func GotItMessage(nickname string) string {
 	return nickname + " got it!"
 }
 
-// MaskMessage rewrites a stored chat/guess line for display. Correct guesses
-// become a system announcement for everyone.
-func MaskMessage(content, word, nickname string) (display string, isSystem bool) {
-	if AnswerMatches(content, word) {
-		return GotItMessage(nickname), true
-	}
-	return content, false
-}
-
 const minPlayersToStart = 2 // host alone waits for a second player
 
 // ErrNoWords is returned when a new turn cannot be created because the word
@@ -248,15 +239,12 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	// check if turn ended and decide to mask word or not
-	leaderboardEntryMap := map[string]model.LeaderboardEntry{}
 	var currPlayerEntry model.LeaderboardEntry
 	allGuessed := true
 	for _, entry := range leaderboard {
 		if entry.Me {
 			currPlayerEntry = entry
 		}
-
-		leaderboardEntryMap[entry.PlayerID] = entry
 
 		// Teller already knows the word; they don't need to guess.
 		if entry.PlayerID == latestTurn.TellerID {
@@ -282,14 +270,20 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	// prepare messages (repo order is oldest→newest; keep newest at bottom)
 	gameMessages := []model.GameStateMessage{}
+	correct := correctGuesses(messages, scores)
+	nicknames := map[string]string{} // including players who left
+	for _, p := range players {
+		nicknames[p.ID] = p.Nickname
+	}
 	for _, msg := range messages {
-		le := leaderboardEntryMap[msg.PlayerID]
-		display, isSystem := MaskMessage(msg.Content, word.Word, le.Nickname)
 		gm := model.GameStateMessage{
-			Me:       le.Me,
-			Content:  display,
-			Nickname: le.Nickname,
-			IsSystem: isSystem,
+			Me:       msg.PlayerID == currentUserID,
+			Content:  msg.Content,
+			Nickname: nicknames[msg.PlayerID],
+			IsSystem: correct[msg.ID],
+		}
+		if gm.IsSystem {
+			gm.Content = GotItMessage(gm.Nickname)
 		}
 		gameMessages = append(gameMessages, gm)
 	}
@@ -619,9 +613,10 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	guessedWord := AnswerMatches(content, gameWord)
-	// A wrong guess is shown to everyone, so "heat maybe?" would give it away.
+	// Wrong guesses are shown to everyone, so "heat maybe?" is kept back. The
+	// sender must not notice, or long guesses could search for the answer.
 	if !guessedWord && containsAnswer(content, gameWord) {
-		return false, ErrSpoiler
+		return false, nil
 	}
 
 	msg, err := gameRepo.SendMessage(ctx, gameID, turnID, userID, content)
@@ -652,27 +647,25 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 
 	// Duplicate correct guess (double click): nothing is stored or announced
 	// again, the SendMessage above is rolled back.
-	for _, s := range scores {
-		if s.PlayerID == userID && s.TurnID == turnID {
-			return false, ErrAlreadyGuessed
-		}
+	if solvedTurn(scores, turnID, userID) {
+		return false, ErrAlreadyGuessed
 	}
 
-	// Count distinct non-teller players who already guessed this turn. Teller
+	// Count active non-teller players who already guessed this turn. Teller
 	// rows (bonus / message penalty) must not count — they are not guesses.
+	// Neither must players who left: they'd end the turn for those still guessing.
 	// Current user is about to be scored, so total after this AddScore is len+1.
 	// TODO: the scoring formula below drifts from the README (+5 base, +1/sec
 	// left, -1 wrong guess). Alignment is a separate backlog decision.
-	guessedPlayers := map[string]struct{}{}
-	for _, s := range scores {
-		if s.TurnID == turnID && s.PlayerID != turn.TellerID {
-			guessedPlayers[s.PlayerID] = struct{}{}
+	activePlayers := e.filterActivePlayers(players)
+	totalGuessers := 1
+	for _, p := range activePlayers {
+		if p.ID != turn.TellerID && solvedTurn(scores, turnID, p.ID) {
+			totalGuessers++
 		}
 	}
-	totalGuessers := len(guessedPlayers) + 1
 
 	// Use active guessers only (exclude teller and inactive).
-	activePlayers := e.filterActivePlayers(players)
 	guesserCount := e.countGuessers(activePlayers, turn.TellerID)
 	if guesserCount == 0 {
 		guesserCount = 1 // avoid div by zero; solo edge case
@@ -853,7 +846,16 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 			return err
 		}
 		if containsAnswer(content, word.Word) {
-			return ErrSpoiler
+			scores, err := e.gameRepo.GetScores(ctx, gameID)
+			if err != nil {
+				return err
+			}
+			if solvedTurn(scores, turn.ID, userID) {
+				return ErrSpoiler
+			}
+			// Keep it back without telling: a refusal would confirm the answer
+			// to someone still guessing.
+			return nil
 		}
 	}
 

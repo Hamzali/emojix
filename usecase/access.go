@@ -6,6 +6,7 @@ import (
 	"emojix/model"
 	"emojix/repository"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -44,8 +45,12 @@ func (e *emojixUsecase) playerTurn(ctx context.Context, gameID, userID string) (
 	return turn, err
 }
 
-// turnOver reports whether the word of a turn can no longer be guessed.
+// turnOver reports whether the word of a turn can no longer be guessed. A turn
+// still waiting for the pick is not over.
 func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
+	if turn.StartedAt.IsZero() {
+		return false
+	}
 	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.timings.Turn))
 }
 
@@ -60,6 +65,31 @@ func (e *emojixUsecase) checkTurnOpen(ctx context.Context, gameRepo repository.G
 		return ErrTurnOver
 	}
 	return nil
+}
+
+// solvedTurn reports whether userID already guessed the word of a turn.
+func solvedTurn(scores []model.Score, turnID, userID string) bool {
+	return slices.ContainsFunc(scores, func(s model.Score) bool {
+		return s.TurnID == turnID && s.PlayerID == userID
+	})
+}
+
+// correctGuesses returns the IDs of the messages that scored as a guess. Text is
+// never compared with the word: that would point out the answer in older chat.
+// The teller also gets rows: a bonus on the guesser's message, and a negative
+// one on their own hints.
+func correctGuesses(messages []model.Message, scores []model.Score) map[string]bool {
+	author := map[string]string{}
+	for _, m := range messages {
+		author[m.ID] = m.PlayerID
+	}
+	correct := map[string]bool{}
+	for _, s := range scores {
+		if s.Score > 0 && author[s.MessageID] == s.PlayerID {
+			correct[s.MessageID] = true
+		}
+	}
+	return correct
 }
 
 // checkContent trims player input and rejects what is empty or too long.

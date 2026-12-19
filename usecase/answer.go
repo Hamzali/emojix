@@ -3,6 +3,7 @@ package usecase
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // foldedLetters maps accented Latin letters to their plain spelling. The
@@ -79,18 +80,28 @@ func AnswerMatches(guess, word string) bool {
 	return false
 }
 
-// containsAnswer reports whether whole words of text spell out the answer,
-// however they are spaced or punctuated.
+// containsAnswer reports whether whole words of text spell out the answer. Words
+// of text only join up where the answer has a space too, or around a single
+// letter ("d i e", "ocean's"), so "he at home" does not contain "Heat".
 func containsAnswer(text, word string) bool {
-	answer := strings.Join(withoutArticle(answerWords(word)), "")
+	answer := ""
+	boundary := map[int]bool{}
+	for _, w := range withoutArticle(answerWords(word)) {
+		answer += w
+		boundary[len(answer)] = true
+	}
 	if answer == "" {
 		return false
 	}
+	single := func(w string) bool { return utf8.RuneCountInString(w) == 1 }
 	words := answerWords(text)
 	for i := range words {
 		run := ""
-		for _, w := range words[i:] {
-			run += w
+		for j := i; j < len(words); j++ {
+			if j > i && !boundary[len(run)] && !single(words[j-1]) && !single(words[j]) {
+				break
+			}
+			run += words[j]
 			if run == answer {
 				return true
 			}

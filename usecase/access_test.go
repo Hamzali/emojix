@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -43,6 +44,8 @@ type table struct {
 	games  repository.GameRepository
 	clock  *shiftedClock
 	gameID string
+	// published counts chat lines sent to the other players
+	published atomic.Int32
 }
 
 func newTable(t *testing.T, word string) *table {
@@ -76,7 +79,13 @@ func newTable(t *testing.T, word string) *table {
 	}
 	tb := &table{db: db, games: repository.NewGameRepository(db), clock: &shiftedClock{}}
 	tb.uc = usecase.NewEmojixUsecase(users, tb.games, repository.NewWordRepository(db),
-		repository.NewUnitOfWorkFactory(db), &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{
+		repository.NewUnitOfWorkFactory(db), &servicetest.MockGameNotifier{
+			PubMock: func(_, _ string, n service.GameNotification) {
+				if n.GetType() == "msg" {
+					tb.published.Add(1)
+				}
+			},
+		}, &servicetest.MockGameLoop{
 			RunningMock: func(string) bool { return tb.gameID != "" },
 		}, tb.clock)
 
@@ -191,7 +200,6 @@ func TestGuess_RejectedInput(t *testing.T) {
 		"":                       usecase.ErrEmptyMessage,
 		" \t\n ":                 usecase.ErrEmptyMessage,
 		strings.Repeat("é", 201): usecase.ErrMessageTooLong,
-		"is it die hard?":        usecase.ErrSpoiler,
 	} {
 		if _, err := tb.guess("bob", content); !errors.Is(err, want) {
 			t.Errorf("guess %.20q: err = %v, want %v", content, err, want)
@@ -281,13 +289,34 @@ func TestMessage_Spoilers(t *testing.T) {
 		t.Errorf("before the pick: %v", err)
 	}
 	tb.pick(t)
+	// Someone still guessing must not learn that the text held the answer.
+	stored := tb.count(t, "messages")
 	for _, content := range []string{"Die Hard", "it's DIE-HARD!!", "diehard"} {
-		if err := send("bob", content); !errors.Is(err, usecase.ErrSpoiler) {
-			t.Errorf("chat %q: err = %v, want ErrSpoiler", content, err)
+		if err := send("bob", content); err != nil {
+			t.Errorf("chat %q: err = %v, want none", content, err)
 		}
+		if correct, err := tb.guess("bob", "maybe "+content); correct || err != nil {
+			t.Errorf("guess %q: correct=%v err=%v, want a plain wrong guess", content, correct, err)
+		}
+	}
+	if n := tb.count(t, "messages"); n != stored {
+		t.Errorf("%d spoilers stored", n-stored)
+	}
+	time.Sleep(20 * time.Millisecond) // publishing is asynchronous
+	if n := tb.published.Load(); n != 1 {
+		t.Errorf("%d messages published, want only the one before the pick", n)
 	}
 	if err := send("bob", "that was hard"); err != nil {
 		t.Errorf("harmless chat: %v", err)
+	}
+	if n := tb.count(t, "messages"); n != stored+1 {
+		t.Error("harmless chat was not stored")
+	}
+	if _, err := tb.guess("bob", "die hard"); err != nil {
+		t.Fatal(err)
+	}
+	if err := send("bob", "it is die hard"); !errors.Is(err, usecase.ErrSpoiler) {
+		t.Errorf("chat by a solver: err = %v, want ErrSpoiler", err)
 	}
 	if err := send("bob", strings.Repeat("x", 201)); !errors.Is(err, usecase.ErrMessageTooLong) {
 		t.Errorf("long chat: err = %v", err)
@@ -295,5 +324,86 @@ func TestMessage_Spoilers(t *testing.T) {
 	tb.clock.offset = usecase.DefaultTimings.Turn + time.Second
 	if err := send("bob", "ah, die hard"); err != nil {
 		t.Errorf("after the turn: %v", err)
+	}
+}
+
+// Posting every title before the pick and reloading after it must not point at
+// the answer.
+func TestGameState_HistoryDoesNotRevealTheWord(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Heat")
+	posted := []string{"Alien", "heat", "Die Hard"}
+	for _, title := range posted {
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tb.pick(t)
+	s, err := tb.uc.GameState(ctx, tb.gameID, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range s.Messages {
+		if m.IsSystem || m.Content != posted[i] {
+			t.Errorf("message %d became %+v, want %q", i, m, posted[i])
+		}
+	}
+}
+
+func TestGameState_GotItSurvivesTheTurnAndThePlayer(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	if _, err := tb.guess("bob", "heat"); err != nil {
+		t.Fatal(err)
+	}
+	// Costs the teller points, so it has a score row too.
+	if err := tb.uc.Message(ctx, tb.gameID, "ann", "🔥"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tb.games.SetPlayerState(ctx, tb.gameID, "bob", model.InactivePlayerState); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tb.db.Exec("INSERT INTO words (id, list_id, word, hint) VALUES ('w2', 'l', 'Alien', '👽')"); err != nil {
+		t.Fatal(err)
+	}
+	turn, err := tb.games.AddTurn(ctx, repository.AddTurnParams{GameID: tb.gameID, TellerID: "ann", OptionA: "w2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tb.games.SetTurnWord(ctx, turn.ID, "w2", "👽"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := tb.uc.GameState(ctx, tb.gameID, "cem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Messages) != 2 || s.Messages[0].Content != "bob got it!" || !s.Messages[0].IsSystem ||
+		s.Messages[1].Content != "🔥" || s.Messages[1].IsSystem {
+		t.Errorf("history = %+v", s.Messages)
+	}
+}
+
+func TestGuess_SolverWhoLeftDoesNotEndTheTurn(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Heat")
+	if err := tb.uc.JoinGame(ctx, tb.gameID, "dan"); err != nil {
+		t.Fatal(err)
+	}
+	tb.pick(t)
+	if _, err := tb.guess("bob", "heat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tb.games.SetPlayerState(ctx, tb.gameID, "bob", model.InactivePlayerState); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tb.guess("cem", "heat"); err != nil {
+		t.Fatal(err)
+	}
+	if correct, err := tb.guess("dan", "heat"); err != nil || !correct {
+		t.Errorf("last guesser: correct=%v err=%v", correct, err)
+	}
+	if _, err := tb.guess("dan", "x"); !errors.Is(err, usecase.ErrTurnOver) {
+		t.Errorf("all active guessers are done: err = %v, want ErrTurnOver", err)
 	}
 }

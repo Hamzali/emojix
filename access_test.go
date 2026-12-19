@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -156,5 +157,39 @@ func TestE2EStrangerIsLockedOut(t *testing.T) {
 	do("GET", game, "", stranger)
 	if status, _ := do("GET", game+"/word", "", stranger); status != 200 {
 		t.Errorf("after joining: %d, want 200", status)
+	}
+}
+
+// A swallowed spoiler must look exactly like a sent message to its sender.
+func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
+	ts, client := newE2EServer(t)
+	host, _ := initSession(t, ts, client)
+	guest, _ := initSession(t, ts, client)
+	post := func(path, content string, cookies []*http.Cookie) (string, http.Header) {
+		t.Helper()
+		form := url.Values{"content": {content}, "list-id": {"l1"}, "word-id": {"w1"}}
+		resp := doWithCookies(t, client, "POST", ts.URL+path, strings.NewReader(form.Encode()), cookies)
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Header.Del("Date")
+		return resp.Status + strings.ReplaceAll(string(body), content, "TEXT"), resp.Header
+	}
+	_, header := post("/game/new", "-", host)
+	game := header.Get("Location")
+	doWithCookies(t, client, "GET", ts.URL+game+"/join", nil, guest).Body.Close()
+	post(game+"/pick", "-", host)
+
+	for _, box := range []string{"/message", "/guess"} {
+		spoiler, spoilerHeader := post(game+box, "is it apple", guest)
+		normal, normalHeader := post(game+box, "is it peach", guest)
+		if spoiler != normal || !reflect.DeepEqual(spoilerHeader, normalHeader) {
+			t.Errorf("%s differs:\n%s %v\n%s %v", box, spoiler, spoilerHeader, normal, normalHeader)
+		}
+		if !strings.HasPrefix(normal, "200") {
+			t.Errorf("%s = %s", box, normal)
+		}
 	}
 }
