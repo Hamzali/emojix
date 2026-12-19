@@ -448,6 +448,7 @@
 }
 
 .guess-form input[type="text"] {
+  min-width: 0;
   flex: 1;
   min-height: 2.6rem;
 }
