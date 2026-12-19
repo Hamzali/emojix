@@ -23,7 +23,6 @@ ours() {
 
 stop() {
   [ -d "$state" ] || { echo "nothing to stop on port $port"; return; }
-  while read -r session; do cli "$session" close || true; done <"$state/sessions"
   local pid
   for _ in $(seq 10); do # a server started this instant needs a moment to show up
     pid=$(cat "$state/pid" 2>/dev/null || true)
@@ -33,8 +32,18 @@ stop() {
     echo "server $pid does not stop, try again" >&2
     return 1
   done
+  # After the server: start relies on this order to notice it is being stopped.
+  while read -r session; do cli "$session" close || true; done <"$state/sessions"
   rm -rf "$state"
   echo "stopped"
+}
+
+# The end of a start that did not make it. A stop from another terminal may have
+# missed a browser that was just opening.
+opened=()
+abort() {
+  stop
+  for session in "${opened[@]}"; do cli "$session" close >/dev/null 2>&1 || true; done
 }
 
 start() {
@@ -46,7 +55,7 @@ start() {
 
   mkdir -p "$state"
   touch "$state/sessions"
-  trap stop EXIT # do not leave half a game behind
+  trap abort EXIT # do not leave half a game behind
   trap 'exit 130' INT TERM HUP
   # Slower than the test suite: a person has to pick and type.
   set -m # its own process group, see stop
@@ -62,12 +71,14 @@ start() {
   for i in $(seq "$players"); do
     local session="emojix-$port-p$i"
     echo "$session" >>"$state/sessions"
+    opened+=("$session")
     cli "$session" open "$game" >/dev/null
     if [ "$i" = 1 ]; then
       cli "$session" click "getByRole('button', { name: 'New game' })" >/dev/null
       game=$(cli "$session" --raw eval "location.href" | tr -d '"')
     fi
   done
+  ours "$(cat "$state/pid")" || { echo "stopped while starting" >&2; exit 1; }
   trap - EXIT INT TERM HUP
 
   cat <<EOF
