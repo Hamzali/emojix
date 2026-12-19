@@ -30,8 +30,8 @@ func TestRateLimiter(t *testing.T) {
 	if n := allowed("ann", 500); n != int(time.Second/limitInterval) {
 		t.Errorf("a second later: %d allowed, want %d", n, time.Second/limitInterval)
 	}
-	for range 100 { // a fast typist never notices
-		now = now.Add(300 * time.Millisecond)
+	for range 100 { // emojis tapped as fast as a thumb can, 10 s long
+		now = now.Add(100 * time.Millisecond)
 		if allowed("cat", 1) != 1 {
 			t.Fatal("ordinary use is refused")
 		}

@@ -8,10 +8,11 @@ import (
 
 var ErrTooFast = errors.New("too many requests from this user")
 
-// A user may do this many things at once, then one per interval.
+// A user may do this many things at once, then one per interval. Tapping
+// emojis as fast as possible is about 10 a second and must always work.
 const (
-	limitBurst    = 20
-	limitInterval = 200 * time.Millisecond
+	limitBurst    = 60
+	limitInterval = 80 * time.Millisecond
 )
 
 // rateLimiter slows down scripts that flood a room. It is shared by everything

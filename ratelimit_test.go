@@ -26,6 +26,14 @@ func TestFloodIsRefused(t *testing.T) {
 	if err := g.uc.UpdateProfile(ctx, p, "Ann", "🦊"); !errors.Is(err, usecase.ErrTooFast) {
 		t.Errorf("rename during a chat flood = %v, want the same limit", err)
 	}
+	g.pick()
+	teller := g.players[0]
+	if err := flood(func() error {
+		err := g.uc.AddHint(ctx, g.id, teller, "🐶")
+		return errors.Join(err, g.uc.UndoHint(ctx, g.id, teller))
+	}); err != nil {
+		t.Errorf("hints: %v", err)
+	}
 	if status, msg := userError(usecase.ErrTooFast); status != http.StatusTooManyRequests || msg == "" {
 		t.Errorf("answer = %d %q", status, msg)
 	}
