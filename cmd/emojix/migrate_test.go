@@ -10,16 +10,7 @@ import (
 )
 
 func TestMigrateFresh(t *testing.T) {
-	// tests run with cwd = package dir; migrate paths are repo-root relative.
-	root := findGoMod(t)
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(root); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(old) })
+	inEmptyDir(t) // the schema comes from the binary, not the repo
 
 	dbPath := filepath.Join(t.TempDir(), "fresh.db")
 	if err := migrate([]string{"fresh", "-db", dbPath}); err != nil {
@@ -48,20 +39,37 @@ func TestMigrateResetMissingIsOK(t *testing.T) {
 	}
 }
 
-func findGoMod(t *testing.T) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
+func TestMigrateSeedTwiceIsSafe(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "seed.db")
+	for _, action := range []string{"up", "seed", "seed"} {
+		if err := migrate([]string{action, "-db", dbPath}); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+}
+
+// A leftover -wal or -journal from the old database must not be replayed into a new one.
+func TestMigrateResetRemovesSidecars(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "x.db")
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := os.WriteFile(dbPath+suffix, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate([]string{"reset", "-db", dbPath}); err != nil {
 		t.Fatal(err)
 	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("go.mod not found")
-		}
-		dir = parent
+	if left, _ := filepath.Glob(dbPath + "*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestMigrateFreshFailsWhenOldDatabaseStays(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "dir.db")
+	if err := os.MkdirAll(filepath.Join(dbPath, "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate([]string{"fresh", "-db", dbPath}); err == nil {
+		t.Fatal("expected an error")
 	}
 }

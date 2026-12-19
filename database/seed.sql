@@ -1,8 +1,10 @@
+-- Runs on every boot: only add missing rows, never change existing ones.
 INSERT INTO word_lists (id, title) VALUES
   ('action', 'Action Movies'),
   ('scifi', 'Sci-Fi Movies'),
   ('hp', 'Harry Potter'),
-  ('got', 'Game of Thrones');
+  ('got', 'Game of Thrones')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO words (id, list_id, word, hint) VALUES
   -- Action Movies (movie titles)
@@ -219,4 +221,5 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('g49', 'got', 'Hodor', '🚪🧠💪'),
   ('g50', 'got', 'Three Eyed Raven', '🌳👁️🐦'),
   ('g51', 'got', 'Iron Bank', '🏦💰⚖️'),
-  ('g52', 'got', 'Valar Morghulis', '💀🙏🎭');
+  ('g52', 'got', 'Valar Morghulis', '💀🙏🎭')
+ON CONFLICT (id) DO NOTHING;
