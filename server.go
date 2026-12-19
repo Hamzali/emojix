@@ -50,6 +50,11 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
+	mux.HandleFunc("GET /game/{id}/hint", e.HintBoard)
+	mux.HandleFunc("POST /game/{id}/hint", e.AddHint)
+	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
+	mux.HandleFunc("POST /game/{id}/hint/clear", e.ClearHint)
+	mux.HandleFunc("GET /emoji.json", e.EmojiData)
 	mux.HandleFunc("POST /game/{id}/again", e.PlayAgain)
 	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
@@ -254,11 +259,12 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
 		NamesVersion:      namesVersion(gameState),
+		HintsVersion:      hintsVersion(gameState),
 		TurnID:            gameState.TurnID,
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
 		MaskedWord:        strings.Split(gameState.Word, ""),
-		EmojiHint:         gameState.Hint,
+		Hints:             gameState.Hints,
 		TurnStartedAt:     gameState.TurnStartedAt,
 		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
@@ -270,7 +276,6 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WordCount:         gameState.WordCount,
 		WordOptions:       gameState.WordOptions,
 		TurnEnded:         gameState.TurnEnded,
-		EmojiKeyboard:     TellerEmojiKeyboard,
 		Round:             gameState.Round,
 		Rounds:            gameState.Rounds,
 		LastTurn:          gameState.LastTurn,
@@ -495,12 +500,17 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 
 	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notifType string, data string) error {
 		if notifType == usecase.SyncEvent {
-			missed, stale, renamed := e.checkPage(r, gameID, userID)
+			missed, stale, renamed, hinted := e.checkPage(r, gameID, userID)
 			if stale {
 				return sendSseMsg("resync", "")
 			}
 			if renamed {
 				if err := sendSseMsg((&usecase.ProfileNotification{}).GetType(), ""); err != nil {
+					return err
+				}
+			}
+			if hinted {
+				if err := sendSseMsg((&usecase.HintNotification{}).GetType(), ""); err != nil {
 					return err
 				}
 			}

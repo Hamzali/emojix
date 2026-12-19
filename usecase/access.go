@@ -104,7 +104,7 @@ func solvedTurn(scores []model.Score, turnID, userID string) bool {
 // correctGuesses returns the IDs of the messages that scored as a guess. Text is
 // never compared with the word: that would point out the answer in older chat.
 // The teller also gets rows: a bonus on the guesser's message, and a negative
-// one on their own hints.
+// one on their own chat in games from before the hint board.
 func correctGuesses(messages []model.Message, scores []model.Score) map[string]bool {
 	author := map[string]string{}
 	for _, m := range messages {

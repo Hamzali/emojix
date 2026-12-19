@@ -34,7 +34,7 @@ type GameTurn struct {
 	OptionA   string
 	OptionB   string
 	OptionC   string
-	EmojiHint string // live emoji board; seeded from word.hint on pick
+	EmojiHint string // live emoji board; each emoji is followed by a space
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
 	EndedAt   time.Time // set only when the turn was cut short: all guessed, or players left
@@ -125,9 +125,9 @@ type GameState struct {
 	TellerAvatar      string
 	WordOptions       []Word // teller-only, while AwaitingPick
 	Word              string
-	Hint              string
-	LetterCount       int // letters in the secret word (spaces excluded)
-	WordCount         int // whitespace-separated words in the secret
+	Hints             []string // emoji the teller has sent this turn, in order
+	LetterCount       int      // letters in the secret word (spaces excluded)
+	WordCount         int      // whitespace-separated words in the secret
 	Messages          []GameStateMessage
 	Leaderboard       []LeaderboardEntry
 

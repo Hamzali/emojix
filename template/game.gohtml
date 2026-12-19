@@ -1,5 +1,6 @@
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/game.css" />
+  <script defer src="/static/script/emoji-picker.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
 {{ end }}
 
@@ -9,7 +10,9 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&after={{ .LastMessageID }}"{{ end }}>
+  {{ $telling := and .IsTeller (not .AwaitingPick) (not .TurnEnded) }}
+
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -93,7 +96,6 @@
                   <input type="hidden" name="word-id" value="{{ .ID }}" />
                   <button type="submit" class="word-option">
                     <span class="word-option-text">{{ .Word }}</span>
-                    <span class="word-option-hint">{{ .Hint }}</span>
                   </button>
                   <span class="guess-flash" aria-live="polite" hidden></span>
                 </form>
@@ -113,10 +115,16 @@
             {{ end }}
           {{ end }}
         {{ else }}
+          {{/* sse:profile: the empty board names the teller. */}}
           <div
-            class="emoji-display"
-            aria-label="Emoji hint"
-          >{{ .EmojiHint }}</div>
+            class="hint-board"
+            role="status"
+            aria-label="Emoji hints"
+            hx-get="/game/{{ .GameID }}/hint"
+            hx-trigger="sse:hint,sse:profile"
+          >
+            {{ template "hint-board" . }}
+          </div>
 
           <div class="turn-timer-row">
             <div
@@ -148,7 +156,6 @@
           {{ end }}
 
           {{ if .IsTeller }}
-            <p class="teller-note">You're the teller. Others are guessing.</p>
           {{ else if $hasGuessed }}
             <p class="guessed-note">You got it.</p>
           {{ else }}
@@ -181,6 +188,32 @@
       </section>
 
       <section class="chat">
+        {{ if $telling }}
+          {{/* Filled and driven by emoji-picker.js, which also keeps its state across
+               redraws of .root. Not hx-preserve: a pick can redraw twice, and htmx
+               would move the picker into the copy it throws away. */}}
+          <div class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint">
+            <div class="picker-bar">
+              <input
+                type="search"
+                id="picker-search"
+                class="picker-search"
+                placeholder="Search"
+                aria-label="Search emojis"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="send"
+              />
+              <button type="button" class="btn-ghost" data-tone aria-label="Change skin tone">✋</button>
+              <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
+              <button type="button" class="btn-ghost" data-edit="/clear" aria-label="Clear the board">Clear</button>
+            </div>
+            <div class="picker-tabs" role="group" aria-label="Emoji categories"></div>
+            <div class="picker-grid" role="group" aria-label="Emojis"></div>
+            <p class="picker-status" role="status"></p>
+          </div>
+        {{ end }}
         <div
           id="messages"
           class="messages"
@@ -191,30 +224,7 @@
             {{ template "game-msg" . }}
           {{ end }}
         </div>
-        {{ if and .IsTeller (not .AwaitingPick) }}
-          <div class="chat-compose">
-            {{/* Each key is a submit button: clicked value is the only content posted. No JS. */}}
-            <form
-              class="emoji-keyboard"
-              aria-label="Emoji keyboard"
-              hx-post="/game/{{ .GameID }}/message"
-              hx-target="#messages"
-              hx-swap="beforeend"
-            >
-              {{ range .EmojiKeyboard }}
-                <button
-                  type="submit"
-                  class="emoji-key"
-                  name="content"
-                  value="{{ . }}"
-                  aria-label="Send {{ . }}"
-                >{{ . }}</button>
-              {{ end }}
-              <span class="guess-flash" aria-live="polite" hidden></span>
-            </form>
-            <p class="teller-chat-note">Tap an emoji to send a hint</p>
-          </div>
-        {{ else if not (or .IsTeller .Spectator) }}
+        {{ if not (or .IsTeller .Spectator) }}
           <div class="chat-compose">
             <form
               class="chat-form"

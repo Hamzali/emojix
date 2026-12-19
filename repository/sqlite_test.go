@@ -624,7 +624,7 @@ func TestGameRepository(t *testing.T) {
 			t.Errorf("teller: got %q", turn.TellerID)
 		}
 
-		if err := repo.SetTurnWord(context.Background(), turn.ID, "w2", "🍎🍌"); err != nil {
+		if err := repo.SetTurnWord(context.Background(), turn.ID, "w2"); err != nil {
 			t.Fatal(err)
 		}
 		got, err := repo.GetLatestTurn(context.Background(), "game-id")
@@ -634,8 +634,8 @@ func TestGameRepository(t *testing.T) {
 		if got.WordID != "w2" {
 			t.Errorf("word_id after pick: got %q want w2", got.WordID)
 		}
-		if got.EmojiHint != "🍎🍌" {
-			t.Errorf("emoji_hint after pick: got %q want 🍎🍌", got.EmojiHint)
+		if got.EmojiHint != "" {
+			t.Errorf("emoji_hint after pick: got %q want empty", got.EmojiHint)
 		}
 		if got.StartedAt.IsZero() {
 			t.Error("started_at should be set after pick")

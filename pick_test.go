@@ -34,7 +34,7 @@ func TestPickForm_RedrawsInPlace(t *testing.T) {
 			t.Errorf("pick = %d %q, want a redirect to the game", code, loc)
 		}
 	}
-	if !strings.Contains(host.page(), "You're the teller") {
+	if !strings.Contains(host.page(), `class="picker"`) {
 		t.Error("the page after the pick does not show the running turn")
 	}
 }
