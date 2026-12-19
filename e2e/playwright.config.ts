@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = process.env.E2E_PORT ?? '9104';
+if (!/^\d+$/.test(port)) throw new Error(`E2E_PORT must be a number, got '${port}'`);
 const baseURL = `http://127.0.0.1:${port}`;
 
 // Seconds. Turn is long enough to act in, all are short enough to wait out.

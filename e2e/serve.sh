@@ -3,7 +3,9 @@
 # usage: serve.sh PORT [serve flags, e.g. -turn 20s]
 set -euo pipefail
 
-port=$1
+port=${1:-}
+# The port becomes part of a folder that is deleted below.
+[[ $port =~ ^[0-9]+$ ]] || { echo "port must be a number, got '$port'" >&2; exit 2; }
 shift
 dir=$(cd "$(dirname "$0")" && pwd)
 run="$dir/.tmp/$port"

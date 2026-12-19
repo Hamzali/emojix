@@ -6,17 +6,33 @@ set -euo pipefail
 # playwright-cli finds its config and its sessions through the current folder.
 cd "$(dirname "$0")"
 port=${PLAY_PORT:-9114}
+[[ $port =~ ^[0-9]+$ ]] || { echo "PLAY_PORT must be a number, got '$port'" >&2; exit 2; }
 url="http://127.0.0.1:$port"
 state=".tmp/play-$port" # server pid + sessions opened, so stop closes only those
 
 cli() { playwright-cli -s="$1" "${@:2}"; }
 
+# A recycled pid could be anything: ours is this folder's serve.sh, which turns
+# into the server once it is built.
+ours() {
+  case $(ps -o args= -p "$1" 2>/dev/null) in
+    "bash $PWD/serve.sh $port "* | "$PWD/.tmp/$port/emojix serve "*) ;;
+    *) return 1 ;;
+  esac
+}
+
 stop() {
   [ -d "$state" ] || { echo "nothing to stop on port $port"; return; }
   while read -r session; do cli "$session" close || true; done <"$state/sessions"
-  pid=$(cat "$state/pid")
-  # A recycled pid could be anything: only kill our own binary.
-  if ps -o args= -p "$pid" 2>/dev/null | grep -q "/.tmp/$port/emojix serve"; then kill "$pid"; fi
+  local pid
+  for _ in $(seq 10); do # a server started this instant needs a moment to show up
+    pid=$(cat "$state/pid" 2>/dev/null || true)
+    if [ -z "$pid" ] || ! ours "$pid"; then sleep 0.1; continue; fi
+    kill -- "-$pid" || true # the group: the compiler runs next to serve.sh
+    for _ in $(seq 100); do ours "$pid" || break 2; sleep 0.1; done
+    echo "server $pid does not stop, try again" >&2
+    return 1
+  done
   rm -rf "$state"
   echo "stopped"
 }
@@ -30,12 +46,15 @@ start() {
 
   mkdir -p "$state"
   touch "$state/sessions"
-  trap 'stop' ERR INT TERM # do not leave half a game behind
+  trap stop EXIT # do not leave half a game behind
+  trap 'exit 130' INT TERM HUP
   # Slower than the test suite: a person has to pick and type.
-  ./serve.sh "$port" -turn 120s -pick 60s -gap 3s "$@" >"$state/start.log" 2>&1 &
+  set -m # its own process group, see stop
+  "$PWD/serve.sh" "$port" -turn 120s -pick 60s -gap 3s "$@" >"$state/start.log" 2>&1 &
   echo $! >"$state/pid"
+  set +m
   until curl -sf -o /dev/null "$url/static/style/base.css"; do
-    kill -0 "$(cat "$state/pid")" 2>/dev/null || { cat "$state/start.log" ".tmp/$port/server.log" >&2 || true; stop; exit 1; }
+    kill -0 "$(cat "$state/pid")" 2>/dev/null || { cat "$state/start.log" ".tmp/$port/server.log" >&2 || true; exit 1; }
     sleep 0.2
   done
 
@@ -49,7 +68,7 @@ start() {
       game=$(cli "$session" --raw eval "location.href" | tr -d '"')
     fi
   done
-  trap - ERR INT TERM
+  trap - EXIT INT TERM HUP
 
   cat <<EOF
 Game:    $game
