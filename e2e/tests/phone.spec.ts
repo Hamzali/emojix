@@ -34,7 +34,6 @@ test('a whole turn is playable on a phone', async ({ newPlayer }) => {
 test('the guessing page does not scroll sideways on a small phone', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
   await pickWord(teller, guessers);
-  test.fail(true, 'the guess form does not shrink below about 385px');
 
   await expectFits(guessers[0]);
 });

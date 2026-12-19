@@ -5,6 +5,7 @@ import {
   findTeller,
   guess,
   guessInput,
+  hints,
   hostGame,
   joinByLink,
   messages,
@@ -12,6 +13,7 @@ import {
   pickWord,
   playerRows,
   say,
+  sendHint,
   shownWord,
   standings,
   startGame,
@@ -71,6 +73,20 @@ test('a wrong guess gets feedback, clears the box and is shown to the others', a
   await expect(guessInput(guesser)).toHaveValue('');
   await expect(guessInput(guesser)).toBeVisible();
   await expect(messages(teller)).toContainText('nonsense');
+});
+
+test('the hint builds up live for the guesser', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
+  const [guesser] = guessers;
+  await pickWord(teller, guessers);
+  await expect(hints(guesser)).toHaveCount(0);
+  await expect(chatInput(teller)).toHaveCount(0); // emojis are the teller's only voice
+
+  await sendHint(teller, 'pizza');
+  await expect(hints(guesser)).toHaveText(['🍕']);
+  await sendHint(teller, 'rocket');
+
+  for (const page of [teller, guesser]) await expect(hints(page)).toHaveText(['🍕', '🚀']);
 });
 
 test('chat arrives live, commas included', async ({ newPlayer }) => {

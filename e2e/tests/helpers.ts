@@ -110,6 +110,14 @@ export async function say(page: Page, text: string): Promise<void> {
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 
+// The teller adds an emoji to the board by searching the picker for its name.
+export async function sendHint(teller: Page, name: string): Promise<void> {
+  await teller.getByRole('searchbox', { name: 'Search emojis' }).fill(name);
+  await teller.getByRole('group', { name: 'Emojis' }).getByRole('button', { name, exact: true }).click();
+}
+
+export const hints = (page: Page): Locator => page.getByRole('status', { name: 'Emoji hints' }).getByRole('listitem');
+
 // The letters shown on the board, "" while the word is still hidden.
 export async function shownWord(page: Page): Promise<string> {
   const letters = await page
