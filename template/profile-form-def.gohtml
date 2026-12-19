@@ -1,0 +1,49 @@
+{{ define "profile-form" }}
+  <form
+    class="profile-form"
+    method="post"
+    action="/profile"
+    hx-post="/profile"
+    hx-swap="outerHTML"
+    hx-on::before-swap="if (event.detail.xhr.status === 422) event.detail.shouldSwap = true"
+  >
+    <div class="field">
+      <label for="profile-nickname">Nickname</label>
+      <input
+        type="text"
+        id="profile-nickname"
+        name="nickname"
+        value="{{ .Nickname }}"
+        dir="auto"
+        required
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="profile-nickname-help{{ if .Error }} profile-error{{ end }}"
+        {{ if .Error }}aria-invalid="true" autofocus{{ end }}
+      />
+      <span class="profile-help" id="profile-nickname-help">Up to {{ .MaxLength }} characters</span>
+    </div>
+    <fieldset class="avatar-picker">
+      <legend>Avatar</legend>
+      <div class="avatar-grid">
+        {{ range .Avatars }}
+          <label class="avatar-option" title="{{ .Label }}">
+            <input
+              type="radio"
+              id="avatar-{{ .Label }}"
+              name="avatar"
+              value="{{ .Emoji }}"
+              aria-label="{{ .Label }}"
+              required
+              {{ if eq .Emoji $.Avatar }}checked{{ end }}
+            />
+            <span aria-hidden="true">{{ .Emoji }}</span>
+          </label>
+        {{ end }}
+      </div>
+    </fieldset>
+    {{ if .Error }}<p class="profile-error" id="profile-error" role="alert">{{ .Error }}</p>{{ end }}
+    {{ if .Saved }}<p class="profile-saved" role="status">Saved</p>{{ end }}
+    <button type="submit" id="profile-save">Save</button>
+  </form>
+{{ end }}

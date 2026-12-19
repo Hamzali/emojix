@@ -8,6 +8,7 @@ import (
 	"emojix/repository"
 	"emojix/service"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -29,6 +30,7 @@ var ErrUserNotFound = errors.New("user not found")
 var ErrUserNotInGame = errors.New("user not in the game")
 
 type EmojixUsecase interface {
+	ProfileUsecase
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
@@ -179,6 +181,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	if err != nil {
 		return gameState, err
 	}
+	players = withDisplayNames(players)
 
 	activePlayers := e.filterActivePlayers(players)
 	err = e.isPlayerInGame(currentUserID, activePlayers)
@@ -213,7 +216,9 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.CurrentUserID = currentUserID
 	gameState.IsTeller = latestTurn.TellerID == currentUserID
 	gameState.AwaitingPick = latestTurn.WordID == ""
-	gameState.TellerNickname = tellerNickname(activePlayers, latestTurn.TellerID)
+	if teller, err := findPlayer(activePlayers, latestTurn.TellerID); err == nil {
+		gameState.TellerNickname, gameState.TellerAvatar = teller.Nickname, teller.Avatar
+	}
 
 	leaderboard := e.buildLeaderboard(currentUserID, latestTurn.ID, latestTurn.TellerID, scores, activePlayers)
 	gameState.Leaderboard = leaderboard
@@ -248,15 +253,12 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	// check if turn ended and decide to mask word or not
-	leaderboardEntryMap := map[string]model.LeaderboardEntry{}
 	var currPlayerEntry model.LeaderboardEntry
 	allGuessed := true
 	for _, entry := range leaderboard {
 		if entry.Me {
 			currPlayerEntry = entry
 		}
-
-		leaderboardEntryMap[entry.PlayerID] = entry
 
 		// Teller already knows the word; they don't need to guess.
 		if entry.PlayerID == latestTurn.TellerID {
@@ -288,12 +290,13 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	// prepare messages (repo order is oldest→newest; keep newest at bottom)
 	gameMessages := []model.GameStateMessage{}
 	for _, msg := range messages {
-		le := leaderboardEntryMap[msg.PlayerID]
-		display, isSystem := MaskMessage(msg.Content, word.Word, le.Nickname)
+		author, _ := findPlayer(players, msg.PlayerID) // includes players who left
+		display, isSystem := MaskMessage(msg.Content, word.Word, author.Nickname)
 		gm := model.GameStateMessage{
-			Me:       le.Me,
+			Me:       msg.PlayerID == currentUserID,
 			Content:  display,
-			Nickname: le.Nickname,
+			Nickname: author.Nickname,
+			Avatar:   author.Avatar,
 			IsSystem: isSystem,
 		}
 		gameMessages = append(gameMessages, gm)
@@ -345,52 +348,21 @@ func generateRandomID() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-// NICKNAME Generation
-var animals = []string{
-	"cat",
-	"dog",
-	"mouse",
-}
-
-var adjectives = []string{
-	"silly",
-	"handsome",
-	"angry",
-}
-
-func pickRandItem(items []string) string {
-	return items[mathRand.Intn(len(items))]
-}
-
-func capitalize(s string) string {
-	if len(s) == 0 {
-		return s
-	}
-
-	return strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
-}
-
-func generateNickname() string {
-	animal := pickRandItem(animals)
-	adj := pickRandItem(adjectives)
-	return fmt.Sprintf("%s%s", capitalize(adj), capitalize(animal))
-}
-
 func (e *emojixUsecase) InitUser(ctx context.Context) (model.User, error) {
 	userID, err := generateRandomID()
 	if err != nil {
 		return model.User{}, err
 	}
 
-	nickname := generateNickname()
+	nickname, avatar := generateNickname(), randomAvatar()
 
-	err = e.userRepo.CreateOrUpdate(ctx, userID, repository.UserCreateOrUpdateParams{Nickname: nickname})
+	err = e.userRepo.CreateOrUpdate(ctx, userID, repository.UserCreateOrUpdateParams{Nickname: nickname, Avatar: avatar})
 
 	if err != nil {
 		return model.User{}, err
 	}
 
-	return model.User{ID: userID, Nickname: nickname}, nil
+	return model.User{ID: userID, Nickname: nickname, Avatar: avatar}, nil
 }
 
 func (e *emojixUsecase) GetUser(ctx context.Context, userID string) (model.User, error) {
@@ -536,25 +508,15 @@ func (gmn *GameMsgNotification) GetType() string {
 	return "msg"
 }
 
+// GetData is for the server only: it carries the sender's ID, which is their
+// login, so it must be rendered (see ParseData) and never sent to clients as is.
 func (gmn *GameMsgNotification) GetData() string {
-	if gmn.IsSystem {
-		return fmt.Sprintf("%s,%s,%s,1", gmn.UserID, gmn.Nickname, gmn.Content)
-	}
-	return fmt.Sprintf("%s,%s,%s", gmn.UserID, gmn.Nickname, gmn.Content)
+	data, _ := json.Marshal(gmn) // plain strings and bools cannot fail
+	return string(data)
 }
 
 func (gmn *GameMsgNotification) ParseData(data string) error {
-	items := strings.Split(data, ",")
-	if len(items) < 3 || len(items) > 4 {
-		return errors.New("invalid msg content")
-	}
-
-	gmn.UserID = items[0]
-	gmn.Nickname = items[1]
-	gmn.Content = items[2]
-	gmn.IsSystem = len(items) == 4 && items[3] == "1"
-
-	return nil
+	return json.Unmarshal([]byte(data), gmn)
 }
 
 type GameCorrectGuessNotification struct {
@@ -696,6 +658,9 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		return false, err
 	}
 
+	if p, err := findPlayer(withDisplayNames(players), userID); err == nil {
+		currPlayer.Nickname = p.Nickname
+	}
 	systemLine := GotItMessage(currPlayer.Nickname)
 	go e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 		UserID: userID, Nickname: currPlayer.Nickname, Content: systemLine, IsSystem: true,
@@ -893,6 +858,7 @@ func (e *emojixUsecase) buildLeaderboard(currentUserID string, latestTurnID stri
 		entry := model.LeaderboardEntry{
 			PlayerID:    player.ID,
 			Nickname:    player.Nickname,
+			Avatar:      player.Avatar,
 			Me:          player.ID == currentUserID,
 			GuessedWord: isGuessedWord(player.ID),
 			IsTeller:    player.ID == tellerID,
@@ -915,15 +881,6 @@ func wordShape(word string) (letters, words int) {
 		letters += len([]rune(f))
 	}
 	return letters, words
-}
-
-func tellerNickname(players []model.Player, tellerID string) string {
-	for _, p := range players {
-		if p.ID == tellerID {
-			return p.Nickname
-		}
-	}
-	return ""
 }
 
 func (e *emojixUsecase) filterActivePlayers(players []model.Player) []model.Player {
@@ -959,6 +916,7 @@ func (e *emojixUsecase) Leaderboard(ctx context.Context, gameID, currentUserID s
 	if err != nil {
 		return leaderboardEntries, err
 	}
+	players = withDisplayNames(players)
 
 	activePlayers := e.filterActivePlayers(players)
 	err = e.isPlayerInGame(currentUserID, activePlayers)

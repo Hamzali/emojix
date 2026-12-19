@@ -569,7 +569,7 @@ func TestGameUpdates(t *testing.T) {
 			name:     "msg",
 			notif:    &usecase.GameMsgNotification{UserID: "u1", Nickname: "n1", Content: "hi"},
 			wantType: "msg",
-			wantData: "u1,n1,hi",
+			wantData: `{"UserID":"u1","Nickname":"n1","Content":"hi","IsSystem":false}`,
 		},
 		{
 			name:     "guessed",
@@ -1000,6 +1000,17 @@ func notifByType(ns []service.GameNotification, typ string) service.GameNotifica
 	return nil
 }
 
+func assertMsg(t *testing.T, n service.GameNotification, want usecase.GameMsgNotification) {
+	t.Helper()
+	got := usecase.GameMsgNotification{}
+	if err := got.ParseData(n.GetData()); err != nil {
+		t.Fatalf("ParseData: %v", err)
+	}
+	if got != want {
+		t.Errorf("msg = %+v, want %+v", got, want)
+	}
+}
+
 func TestGuess(t *testing.T) {
 	const (
 		gameID  = "game-1"
@@ -1066,9 +1077,7 @@ func TestGuess(t *testing.T) {
 		if pub.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", pub.GetType())
 		}
-		if got := pub.GetData(); got != userID+",Nick1,nope" {
-			t.Errorf("pub data: got %q, want %q", got, userID+",Nick1,nope")
-		}
+		assertMsg(t, pub, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "nope"})
 	})
 
 	t.Run("correct first guess scores points and pubs guessed but does not end turn", func(t *testing.T) {
@@ -1121,19 +1130,10 @@ func TestGuess(t *testing.T) {
 		if notifByType(pub, "guessed") == nil {
 			t.Error("expected a guessed pub")
 		}
-		wantMsg := userID + ",Nick1," + usecase.GotItMessage("Nick1") + ",1"
-		if m := notifByType(pub, "msg"); m != nil && m.GetData() != wantMsg {
-			t.Errorf("system msg data: got %q, want %q", m.GetData(), wantMsg)
-		}
-		// ParseData round-trip preserves IsSystem.
 		if m := notifByType(pub, "msg"); m != nil {
-			parsed := &usecase.GameMsgNotification{}
-			if err := parsed.ParseData(m.GetData()); err != nil {
-				t.Fatalf("ParseData: %v", err)
-			}
-			if !parsed.IsSystem || parsed.Content != usecase.GotItMessage("Nick1") {
-				t.Errorf("parsed system msg: %+v", parsed)
-			}
+			assertMsg(t, m, usecase.GameMsgNotification{
+				UserID: userID, Nickname: "Nick1", Content: usecase.GotItMessage("Nick1"), IsSystem: true,
+			})
 		}
 	})
 
@@ -1444,18 +1444,7 @@ func TestMessage(t *testing.T) {
 		if n.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", n.GetType())
 		}
-		wantData := userID + ",Nick1,hello"
-		if got := n.GetData(); got != wantData {
-			t.Errorf("pub data: got %q, want %q", got, wantData)
-		}
-		// ParseData round-trip.
-		parsed := &usecase.GameMsgNotification{}
-		if err := parsed.ParseData(n.GetData()); err != nil {
-			t.Fatalf("ParseData: %v", err)
-		}
-		if parsed.UserID != userID || parsed.Nickname != "Nick1" || parsed.Content != "hello" {
-			t.Errorf("ParseData round-trip mismatch: %+v", parsed)
-		}
+		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "hello"})
 	})
 
 	t.Run("content equal to the secret word is published unmasked", func(t *testing.T) {
@@ -1486,9 +1475,7 @@ func TestMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		n := drainPub(t, pubCh, 1)[0]
-		if got := n.GetData(); got != userID+",Nick1,Secret" {
-			t.Errorf("expected unmasked secret word in pub data, got %q", got)
-		}
+		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "Secret"})
 	})
 
 	t.Run("GetLatestTurn fails propagates without SendMessage or pub", func(t *testing.T) {

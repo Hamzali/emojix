@@ -1,0 +1,163 @@
+/* Name + avatar: the editor (lobby and in-game dialog) and how players are
+   shown in lists and chat. */
+.avatar {
+  flex-shrink: 0;
+  font-size: 1.15em;
+  line-height: 1;
+}
+
+/* Long names wrap: cutting them off could hide the "(2)" of a duplicate. */
+.player-nick {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.profile-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.profile-form input[type="text"] {
+  width: 100%;
+}
+
+.profile-form button {
+  background: var(--bg-surface);
+}
+
+.profile-help {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.avatar-picker {
+  position: relative; /* keeps the invisible radios from scrolling the page */
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.avatar-picker legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.avatar-option {
+  display: grid;
+  place-items: center;
+  min-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  background: var(--bg-surface);
+  border: 2px solid var(--stroke-black);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.avatar-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.avatar-option:hover {
+  background: color-mix(in srgb, var(--ui-yellow) 40%, var(--bg-surface));
+}
+
+.avatar-option:has(:checked) {
+  background: var(--ui-yellow);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.avatar-option:has(:focus-visible) {
+  outline: 3px solid var(--stroke-black);
+  outline-offset: 2px;
+}
+
+.profile-error,
+.profile-saved {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.profile-error {
+  color: #a8261d; /* --ui-red is too light for small text */
+}
+
+.profile-saved {
+  color: #2f6b32;
+}
+
+/* lobby */
+.profile-details summary {
+  padding: 0.35rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.profile-details summary:focus-visible {
+  outline: 3px solid var(--stroke-black);
+  outline-offset: 3px;
+}
+
+.profile-details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+/* in-game dialog */
+.profile-dialog {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--text-primary);
+}
+
+.profile-dialog::backdrop {
+  background: rgb(26 26 27 / 55%);
+}
+
+.profile-dialog .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.profile-dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.profile-dialog .bar button {
+  padding: 0.25rem 0.6rem;
+  background: var(--bg-surface);
+  box-shadow: none;
+}
+
+.profile-dialog .profile-saved {
+  display: none; /* it closes on save */
+}
