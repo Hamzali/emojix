@@ -407,3 +407,33 @@ func TestGuess_SolverWhoLeftDoesNotEndTheTurn(t *testing.T) {
 		t.Errorf("all active guessers are done: err = %v, want ErrTurnOver", err)
 	}
 }
+
+// A player who disconnects must not leave an action half done: what is stored
+// is also announced, and the game moves on.
+func TestActionsFinishAfterDisconnect(t *testing.T) {
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	tb := newTable(t, "Heat")
+	if err := tb.uc.JoinGame(gone, tb.gameID, "dan"); err != nil {
+		t.Errorf("join: %v", err)
+	}
+	if err := tb.uc.PickWord(gone, tb.gameID, "ann", "w"); err != nil {
+		t.Errorf("pick: %v", err)
+	}
+	if err := tb.uc.Message(gone, tb.gameID, "bob", "hello"); err != nil {
+		t.Errorf("message: %v", err)
+	}
+	if correct, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); err != nil || !correct {
+		t.Errorf("guess: correct=%v err=%v", correct, err)
+	}
+	if _, err := tb.uc.InitGame(gone, "eve", "l"); err != nil {
+		t.Errorf("new game: %v", err)
+	}
+	for range 100 {
+		if tb.published.Load() == 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Errorf("%d chat lines published, want the message and the guess", tb.published.Load())
+}

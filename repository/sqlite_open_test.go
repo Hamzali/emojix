@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -172,5 +173,48 @@ func TestGameTimestampsRoundTrip(t *testing.T) {
 	}
 	if d := time.Since(got.UpdatedAt); d < 0 || d > time.Minute {
 		t.Errorf("updated_at read back as %v", got.UpdatedAt)
+	}
+}
+
+// Players leave pages mid-request all the time. modernc.org/sqlite v1.34.4 could
+// keep a lock forever when that cancelled a query, so every later write failed.
+func TestWritesWorkAfterCancelledRequests(t *testing.T) {
+	db := newFileDB(t, "cancel.db")
+	seedGame(t, db)
+	uows := NewUnitOfWorkFactory(db)
+	games := NewGameRepository(db)
+	for range 200 {
+		if _, err := games.SendMessage(context.Background(), "g1", "t1", "u1", "hello"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var wg sync.WaitGroup
+	stop := time.Now().Add(time.Second)
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; time.Now().Before(stop); i++ {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Duration(rand.IntN(400))*time.Microsecond)
+				if i%2 == 0 {
+					_, _ = games.GetMessages(ctx, "g1")
+				} else if uow, err := uows.New(ctx); err == nil {
+					_, _ = uow.GameRepository().GetScores(ctx, "g1")
+					_ = uow.GameRepository().EndTurn(ctx, "t1")
+					_ = uow.Commit()
+					_ = uow.Rollback()
+				}
+				cancel()
+			}
+		}()
+	}
+	wg.Wait()
+
+	// A stuck lock may sit on any pooled connection, so try more than one write.
+	for i := range 20 {
+		if _, err := games.SendMessage(context.Background(), "g1", "t1", "u1", "after"); err != nil {
+			t.Fatalf("write %d after the cancelled ones: %v", i, err)
+		}
 	}
 }
