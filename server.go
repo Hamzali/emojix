@@ -53,6 +53,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/again", e.PlayAgain)
 	mux.HandleFunc("GET /game/{id}/sse", e.longLived(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
+	mux.HandleFunc("POST /profile", e.UpdateProfile)
 	mux.HandleFunc("GET /", e.Index)
 	return mux
 }
@@ -66,11 +67,10 @@ func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 
 const userIdCookieKey = "userid"
 
-const nicknameCookieKey = "nickname"
-
 type Session struct {
 	UserID   string
 	Nickname string
+	Avatar   string
 }
 
 func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session, error) {
@@ -91,15 +91,9 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 		return Session{}, err
 	}
 
-	nicknameCookie, err := r.Cookie(nicknameCookieKey)
-	if err != nil {
-		redirectToInit()
-		return Session{}, err
-	}
-
 	// Cookies can outlive the DB (common when resetting local state). If the
 	// user row is gone, force a fresh /init instead of failing later with an FK error.
-	_, err = e.emojixUsecase.GetUser(r.Context(), userIdCookie.Value)
+	user, err := e.emojixUsecase.GetUser(r.Context(), userIdCookie.Value)
 	if err != nil {
 		redirectToInit()
 		return Session{}, err
@@ -107,7 +101,8 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 
 	return Session{
 		UserID:   userIdCookie.Value,
-		Nickname: nicknameCookie.Value,
+		Nickname: user.Nickname,
+		Avatar:   user.Avatar,
 	}, nil
 }
 
@@ -127,11 +122,9 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 
 	// Reuse a still-valid session instead of minting a new user every visit.
 	if userIDCookie, err := r.Cookie(userIdCookieKey); err == nil {
-		if _, err := r.Cookie(nicknameCookieKey); err == nil {
-			if _, err := e.emojixUsecase.GetUser(r.Context(), userIDCookie.Value); err == nil {
-				http.Redirect(w, r, fromUrl, http.StatusFound)
-				return
-			}
+		if _, err := e.emojixUsecase.GetUser(r.Context(), userIDCookie.Value); err == nil {
+			http.Redirect(w, r, fromUrl, http.StatusFound)
+			return
 		}
 	}
 
@@ -142,7 +135,6 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Add("Set-Cookie", setCookie(userIdCookieKey, user.ID))
-	w.Header().Add("Set-Cookie", setCookie(nicknameCookieKey, user.Nickname))
 
 	http.Redirect(w, r, fromUrl, http.StatusFound)
 }
@@ -160,7 +152,13 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = e.view.renderIndexPage(w, IndexPageViewParam{Title: "Emojix!", Nickname: session.Nickname, Lists: lists, Rounds: roundChoices()})
+	err = e.view.renderIndexPage(w, IndexPageViewParam{
+		Title:    "Emojix!",
+		Nickname: session.Nickname,
+		Lists:    lists,
+		Rounds:   roundChoices(),
+		Profile:  newProfileViewParam(session.Nickname, session.Avatar),
+	})
 	if err != nil {
 		e.handleError(w, err, "failed to render template")
 		return
@@ -246,7 +244,8 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A final screen refreshes itself when the rematch is created: take it there.
-	if gameState.Finished && gameState.NextGameID != "" && r.Header.Get("HX-Request") != "" {
+	// Not when it only redraws the names ("final" is the id of that element).
+	if gameState.Finished && gameState.NextGameID != "" && r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Trigger") != "final" {
 		w.Header().Set("HX-Redirect", "/game/"+gameState.NextGameID)
 		return
 	}
@@ -254,6 +253,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
+		NamesVersion:      namesVersion(gameState),
 		TurnID:            gameState.TurnID,
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
@@ -265,6 +265,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		IsTeller:          gameState.IsTeller,
 		TellerNickname:    gameState.TellerNickname,
+		TellerAvatar:      gameState.TellerAvatar,
 		LetterCount:       gameState.LetterCount,
 		WordCount:         gameState.WordCount,
 		WordOptions:       gameState.WordOptions,
@@ -278,6 +279,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Standings:         gameState.Standings,
 		Spectator:         gameState.Spectator,
 		NextGameID:        gameState.NextGameID,
+		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {
@@ -311,6 +313,7 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msg := model.GameStateMessage{Me: true, Content: content, Nickname: session.Nickname}
+	e.signMessage(r, gameID, session.UserID, &msg)
 	err = e.view.renderGameMsg(w, msg)
 	if err != nil {
 		e.handleError(w, err, "failed to render")
@@ -332,6 +335,10 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 	err = e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID)
 	// Late or double clicks are no failure: just show how the game went on.
 	if err != nil && !errors.Is(err, usecase.ErrPickTooLate) && !errors.Is(err, usecase.ErrAlreadyPicked) {
+		if r.Header.Get("HX-Request") != "" {
+			e.rejectInput(w, err, "failed to pick word")
+			return
+		}
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
@@ -363,9 +370,10 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
+	e.signMessage(r, gameID, session.UserID, &msg)
 	if correct {
 		w.Header().Set("Hx-Trigger", "guessed")
-		msg.Content = usecase.GotItMessage(session.Nickname)
+		msg.Content = usecase.GotItMessage(msg.Nickname)
 		msg.IsSystem = true
 	} else {
 		w.Header().Set("Hx-Trigger", "wrongguess")
@@ -487,9 +495,14 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 
 	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notifType string, data string) error {
 		if notifType == usecase.SyncEvent {
-			missed, stale := e.checkPage(r, gameID, userID)
+			missed, stale, renamed := e.checkPage(r, gameID, userID)
 			if stale {
 				return sendSseMsg("resync", "")
+			}
+			if renamed {
+				if err := sendSseMsg((&usecase.ProfileNotification{}).GetType(), ""); err != nil {
+					return err
+				}
 			}
 			for _, m := range missed {
 				if err := sendGameMsg(m); err != nil {
@@ -506,13 +519,15 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 
-			return sendGameMsg(model.GameStateMessage{
+			msg := model.GameStateMessage{
 				ID:       msgNotif.ID,
 				Me:       userID == msgNotif.UserID,
 				Nickname: msgNotif.Nickname,
 				Content:  msgNotif.Content,
 				IsSystem: msgNotif.IsSystem,
-			})
+			}
+			e.signMessage(r, gameID, msgNotif.UserID, &msg)
+			return sendGameMsg(msg)
 		}
 
 		err := sendSseMsg(notifType, data)

@@ -161,6 +161,7 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	if err != nil {
 		return state, err
 	}
+	players = withDisplayNames(players)
 	state.Spectator = e.isPlayerInGame(currentUserID, players) != nil
 
 	scores, err := e.gameRepo.GetScores(ctx, game.ID)
@@ -180,17 +181,15 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 // chatLines turns stored messages into what currentUserID sees, oldest first.
 func chatLines(messages []model.Message, scores []model.Score, players []model.Player, currentUserID string) []model.GameStateMessage {
 	correct := correctGuesses(messages, scores)
-	nicknames := map[string]string{} // including players who left
-	for _, p := range players {
-		nicknames[p.ID] = p.Nickname
-	}
 	lines := []model.GameStateMessage{}
 	for _, msg := range messages {
+		author, _ := findPlayer(players, msg.PlayerID) // includes players who left
 		line := model.GameStateMessage{
 			ID:       msg.ID,
 			Me:       msg.PlayerID == currentUserID,
 			Content:  msg.Content,
-			Nickname: nicknames[msg.PlayerID],
+			Nickname: author.Nickname,
+			Avatar:   author.Avatar,
 			IsSystem: correct[msg.ID],
 		}
 		if line.IsSystem {

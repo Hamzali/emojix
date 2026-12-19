@@ -62,15 +62,17 @@ func TestNewGame_Rounds(t *testing.T) {
 
 func TestFinalScreen(t *testing.T) {
 	final := model.GameState{GameID: "g1", Finished: true, Standings: []model.Standing{
-		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Me: true, Score: 35}, Rank: 1, Winner: true},
+		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Avatar: "🦊", Me: true, Score: 35}, Rank: 1, Winner: true},
 		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Bob", Score: 25}, Rank: 2},
 	}}
+	trigger := ""
 	get := func(gs model.GameState, htmx bool) *httptest.ResponseRecorder {
 		uc := newMockUsecase()
 		uc.GameStateFn = func(context.Context, string, string) (model.GameState, error) { return gs, nil }
 		r := setGameID(withSession(newReq("GET", "/game/g1", nil), "u1", "nick"), "g1")
 		if htmx {
 			r.Header.Set("HX-Request", "true")
+			r.Header.Set("HX-Trigger", trigger)
 		}
 		w := httptest.NewRecorder()
 		newServer(uc, nil).renderWith(NewHTMLView()).Game(w, r)
@@ -79,7 +81,7 @@ func TestFinalScreen(t *testing.T) {
 	const again, chat, guess = `action="/game/g1/again"`, `id="chat-input"`, `id="guess-input"`
 
 	page := get(final, false).Body.String()
-	for _, want := range []string{"Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
+	for _, want := range []string{"🦊 Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("player's final screen lacks %q", want)
 		}
@@ -107,6 +109,10 @@ func TestFinalScreen(t *testing.T) {
 	}
 	if got := get(rematch, true).Header().Get("HX-Redirect"); got != "/game/g2" {
 		t.Errorf("open final screen goes to %q, want /game/g2", got)
+	}
+	trigger = "final"
+	if got := get(rematch, true).Header().Get("HX-Redirect"); got != "" {
+		t.Errorf("redrawing the names leads away to %q", got)
 	}
 }
 

@@ -20,10 +20,10 @@ func newServer(uc *MockEmojixUsecase, view *MockView) *webServer {
 	return &webServer{view: view, emojixUsecase: uc}
 }
 
-// withSession returns r with both session cookies set.
-func withSession(r *http.Request, userID, nickname string) *http.Request {
+// withSession returns r with the session cookie set. The nickname comes from
+// the DB (GetUserFn), so the last argument is only a label for the reader.
+func withSession(r *http.Request, userID, _ string) *http.Request {
 	r.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: userID})
-	r.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: nickname})
 	return r
 }
 
@@ -156,16 +156,12 @@ func TestInitSession_SetsCookiesAndRedirects(t *testing.T) {
 		t.Errorf("Location = %q, want /game/x", loc)
 	}
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1: %v", len(cookies), cookies)
 	}
 	wantUserID := "userid=u1; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
-	wantNick := "nickname=sillyCat; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
 	if cookies[0] != wantUserID {
 		t.Errorf("Set-Cookie[0] = %q, want %q", cookies[0], wantUserID)
-	}
-	if cookies[1] != wantNick {
-		t.Errorf("Set-Cookie[1] = %q, want %q", cookies[1], wantNick)
 	}
 }
 
@@ -214,8 +210,8 @@ func TestInitSession_StaleSession_CreatesNewUser(t *testing.T) {
 		t.Fatalf("InitUserCalls = %d, want 1", uc.InitUserCalls)
 	}
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2: %v", len(cookies), cookies)
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1: %v", len(cookies), cookies)
 	}
 	if cookies[0] != "userid=fresh; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" {
 		t.Errorf("Set-Cookie[0] = %q", cookies[0])
@@ -253,8 +249,8 @@ func TestInitSession_ProdSetsSecureCookie(t *testing.T) {
 	srv.InitSession(w, r)
 
 	cookies := w.Header()["Set-Cookie"]
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie entries = %d, want 2", len(cookies))
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie entries = %d, want 1", len(cookies))
 	}
 	for _, c := range cookies {
 		if !strings.HasSuffix(c, "; Secure") {
@@ -1009,7 +1005,6 @@ func TestRouting_SmokeTest(t *testing.T) {
 	// /game/join?game-id=g1 (query-id variant) with session cookies — expect 302.
 	req, _ := http.NewRequest("GET", ts.URL+"/game/join?game-id=g1", nil)
 	req.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	req.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "nick"})
 	resp2, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("GET /game/join: %v", err)

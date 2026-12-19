@@ -1,5 +1,6 @@
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/index.css" />
+  <link rel="stylesheet" href="/static/style/profile.css" />
 {{ end }}
 
 {{ define "base" }}
@@ -12,11 +13,22 @@
 
     <main class="content">
       <div class="window lobby">
-        <div class="bar">
-          Welcome, <em>{{ .Nickname }}</em>
+        <div
+          class="bar"
+          hx-get="/"
+          hx-trigger="profilesaved from:body"
+          hx-select=".bar"
+          hx-swap="outerHTML"
+        >
+          Welcome, <span class="avatar" aria-hidden="true">{{ .Profile.Avatar }}</span> <em><bdi>{{ .Nickname }}</bdi></em>
         </div>
 
         <div class="window-content">
+          <details class="profile-details">
+            <summary>Change name or avatar</summary>
+            {{ template "profile-form" .Profile }}
+          </details>
+
           <form method="post" action="/game/new" class="lobby-form">
             <div class="field">
               <label for="list-id">Word list</label>

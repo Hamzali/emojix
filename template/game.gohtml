@@ -1,5 +1,6 @@
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/game.css" />
+  <link rel="stylesheet" href="/static/style/profile.css" />
 {{ end }}
 
 {{ define "base" }}
@@ -8,7 +9,7 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&after={{ .LastMessageID }}"{{ end }}>
+  <div class="root{{ if .Finished }} is-over{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -21,11 +22,19 @@
         >
           Copy link
         </button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          aria-haspopup="dialog"
+          onclick="document.getElementById('profile-dialog').showModal()"
+        >
+          Edit me
+        </button>
       </div>
       <section
         class="players"
         hx-get="/game/{{ .GameID }}/leaderboard"
-        hx-trigger="sse:left,sse:join,sse:guessed,sse:msg,guessed from:body"
+        hx-trigger="sse:left,sse:join,sse:guessed,sse:msg,sse:profile,guessed from:body"
       >
         {{ template "leaderboard" . }}
       </section>
@@ -71,18 +80,34 @@
             <p class="pick-prompt">Pick a word to tell</p>
             <div class="word-options">
               {{ range .WordOptions }}
-                <form method="post" action="/game/{{ $.GameID }}/pick">
+                {{/* Not a page load: the name editor outside .root must survive. The
+                     answer redirects to the game, which redraws .root. */}}
+                <form
+                  method="post"
+                  action="/game/{{ $.GameID }}/pick"
+                  hx-post="/game/{{ $.GameID }}/pick"
+                  hx-select=".root"
+                  hx-target="closest .root"
+                  hx-swap="outerHTML"
+                >
                   <input type="hidden" name="word-id" value="{{ .ID }}" />
                   <button type="submit" class="word-option">
                     <span class="word-option-text">{{ .Word }}</span>
                     <span class="word-option-hint">{{ .Hint }}</span>
                   </button>
+                  <span class="guess-flash" aria-live="polite" hidden></span>
                 </form>
               {{ end }}
             </div>
           {{ else }}
             {{ if .TellerNickname }}
-              <p class="pick-wait">Waiting for {{ .TellerNickname }}…</p>
+              <p
+                class="pick-wait pick-wait-teller"
+                hx-get="/game/{{ .GameID }}"
+                hx-trigger="sse:profile"
+                hx-select=".pick-wait-teller"
+                hx-swap="outerHTML"
+              >Waiting for <span class="avatar" aria-hidden="true">{{ .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>…</p>
             {{ else }}
               <p class="pick-wait">Waiting for the teller to pick a word</p>
             {{ end }}
@@ -232,6 +257,9 @@
         const root = document.currentScript.closest(".root");
         if (!root) return;
 
+        // The pick timer is running: don't let the name editor cover the words.
+        if (root.querySelector(".word-option")) document.getElementById("profile-dialog")?.close();
+
         const btn = root.querySelector("#copy-game-id");
         if (btn) {
           const label = btn.textContent;
@@ -358,4 +386,21 @@
       }
     </script>
   </div>
+
+  {{/* Outside .root, which is replaced on every turn change: typing survives. */}}
+  <dialog
+    id="profile-dialog"
+    class="window profile-dialog"
+    aria-labelledby="profile-dialog-title"
+    hx-on:profilesaved="this.close()"
+    onclose="this.querySelector('#profile-error')?.remove(); this.querySelector('#profile-nickname').removeAttribute('aria-invalid')"
+  >
+    <div class="bar">
+      <h2 id="profile-dialog-title">Your name and avatar</h2>
+      <button type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+    </div>
+    <div class="window-content">
+      {{ template "profile-form" .Profile }}
+    </div>
+  </dialog>
 {{ end }}

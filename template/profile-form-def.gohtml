@@ -1,0 +1,64 @@
+{{ define "profile-form" }}
+  <form
+    class="profile-form"
+    method="post"
+    action="/profile"
+    hx-post="/profile"
+    hx-swap="outerHTML"
+    oninput="this.querySelector('.profile-pending')?.remove()"
+    hx-on::load="this.querySelector('[role=status], [role=alert]')?.scrollIntoView({ block: 'nearest' })"
+    hx-on::before-swap="if (event.detail.xhr.status >= 400 && event.detail.xhr.status < 500) event.detail.shouldSwap = true"
+  >
+    <div class="field">
+      <label for="profile-nickname">Nickname</label>
+      <input
+        type="text"
+        id="profile-nickname"
+        name="nickname"
+        value="{{ .Nickname }}"
+        dir="auto"
+        required
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="profile-nickname-help{{ if .Error }} profile-error{{ end }}"
+        {{ if .Error }}aria-invalid="true" autofocus{{ end }}
+      />
+      <span class="profile-help" id="profile-nickname-help">Up to {{ .MaxLength }} characters</span>
+      {{/* Up here so a phone keyboard does not cover them. */}}
+      {{ if .Error }}<p class="profile-error" id="profile-error" role="alert">{{ .Error }}</p>{{ end }}
+      {{ if .Pending }}
+        {{/* Sends the form again until the turn is over (204 = not yet). Editing
+             the form removes this, so a half-typed name is never sent. */}}
+        <p
+          class="profile-pending"
+          role="status"
+          hx-post="/profile"
+          hx-vals='{"pending": "1"}'
+          hx-trigger="every 1s"
+          hx-target="closest form"
+        >Looks good! This is saved by itself when the turn ends. You can close this and keep playing.</p>
+      {{ end }}
+      {{ if .Saved }}<p class="profile-saved" role="status">Saved</p>{{ end }}
+    </div>
+    <fieldset class="avatar-picker">
+      <legend>Avatar</legend>
+      <div class="avatar-grid">
+        {{ range .Avatars }}
+          <label class="avatar-option" title="{{ .Label }}">
+            <input
+              type="radio"
+              id="avatar-{{ .Label }}"
+              name="avatar"
+              value="{{ .Emoji }}"
+              aria-label="{{ .Label }}"
+              required
+              {{ if eq .Emoji $.Avatar }}checked{{ end }}
+            />
+            <span aria-hidden="true">{{ .Emoji }}</span>
+          </label>
+        {{ end }}
+      </div>
+    </fieldset>
+    <button type="submit" id="profile-save">Save</button>
+  </form>
+{{ end }}

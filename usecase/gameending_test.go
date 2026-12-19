@@ -237,8 +237,8 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 		s := g.state("bob")
 		// ann told twice and guessed once, bob the other way round.
 		want := []model.Standing{
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Me: true, Score: 35}, Rank: 1, Winner: true},
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Score: 25}, Rank: 2},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 35}, Rank: 1, Winner: true},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 25}, Rank: 2},
 		}
 		if !s.Finished || s.Spectator || fmt.Sprint(s.Standings) != fmt.Sprint(want) {
 			t.Errorf("%s: finished=%v spectator=%v standings=%+v, want %+v", when, s.Finished, s.Spectator, s.Standings, want)

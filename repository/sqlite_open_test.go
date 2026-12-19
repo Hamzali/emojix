@@ -34,7 +34,7 @@ func newFileDB(t *testing.T, name string) *sql.DB {
 func seedGame(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, q := range []string{
-		"INSERT INTO users VALUES ('u1', 'Ada', 1, 1)",
+		"INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'Ada', 1, 1)",
 		"INSERT INTO games (id, created_at, updated_at) VALUES ('g1', 1, 1)",
 		"INSERT INTO game_turns (id, game_id, teller_id, option_a, option_b, option_c, created_at) VALUES ('t1', 'g1', 'u1', '', '', '', 1)",
 	} {

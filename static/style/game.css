@@ -567,6 +567,10 @@
 }
 
 /* ── final screen ─────────────────────────────────────── */
+#final {
+  display: contents; /* only there to be redrawn */
+}
+
 .final-title {
   margin: 0;
   font-size: clamp(1.6rem, 6vw, 2.6rem);

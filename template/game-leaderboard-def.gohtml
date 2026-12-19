@@ -4,10 +4,11 @@
     {{ range .Leaderboard }}
       <li class="player{{ if .Me }} is-me{{ end }}{{ if .GuessedWord }} is-guessed{{ end }}{{ if .IsTeller }} is-teller{{ end }}">
         <span class="player-name">
+          <span class="avatar" aria-hidden="true">{{ .Avatar }}</span>
           {{ if .Me }}
-            <strong>{{ .Nickname }}</strong>
+            <strong class="player-nick"><bdi>{{ .Nickname }}</bdi></strong>
           {{ else }}
-            {{ .Nickname }}
+            <bdi class="player-nick">{{ .Nickname }}</bdi>
           {{ end }}
           {{ if .IsTeller }}<span class="teller-badge">teller</span>{{ end }}
         </span>

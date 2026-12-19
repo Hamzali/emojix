@@ -7,11 +7,14 @@ import (
 
 type UserCreateOrUpdateParams struct {
 	Nickname string
+	Avatar   string
 }
 
 type UserRepository interface {
 	FindByID(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error
+	// GameIDs returns every game the user ever joined.
+	GameIDs(ctx context.Context, userID string) ([]string, error)
 }
 
 type AddTurnParams struct {

@@ -41,7 +41,7 @@ func headline(standings []model.Standing) string {
 	var winners []string
 	for _, s := range standings {
 		if s.Winner {
-			winners = append(winners, s.Nickname)
+			winners = append(winners, strings.TrimSpace(s.Avatar+" "+s.Nickname))
 		}
 	}
 	const shown = 3

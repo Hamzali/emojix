@@ -59,3 +59,39 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 		t.Errorf("rematch of an unknown game: status %d, want 404", code)
 	}
 }
+
+func TestFinalScreen_FollowsRenames(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute})
+	ann, bob := w.player(), w.player()
+	ann.rename("Ada", "🦊")
+	bob.rename("Ada", "🐸")
+	_, game, _ := ann.do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {"1"}})
+	ann.game = game
+	bob.join(game)
+	live := ann.connect(ann.page())
+	live.next("gameover")
+
+	page := ann.page()
+	for _, want := range []string{"🦊</span> <bdi>Ada</bdi> (you)", "🐸</span> <bdi>Ada (2)</bdi>", "Edit me", `hx-trigger="sse:profile"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("final screen lacks %s", want)
+		}
+	}
+	live = ann.connect(page)
+
+	// No lock and no reserved names once the game is over.
+	w.db.Exec("UPDATE game_turns SET ended_at = NULL, created_at = ?", time.Now().Add(time.Hour).UnixMicro())
+	ann.rename("Zoë", "🐼")
+	bob.rename("Zoë", "🐸")
+	live.next("profile")
+	if page := ann.page(); !strings.Contains(page, "🐼</span> <bdi>Zoë</bdi> (you)") || !strings.Contains(page, "<bdi>Zoë (2)</bdi>") {
+		t.Error("final screen does not show the new names")
+	}
+
+	// A rename missed while loading redraws the names, not the page.
+	events := ann.connect(page)
+	events.next("init")
+	if e := <-events.events; e.typ != "profile" {
+		t.Errorf("got %q, want profile", e.typ)
+	}
+}
