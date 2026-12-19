@@ -88,7 +88,7 @@ func TestServe_bootsFromNothingAndKeepsDataOnRestart(t *testing.T) {
 	if _, err := db.Exec(`
 		UPDATE words SET word = 'Edited' WHERE id = 'a01';
 		INSERT INTO words (id, list_id, word, hint) VALUES ('mine', 'action', 'Mine', '');
-		INSERT INTO users VALUES ('u1', 'ann', 1, 1);`); err != nil {
+		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'ann', 1, 1);`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -120,7 +120,7 @@ func TestServe_upgradesOldDatabaseWithData(t *testing.T) {
 	if _, err := db.Exec(string(schema) + `
 		CREATE TABLE migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
 		INSERT INTO migrations VALUES ('` + first + `', 'then');
-		INSERT INTO users VALUES ('u1', 'ann', 1, 1);
+		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'ann', 1, 1);
 		INSERT INTO games VALUES ('g1', 1, 1);
 		INSERT INTO words VALUES ('old', 'Old', 'x');
 		INSERT INTO game_turns VALUES ('t1', 'g1', 'old', 1);
@@ -167,7 +167,7 @@ func TestMigrateWaitsForLockedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec("INSERT INTO users VALUES ('u1', 'ann', 1, 1)"); err != nil {
+	if _, err := tx.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'ann', 1, 1)"); err != nil {
 		t.Fatal(err)
 	}
 	time.AfterFunc(200*time.Millisecond, func() { _ = tx.Commit() })

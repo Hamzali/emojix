@@ -17,6 +17,7 @@ var (
 	ErrNicknameEmpty    = errors.New("Type a nickname first.")
 	ErrNicknameTooLong  = fmt.Errorf("Keep your nickname to %d characters or fewer.", MaxNicknameLength)
 	ErrNicknameInvalid  = errors.New("Your nickname has a hidden or unsupported character. Try retyping it.")
+	ErrNicknameNumbered = errors.New("A number in brackets at the end is for repeated names. Leave it out.")
 	ErrNicknameReserved = errors.New("“Got it” is reserved for correct guesses. Pick another nickname.")
 )
 
@@ -28,11 +29,17 @@ const (
 	zwnj          = '\u200c'
 	zwj           = '\u200d'
 	emojiSelector = '\ufe0f'
-	blankBraille  = '\u2800' // a "symbol" to Unicode, but draws nothing
 )
+
+// blankSymbols are symbols to Unicode, but draw nothing of their own: blank
+// braille, null notehead, object replacement.
+const blankSymbols = "\u2800\U0001d159\ufffc"
 
 // reservedNickname matches names that would read like a GotItMessage line.
 var reservedNickname = regexp.MustCompile(`(?i)\bgot[^\pL\pN]*it\b`)
+
+// numberedNickname matches the suffix withDisplayNames gives repeated names.
+var numberedNickname = regexp.MustCompile(`[(（]\s*\pN+\s*[)）]$`)
 
 // joiningScripts need ZWJ/ZWNJ for correct spelling.
 var joiningScripts = []*unicode.RangeTable{
@@ -74,7 +81,7 @@ func CleanNickname(name string) (string, error) {
 			if !unicode.In(prev, unicode.S, unicode.P, unicode.Nd) {
 				return "", ErrNicknameInvalid
 			}
-		case !unicode.IsPrint(r), r == blankBraille,
+		case !unicode.IsPrint(r), strings.ContainsRune(blankSymbols, r),
 			unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
 			return "", ErrNicknameInvalid
 		case unicode.IsMark(r):
@@ -92,6 +99,9 @@ func CleanNickname(name string) (string, error) {
 	}
 	if reservedNickname.MatchString(name) {
 		return "", ErrNicknameReserved
+	}
+	if numberedNickname.MatchString(name) {
+		return "", ErrNicknameNumbered
 	}
 	return name, nil
 }

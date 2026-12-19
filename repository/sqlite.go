@@ -135,8 +135,8 @@ func (r *sqliteUserRepository) CreateOrUpdate(ctx context.Context, id string, pa
 	return nil
 }
 
-func (r *sqliteUserRepository) ActiveGameIDs(ctx context.Context, userID string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT game_id FROM players WHERE player_id = ? AND state = ?", userID, model.ActivePlayerState)
+func (r *sqliteUserRepository) GameIDs(ctx context.Context, userID string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT DISTINCT game_id FROM players WHERE player_id = ?", userID)
 	if err != nil {
 		return nil, err
 	}

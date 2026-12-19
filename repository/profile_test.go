@@ -37,9 +37,9 @@ func TestUserProfile(t *testing.T) {
 	mustExec("INSERT INTO games (id, created_at, updated_at) VALUES ('g1', 1, 1), ('g2', 1, 1), ('g3', 1, 1)")
 	mustExec(`INSERT INTO players (game_id, player_id, state, joined_at) VALUES
 		('g1', 'u1', 'active', 1), ('g2', 'u1', 'inactive', 1), ('g3', 'old', 'active', 1)`)
-	ids, err := repo.ActiveGameIDs(ctx, "u1")
-	if err != nil || !slices.Equal(ids, []string{"g1"}) {
-		t.Errorf("ActiveGameIDs = %v, %v; want [g1]", ids, err)
+	ids, err := repo.GameIDs(ctx, "u1")
+	if err != nil || !slices.Equal(ids, []string{"g1", "g2"}) {
+		t.Errorf("GameIDs = %v, %v; want [g1 g2]", ids, err)
 	}
 	players, err := NewGameRepository(db).GetPlayers(ctx, "g1")
 	if err != nil || len(players) != 1 || players[0].Avatar != "🐸" {

@@ -14,35 +14,50 @@ import (
 	"time"
 )
 
-func TestUpdateProfile(t *testing.T) {
-	now := time.Now()
+// profileFixture is a user "u1" (Old 🙂) who once joined game g1.
+type profileFixture struct {
+	turn    model.GameTurn
+	turnErr error
+	scores  []model.Score
+	players []model.Player
+}
 
-	// setup returns a usecase for a user seated in game g1 with the given turn.
-	setup := func(turn model.GameTurn, turnErr error) (usecase.EmojixUsecase, *repotest.MockUserRepository, chan string) {
-		mur := &repotest.MockUserRepository{
-			CreateOrUpdateMock: func(_ context.Context, id string, p repository.UserCreateOrUpdateParams) error {
-				if id != "u1" || p.Nickname != "Ada L" || p.Avatar != "🦊" {
-					t.Errorf("saved %q %+v", id, p)
-				}
-				return nil
-			},
-			ActiveGameIDsMock: func(context.Context, string) ([]string, error) { return []string{"g1"}, nil },
-		}
-		mgr := &repotest.MockGameRepository{
-			GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return turn, turnErr },
-		}
-		published := make(chan string, 1)
-		mgn := &servicetest.MockGameNotifier{
-			PubAllMock: func(gameID string, n service.GameNotification) { published <- gameID + " " + n.GetType() },
-		}
-		uc := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
-		return uc, mur, published
+func (f profileFixture) update(t *testing.T, name, avatar string) (saved *repository.UserCreateOrUpdateParams, published chan string, err error) {
+	t.Helper()
+	mur := &repotest.MockUserRepository{
+		FindByIDMock: func(_ context.Context, id string) (model.User, error) {
+			return model.User{ID: id, Nickname: "Old", Avatar: "🙂"}, nil
+		},
+		CreateOrUpdateMock: func(_ context.Context, _ string, p repository.UserCreateOrUpdateParams) error {
+			saved = &p
+			return nil
+		},
+		GameIDsMock: func(context.Context, string) ([]string, error) { return []string{"g1"}, nil },
 	}
+	mgr := &repotest.MockGameRepository{
+		GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return f.turn, f.turnErr },
+		GetScoresMock:     func(context.Context, string) ([]model.Score, error) { return f.scores, nil },
+		GetPlayersMock:    func(context.Context, string) ([]model.Player, error) { return f.players, nil },
+	}
+	published = make(chan string, 1)
+	mgn := &servicetest.MockGameNotifier{
+		PubAllMock: func(gameID string, n service.GameNotification) { published <- gameID + " " + n.GetType() },
+	}
+	uc := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
+	err = uc.UpdateProfile(context.Background(), "u1", name, avatar)
+	return saved, published, err
+}
+
+func TestUpdateProfile(t *testing.T) {
+	noTurn := profileFixture{turnErr: sql.ErrNoRows}
 
 	t.Run("saves the cleaned name and tells every game", func(t *testing.T) {
-		uc, _, published := setup(model.GameTurn{}, sql.ErrNoRows)
-		if err := uc.UpdateProfile(context.Background(), "u1", " Ada   L ", "🦊"); err != nil {
+		saved, published, err := noTurn.update(t, " Ada   L ", "🦊")
+		if err != nil {
 			t.Fatal(err)
+		}
+		if saved == nil || saved.Nickname != "Ada L" || saved.Avatar != "🦊" {
+			t.Errorf("saved %+v", saved)
 		}
 		select {
 		case got := <-published:
@@ -51,6 +66,18 @@ func TestUpdateProfile(t *testing.T) {
 			}
 		case <-time.After(time.Second):
 			t.Fatal("other players were not told")
+		}
+	})
+
+	t.Run("no change saves and publishes nothing", func(t *testing.T) {
+		saved, published, err := noTurn.update(t, " Old ", "🙂")
+		if err != nil || saved != nil {
+			t.Errorf("saved %+v, err %v", saved, err)
+		}
+		select {
+		case got := <-published:
+			t.Errorf("published %q", got)
+		case <-time.After(50 * time.Millisecond):
 		}
 	})
 
@@ -64,35 +91,61 @@ func TestUpdateProfile(t *testing.T) {
 			{"Ada", "", usecase.ErrInvalidAvatar},
 			{"Ada", "<script>", usecase.ErrInvalidAvatar},
 		} {
-			uc, mur, _ := setup(model.GameTurn{}, sql.ErrNoRows)
-			if err := uc.UpdateProfile(context.Background(), "u1", tc.name, tc.avatar); !errors.Is(err, tc.want) {
-				t.Errorf("%q %q: err = %v, want %v", tc.name, tc.avatar, err, tc.want)
-			}
-			if mur.CreateOrUpdateCalled {
-				t.Errorf("%q %q: saved invalid profile", tc.name, tc.avatar)
+			saved, _, err := noTurn.update(t, tc.name, tc.avatar)
+			if !errors.Is(err, tc.want) || saved != nil {
+				t.Errorf("%q %q: err = %v, want %v; saved %+v", tc.name, tc.avatar, err, tc.want, saved)
 			}
 		}
 	})
 
-	// The teller may only send emoji; a rename would be a way to write the word.
-	t.Run("teller cannot rename while telling", func(t *testing.T) {
+	t.Run("whoever knows the running word is locked, seated or not", func(t *testing.T) {
+		now := time.Now()
 		pick, turn := usecase.DefaultTimings.Pick, usecase.DefaultTimings.Turn
+		running := model.GameTurn{ID: "t2", TellerID: "u2", WordID: "w", StartedAt: now}
 		for name, tc := range map[string]struct {
-			turn model.GameTurn
-			want error
+			fixture profileFixture
+			want    error
 		}{
-			"picking":     {model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}, usecase.ErrTellerProfile},
-			"telling":     {model.GameTurn{TellerID: "u1", WordID: "w", CreatedAt: now.Add(-turn), StartedAt: now.Add(-turn / 2)}, usecase.ErrTellerProfile},
-			"turn over":   {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}, nil},
-			"pick missed": {model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}, nil},
-			"guesser":     {model.GameTurn{TellerID: "u2", WordID: "w", StartedAt: now}, nil},
+			"picking":       {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}}, usecase.ErrProfileLocked},
+			"telling":       {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", CreatedAt: now.Add(-turn), StartedAt: now.Add(-turn / 2)}}, usecase.ErrProfileLocked},
+			"solved":        {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t2"}}}, usecase.ErrProfileLocked},
+			"turn over":     {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}}, nil},
+			"pick missed":   {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}}, nil},
+			"still at it":   {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u3", TurnID: "t2"}}}, nil},
+			"solved before": {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t1"}}}, nil},
 		} {
-			uc, mur, _ := setup(tc.turn, nil)
-			if err := uc.UpdateProfile(context.Background(), "u1", "Ada L", "🦊"); !errors.Is(err, tc.want) {
-				t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+			saved, _, err := tc.fixture.update(t, "Ada", "🦊")
+			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
+				t.Errorf("%s: err = %v, want %v; saved %+v", name, err, tc.want, saved)
 			}
-			if mur.CreateOrUpdateCalled != (tc.want == nil) {
-				t.Errorf("%s: saved = %v", name, mur.CreateOrUpdateCalled)
+		}
+	})
+
+	t.Run("names in use cannot be taken over", func(t *testing.T) {
+		room := func(other string, me, them model.PlayerState) profileFixture {
+			return profileFixture{turnErr: sql.ErrNoRows, players: []model.Player{
+				{ID: "u1", Nickname: "Old", State: me}, {ID: "u2", Nickname: other, State: them},
+			}}
+		}
+		active, inactive := model.ActivePlayerState, model.InactivePlayerState
+		for name, tc := range map[string]struct {
+			fixture profileFixture
+			pick    string
+			want    error
+		}{
+			"same name":          {room("Ada", active, active), "Ada", usecase.ErrNicknameTaken},
+			"other case":         {room("ÇAĞRI", active, active), "çağri", usecase.ErrNicknameTaken},
+			"other encoding":     {room("Zoë", active, active), "Zoe\u0308", usecase.ErrNicknameTaken},
+			"vietnamese":         {room("Nguyễn", active, active), "Nguye\u0302\u0303n", usecase.ErrNicknameTaken},
+			"I dropped out":      {room("Ada", inactive, active), "Ada", usecase.ErrNicknameTaken},
+			"they dropped out":   {room("Ada", active, inactive), "Ada", usecase.ErrNicknameTaken},
+			"deserted game":      {room("Ada", inactive, inactive), "Ada", nil},
+			"free":               {room("Ada", active, active), "Eve", nil},
+			"only avatar, dupes": {room("Old", active, active), "Old", nil},
+		} {
+			saved, _, err := tc.fixture.update(t, tc.pick, "🦊")
+			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
+				t.Errorf("%s: err = %v, want %v; saved %+v", name, err, tc.want, saved)
 			}
 		}
 	})
@@ -103,10 +156,10 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	players := []model.Player{ // deliberately not in join order
 		{ID: "p3", Nickname: "ada", Avatar: "🐸", State: model.ActivePlayerState, JoinedAt: at(3)},
 		{ID: "p1", Nickname: "Ada", Avatar: "🦊", State: model.ActivePlayerState, JoinedAt: at(1)},
-		{ID: "p2", Nickname: "Ada (2)", Avatar: "🐱", State: model.ActivePlayerState, JoinedAt: at(2)},
+		{ID: "p2", Nickname: "ADA", Avatar: "🐱", State: model.ActivePlayerState, JoinedAt: at(2)},
 		{ID: "p4", Nickname: "Ada", Avatar: "🐶", State: model.InactivePlayerState, JoinedAt: at(4)},
 	}
-	want := map[string]string{"p1": "Ada", "p2": "Ada (2)", "p3": "ada (3)", "p4": "Ada (4)"}
+	want := map[string]string{"p1": "Ada", "p2": "ADA (2)", "p3": "ada (3)", "p4": "Ada (4)"}
 	mgr := &repotest.MockGameRepository{
 		GetPlayersMock: func(context.Context, string) ([]model.Player, error) { return players, nil },
 		GetScoresMock:  func(context.Context, string) ([]model.Score, error) { return nil, nil },
@@ -154,7 +207,7 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	if m := gs.Messages[0]; m.Nickname != "Ada (4)" || m.Avatar != "🐶" {
 		t.Errorf("message from a player who left = %+v", m)
 	}
-	if m := gs.Messages[1]; m.Content != "Ada (2) got it!" || !m.IsSystem {
+	if m := gs.Messages[1]; m.Content != "ADA (2) got it!" || !m.IsSystem {
 		t.Errorf("system line = %+v", m)
 	}
 }

@@ -37,7 +37,6 @@ func get(t *testing.T, url string) (*http.Response, error) {
 		t.Fatal(err)
 	}
 	req.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	req.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "ann"})
 	return http.DefaultClient.Do(req)
 }
 
@@ -141,7 +140,6 @@ func TestHandler_limitsBodySize(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/game/new", strings.NewReader("list-id="+strings.Repeat("x", maxBody)))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	r.AddCookie(&http.Cookie{Name: nicknameCookieKey, Value: "ann"})
 	w := httptest.NewRecorder()
 	srv.handler().ServeHTTP(w, r)
 	if w.Code < 400 {

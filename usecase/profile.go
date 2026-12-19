@@ -9,7 +9,6 @@ import (
 	"fmt"
 	mathRand "math/rand"
 	"slices"
-	"strings"
 )
 
 // ProfileUsecase lets players choose how others see them.
@@ -24,7 +23,8 @@ type ProfileUsecase interface {
 
 var (
 	ErrInvalidAvatar = errors.New("Pick one of the avatars.")
-	ErrTellerProfile = errors.New("You're the teller right now. Change this after your turn.")
+	ErrProfileLocked = errors.New("You can change this after the turn.")
+	ErrNicknameTaken = errors.New("Someone in your game already uses that name.")
 )
 
 type Avatar struct {
@@ -62,17 +62,36 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 		return ErrInvalidAvatar
 	}
 
-	gameIDs, err := e.userRepo.ActiveGameIDs(ctx, userID)
+	user, err := e.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Nickname == nickname && user.Avatar == avatar {
+		return nil
+	}
+
+	// Every game ever joined: dropping out must not lift any of these rules.
+	gameIDs, err := e.userRepo.GameIDs(ctx, userID)
 	if err != nil {
 		return err
 	}
 	for _, gameID := range gameIDs {
-		telling, err := e.isTelling(ctx, gameID, userID)
+		knows, err := e.knowsRunningWord(ctx, gameID, userID)
 		if err != nil {
 			return err
 		}
-		if telling {
-			return ErrTellerProfile
+		if knows {
+			return ErrProfileLocked
+		}
+		if nickname == user.Nickname {
+			continue
+		}
+		taken, err := e.isNameTaken(ctx, gameID, userID, nickname)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return ErrNicknameTaken
 		}
 	}
 
@@ -86,21 +105,45 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	return nil
 }
 
-// isTelling reports whether the user is the teller of a running turn. Tellers
-// may only send emoji, so a rename must not become a way to write the word.
-func (e *emojixUsecase) isTelling(ctx context.Context, gameID, userID string) (bool, error) {
+// knowsRunningWord reports whether the user tells or has solved the word others
+// are still guessing. They could otherwise give it away through their name.
+func (e *emojixUsecase) knowsRunningWord(ctx context.Context, gameID, userID string) (bool, error) {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	if err != nil || turn.TellerID != userID {
+	if err != nil {
 		return false, err
 	}
 	end := turn.StartedAt.Add(e.timings.Turn)
 	if turn.WordID == "" {
 		end = turn.CreatedAt.Add(e.timings.Pick)
 	}
-	return e.clock.Now().Before(end), nil
+	if !e.clock.Now().Before(end) {
+		return false, nil
+	}
+	if turn.TellerID == userID {
+		return true, nil
+	}
+	scores, err := e.gameRepo.GetScores(ctx, gameID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(scores, func(s model.Score) bool {
+		return s.PlayerID == userID && s.TurnID == turn.ID
+	}), nil
+}
+
+// isNameTaken reports whether someone else in the game goes by nickname, even
+// if they left: their chat lines are still there. Deserted games don't count.
+func (e *emojixUsecase) isNameTaken(ctx context.Context, gameID, userID, nickname string) (bool, error) {
+	players, err := e.gameRepo.GetPlayers(ctx, gameID)
+	if err != nil || len(e.filterActivePlayers(players)) == 0 {
+		return false, err
+	}
+	return slices.ContainsFunc(players, func(p model.Player) bool {
+		return p.ID != userID && nameKey(p.Nickname) == nameKey(nickname)
+	}), nil
 }
 
 func (e *emojixUsecase) GamePlayer(ctx context.Context, gameID, userID string) (model.Player, error) {
@@ -122,39 +165,25 @@ func findPlayer(players []model.Player, userID string) (model.Player, error) {
 
 // withDisplayNames returns the players with repeated nicknames numbered:
 // "Ada", "Ada (2)". Whoever joined first keeps the plain name. Pass everyone who
-// ever joined, so a suffix does not move when somebody leaves.
+// ever joined, so a number does not move when somebody leaves. CleanNickname
+// refuses names ending in a number like that, so the results are unique.
 func withDisplayNames(players []model.Player) []model.Player {
 	named := slices.Clone(players)
-	order := make([]int, len(named))
-	chosen := map[string]bool{} // names players picked themselves
-	for i, p := range named {
-		order[i] = i
-		chosen[nameKey(p.Nickname)] = true
+	order := make([]*model.Player, len(named))
+	for i := range named {
+		order[i] = &named[i]
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		return named[a].JoinedAt.Compare(named[b].JoinedAt)
+	slices.SortStableFunc(order, func(a, b *model.Player) int {
+		return a.JoinedAt.Compare(b.JoinedAt)
 	})
 
-	used := map[string]bool{}
-	for _, i := range order {
-		name := named[i].Nickname
-		for n := 2; used[nameKey(name)] || (n > 2 && chosen[nameKey(name)]); n++ {
-			name = fmt.Sprintf("%s (%d)", named[i].Nickname, n)
+	count := map[string]int{}
+	for _, p := range order {
+		key := nameKey(p.Nickname)
+		count[key]++
+		if count[key] > 1 {
+			p.Nickname = fmt.Sprintf("%s (%d)", p.Nickname, count[key])
 		}
-		used[nameKey(name)] = true
-		named[i].Nickname = name
 	}
 	return named
-}
-
-// nameKey is equal for names that look alike: it ignores case and the joiners
-// CleanNickname allows.
-func nameKey(name string) string {
-	name = strings.Map(func(r rune) rune {
-		if r == zwj || r == zwnj || r == emojiSelector {
-			return -1
-		}
-		return r
-	}, name)
-	return strings.ToLower(name)
 }

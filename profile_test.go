@@ -165,10 +165,15 @@ func TestE2EProfile(t *testing.T) {
 		t.Errorf("teller rename status = %d, want 422", resp.StatusCode)
 	}
 
-	// The winner of a round and everyone else see the same, distinguishable name.
-	do("POST", "/profile", url.Values{"nickname": {"Işık, Çağrı"}, "avatar": {"🐸"}}, guest)
-	if _, line := do("POST", game+"/guess", url.Values{"content": {"apple"}}, guest); !strings.Contains(line, "Işık, Çağrı (2) got it!") {
+	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"IŞIK, çağrı"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("taking the host's name: status = %d, want 422", resp.StatusCode)
+	}
+	if _, line := do("POST", game+"/guess", url.Values{"content": {"apple"}}, guest); !strings.Contains(line, "Zoë, ok got it!") {
 		t.Errorf("own line = %s", line)
 	}
-	waitFor("Işık, Çağrı (2) got it!")
+	waitFor("Zoë, ok got it!")
+	// Having solved it, the guest knows the word too.
+	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("solver rename status = %d, want 422", resp.StatusCode)
+	}
 }

@@ -33,7 +33,9 @@ var profileErrors = []error{
 	usecase.ErrNicknameInvalid,
 	usecase.ErrNicknameReserved,
 	usecase.ErrInvalidAvatar,
-	usecase.ErrTellerProfile,
+	usecase.ErrNicknameNumbered,
+	usecase.ErrNicknameTaken,
+	usecase.ErrProfileLocked,
 }
 
 // UpdateProfile saves the name and avatar and answers with the form again, so
@@ -43,7 +45,11 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	nickname, avatar := r.PostFormValue("nickname"), r.PostFormValue("avatar")
+	if err := r.ParseForm(); err != nil {
+		e.handleError(w, err, "failed to parse form")
+		return
+	}
+	nickname, avatar := r.PostForm.Get("nickname"), r.PostForm.Get("avatar")
 
 	err = e.emojixUsecase.UpdateProfile(r.Context(), session.UserID, nickname, avatar)
 	if err != nil {

@@ -13,8 +13,8 @@ type UserCreateOrUpdateParams struct {
 type UserRepository interface {
 	FindByID(ctx context.Context, id string) (model.User, error)
 	CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error
-	// ActiveGameIDs returns the games the user is an active player in.
-	ActiveGameIDs(ctx context.Context, userID string) ([]string, error)
+	// GameIDs returns every game the user ever joined.
+	GameIDs(ctx context.Context, userID string) ([]string, error)
 }
 
 type AddTurnParams struct {
