@@ -27,6 +27,14 @@ func assertPubNotCalled(t *testing.T, pubCh <-chan struct{}) {
 	}
 }
 
+// uowFor is a unit of work factory whose transactions use mgr.
+func uowFor(mgr *repotest.MockGameRepository) *repotest.MockUnitOfWorkFactory {
+	return &repotest.MockUnitOfWorkFactory{NewMock: func(context.Context) (repository.UnitOfWork, error) {
+		ok := func() error { return nil }
+		return &repotest.MockUnitOfWork{GameRepositoryMock: mgr, CommitMock: ok, RollbackMock: ok}, nil
+	}}
+}
+
 func TestJoinGame(t *testing.T) {
 
 	t.Run("adds player", func(t *testing.T) {
@@ -67,7 +75,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -112,7 +120,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "other-player-id")
@@ -159,7 +167,7 @@ func TestJoinGame(t *testing.T) {
 				pubCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "kicked-player-id")
@@ -223,7 +231,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -293,7 +301,7 @@ func TestJoinGame(t *testing.T) {
 				pubAllCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, nil, mgns, gl, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, service.NewRealClock())
 		err := emojiUsecase.JoinGame(context.Background(), "some-game-id", "new-player-id")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

@@ -127,6 +127,7 @@
                 id="guess-input"
                 name="content"
                 placeholder="Type your guess"
+                maxlength="200"
                 required
                 autocomplete="off"
                 autofocus
@@ -168,6 +169,7 @@
                   aria-label="Send {{ . }}"
                 >{{ . }}</button>
               {{ end }}
+              <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
             <p class="teller-chat-note">Tap an emoji to send a hint</p>
           </div>
@@ -186,10 +188,12 @@
                 name="content"
                 placeholder="Say something"
                 rows="1"
+                maxlength="200"
                 required
                 autocomplete="off"
               ></textarea>
               <button type="submit" class="btn-chat">Send</button>
+              <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
           </div>
         {{ end }}
@@ -299,16 +303,35 @@
       // Body-level once: survives HTMX .root swaps (inline root scripts do not re-run).
       if (!document.body.dataset.emojixUi) {
         document.body.dataset.emojixUi = "1";
-        document.body.addEventListener("wrongguess", () => {
-          const flash = document.querySelector(".guess-flash");
+        // htmx fires these on the form that was sent, so each form shows its own.
+        const showFlash = (form, text, ms) => {
+          const flash = form.querySelector(".guess-flash");
           if (!flash) return;
           flash.hidden = false;
-          flash.textContent = "Nope";
+          flash.textContent = text;
           clearTimeout(flash._t);
-          flash._t = setTimeout(() => {
-            flash.textContent = "";
-            flash.hidden = true;
-          }, 1200);
+          flash._t = setTimeout(() => hideFlash(form), ms);
+        };
+        const hideFlash = (form) => {
+          const flash = form.querySelector(".guess-flash");
+          if (!flash) return;
+          flash.textContent = "";
+          flash.hidden = true;
+        };
+        // Sending again makes the old note outdated.
+        document.body.addEventListener("htmx:beforeRequest", (e) => hideFlash(e.target));
+        document.body.addEventListener("wrongguess", (e) => showFlash(e.target, "Nope", 1200));
+        document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
+
+        // The server refuses live updates for someone who was dropped from the
+        // game (e.g. the laptop slept). Loading the page joins again; the fetch
+        // makes sure the server answers before we leave the current page.
+        document.body.addEventListener("htmx:sseError", async (e) => {
+          if (e.detail.source.readyState !== EventSource.CLOSED) return;
+          try {
+            const res = await fetch(location.href);
+            if (res.status < 500) location.reload();
+          } catch (_) {} // offline: htmx keeps retrying and we get here again
         });
       }
     </script>
