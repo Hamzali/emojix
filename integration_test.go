@@ -68,7 +68,7 @@ func newE2EServer(t *testing.T) (*httptest.Server, *http.Client) {
 		service.NewRealClock(),
 	)
 
-	srv := &webServer{view: NewHTMLView(), emojixUsecase: uc, kickDelay: defaultKickDelay}
+	srv := &webServer{view: NewHTMLView(), emojixUsecase: uc}
 
 	ts := httptest.NewServer(srv.mux())
 	t.Cleanup(ts.Close)

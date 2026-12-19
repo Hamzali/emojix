@@ -161,19 +161,33 @@ func TestE2EProfile(t *testing.T) {
 	waitFor("Zoë, ok")
 
 	// The teller cannot spell the word through a rename.
-	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, host); resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("teller rename status = %d, want 422", resp.StatusCode)
+	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, host); resp.StatusCode != http.StatusConflict {
+		t.Errorf("teller rename status = %d, want 409", resp.StatusCode)
 	}
 
-	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"IŞIK, çağrı"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("taking the host's name: status = %d, want 422", resp.StatusCode)
+	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"IŞIK, çağrı"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusConflict {
+		t.Errorf("taking the host's name: status = %d, want 409", resp.StatusCode)
 	}
 	if _, line := do("POST", game+"/guess", url.Values{"content": {"apple"}}, guest); !strings.Contains(line, "Zoë, ok got it!") {
 		t.Errorf("own line = %s", line)
 	}
 	waitFor("Zoë, ok got it!")
-	// Having solved it, the guest knows the word too.
-	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("solver rename status = %d, want 422", resp.StatusCode)
+	// Everyone solved it, so the turn is over and the lock with it.
+	if resp, _ := do("POST", "/profile", url.Values{"nickname": {"apple"}, "avatar": {"🐸"}}, guest); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("rename after the turn: status = %d, want 303", resp.StatusCode)
+	}
+}
+
+func TestStateVersion_IgnoresNames(t *testing.T) {
+	before := model.GameState{TellerNickname: "Ada", TellerAvatar: "🦊", Leaderboard: []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Ada", Avatar: "🦊"}}}
+	after := model.GameState{TellerNickname: "Eve", TellerAvatar: "🐸", Leaderboard: []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Eve", Avatar: "🐸"}}}
+	if stateVersion(before) != stateVersion(after) {
+		t.Error("a rename reloads every page that reconnects")
+	}
+	if namesVersion(before) == namesVersion(after) {
+		t.Error("a rename missed while offline goes unnoticed")
+	}
+	if before.Leaderboard[0].Nickname != "Ada" {
+		t.Error("stateVersion changed the leaderboard it was given")
 	}
 }

@@ -106,13 +106,14 @@ func TestUpdateProfile(t *testing.T) {
 			fixture profileFixture
 			want    error
 		}{
-			"picking":       {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}}, usecase.ErrProfileLocked},
-			"telling":       {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", CreatedAt: now.Add(-turn), StartedAt: now.Add(-turn / 2)}}, usecase.ErrProfileLocked},
-			"solved":        {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t2"}}}, usecase.ErrProfileLocked},
-			"turn over":     {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}}, nil},
-			"pick missed":   {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}}, nil},
-			"still at it":   {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u3", TurnID: "t2"}}}, nil},
-			"solved before": {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t1"}}}, nil},
+			"picking":            {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick / 2)}}, usecase.ErrProfileLocked},
+			"telling":            {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", CreatedAt: now.Add(-turn), StartedAt: now.Add(-turn / 2)}}, usecase.ErrProfileLocked},
+			"solved":             {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t2"}}}, usecase.ErrProfileLocked},
+			"turn over":          {profileFixture{turn: model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}}, nil},
+			"everyone solved it": {profileFixture{turn: model.GameTurn{ID: "t2", TellerID: "u1", WordID: "w", StartedAt: now, EndedAt: now}}, nil},
+			"pick missed":        {profileFixture{turn: model.GameTurn{TellerID: "u1", CreatedAt: now.Add(-pick - time.Second)}}, nil},
+			"still at it":        {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u3", TurnID: "t2"}}}, nil},
+			"solved before":      {profileFixture{turn: running, scores: []model.Score{{PlayerID: "u1", TurnID: "t1"}}}, nil},
 		} {
 			saved, _, err := tc.fixture.update(t, "Ada", "🦊")
 			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
@@ -136,6 +137,7 @@ func TestUpdateProfile(t *testing.T) {
 			"same name":          {room("Ada", active, active), "Ada", usecase.ErrNicknameTaken},
 			"other case":         {room("ÇAĞRI", active, active), "çağri", usecase.ErrNicknameTaken},
 			"other encoding":     {room("Zoë", active, active), "Zoe\u0308", usecase.ErrNicknameTaken},
+			"hidden joiner":      {room("Ada", active, active), "A\u200dda", usecase.ErrNicknameTaken},
 			"vietnamese":         {room("Nguyễn", active, active), "Nguye\u0302\u0303n", usecase.ErrNicknameTaken},
 			"I dropped out":      {room("Ada", inactive, active), "Ada", usecase.ErrNicknameTaken},
 			"they dropped out":   {room("Ada", active, inactive), "Ada", usecase.ErrNicknameTaken},
@@ -162,12 +164,14 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	want := map[string]string{"p1": "Ada", "p2": "ADA (2)", "p3": "ada (3)", "p4": "Ada (4)"}
 	mgr := &repotest.MockGameRepository{
 		GetPlayersMock: func(context.Context, string) ([]model.Player, error) { return players, nil },
-		GetScoresMock:  func(context.Context, string) ([]model.Score, error) { return nil, nil },
+		GetScoresMock: func(context.Context, string) ([]model.Score, error) {
+			return []model.Score{{PlayerID: "p2", MessageID: "m2", TurnID: "t1", Score: 10}}, nil
+		},
 		GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) {
 			return model.GameTurn{ID: "t1", WordID: "w1", TellerID: "p3", StartedAt: time.Now()}, nil
 		},
 		GetMessagesMock: func(context.Context, string) ([]model.Message, error) {
-			return []model.Message{{PlayerID: "p4", Content: "bye"}, {PlayerID: "p2", Content: "apple"}}, nil
+			return []model.Message{{PlayerID: "p4", Content: "bye"}, {ID: "m2", PlayerID: "p2", Content: "apple"}}, nil
 		},
 	}
 	mwr := &repotest.MockWordRepository{FindByIDMock: func(context.Context, string) (model.Word, error) {

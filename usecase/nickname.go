@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"errors"
-	"fmt"
 	mathRand "math/rand"
 	"regexp"
 	"strings"
@@ -12,41 +11,33 @@ import (
 
 const MaxNicknameLength = 20
 
-// The texts are shown to the player as they are.
 var (
-	ErrNicknameEmpty    = errors.New("Type a nickname first.")
-	ErrNicknameTooLong  = fmt.Errorf("Keep your nickname to %d characters or fewer.", MaxNicknameLength)
-	ErrNicknameInvalid  = errors.New("Your nickname has a hidden or unsupported character. Try retyping it.")
-	ErrNicknameNumbered = errors.New("A number in brackets at the end is for repeated names. Leave it out.")
-	ErrNicknameReserved = errors.New("“Got it” is reserved for correct guesses. Pick another nickname.")
+	ErrNicknameEmpty    = errors.New("nickname is empty")
+	ErrNicknameTooLong  = errors.New("nickname is too long")
+	ErrNicknameInvalid  = errors.New("nickname has an unsupported character")
+	ErrNicknameNumbered = errors.New("nickname ends like a repeated one")
+	ErrNicknameReserved = errors.New("nickname reads like a system line")
 )
 
 // maxStackedMarks leaves room for real scripts but not for "zalgo" text that
 // spills over neighbouring lines.
 const maxStackedMarks = 4
 
-const (
-	zwnj          = '\u200c'
-	zwj           = '\u200d'
-	emojiSelector = '\ufe0f'
-)
+// joiners are invisible, but Persian, Hindi and emoji are spelled with them
+// (ZWNJ, ZWJ and the emoji selector). nameKey ignores them, so they cannot
+// disguise a name.
+const joiners = "\u200c\u200d\ufe0f"
 
 // blankSymbols are symbols to Unicode, but draw nothing of their own: blank
 // braille, null notehead, object replacement.
 const blankSymbols = "\u2800\U0001d159\ufffc"
 
-// reservedNickname matches names that would read like a GotItMessage line.
-var reservedNickname = regexp.MustCompile(`(?i)\bgot[^\pL\pN]*it\b`)
+// reservedNickname matches names that would read like a GotItMessage line. Like
+// numberedNickname it is matched against the nameKey.
+var reservedNickname = regexp.MustCompile(`\bgot[^\pL\pN]*it\b`)
 
 // numberedNickname matches the suffix withDisplayNames gives repeated names.
 var numberedNickname = regexp.MustCompile(`[(（]\s*\pN+\s*[)）]$`)
-
-// joiningScripts need ZWJ/ZWNJ for correct spelling.
-var joiningScripts = []*unicode.RangeTable{
-	unicode.Arabic, unicode.Syriac, unicode.Mongolian, unicode.Devanagari, unicode.Bengali,
-	unicode.Gurmukhi, unicode.Gujarati, unicode.Oriya, unicode.Tamil, unicode.Telugu,
-	unicode.Kannada, unicode.Malayalam, unicode.Sinhala, unicode.Khmer, unicode.Myanmar,
-}
 
 // CleanNickname trims name, collapses its whitespace and checks it can be shown
 // safely next to other players. Letters of every language are kept untouched.
@@ -59,36 +50,21 @@ func CleanNickname(name string) (string, error) {
 		return "", ErrNicknameEmpty
 	}
 
-	runes := []rune(name)
-	length, marks := 0, 0
-	for i, r := range runes {
-		var prev, next rune
-		if i > 0 {
-			prev = runes[i-1]
-		}
-		if i < len(runes)-1 {
-			next = runes[i+1]
-		}
-
+	length, marks := 0, maxStackedMarks // nothing to stack on yet
+	for _, r := range name {
+		joiner := strings.ContainsRune(joiners, r)
 		switch {
-		case r == zwj || r == zwnj:
-			spelling := unicode.In(prev, joiningScripts...) && unicode.In(next, joiningScripts...)
-			emoji := r == zwj && isEmojiPart(prev) && unicode.Is(unicode.So, next)
-			if !spelling && !emoji {
-				return "", ErrNicknameInvalid
-			}
-		case r == emojiSelector:
-			if !unicode.In(prev, unicode.S, unicode.P, unicode.Nd) {
-				return "", ErrNicknameInvalid
-			}
-		case !unicode.IsPrint(r), strings.ContainsRune(blankSymbols, r),
-			unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+		case !joiner && (!unicode.IsPrint(r) || strings.ContainsRune(blankSymbols, r) ||
+			unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)):
 			return "", ErrNicknameInvalid
-		case unicode.IsMark(r):
+		case joiner, unicode.IsMark(r):
 			marks++
-			if i == 0 || prev == ' ' || marks > maxStackedMarks {
+			if marks > maxStackedMarks {
 				return "", ErrNicknameInvalid
 			}
+		case r == ' ':
+			marks = maxStackedMarks
+			length++
 		default:
 			marks = 0
 			length++
@@ -97,18 +73,13 @@ func CleanNickname(name string) (string, error) {
 	if length > MaxNicknameLength {
 		return "", ErrNicknameTooLong
 	}
-	if reservedNickname.MatchString(name) {
+	if reservedNickname.MatchString(nameKey(name)) {
 		return "", ErrNicknameReserved
 	}
-	if numberedNickname.MatchString(name) {
+	if numberedNickname.MatchString(nameKey(name)) {
 		return "", ErrNicknameNumbered
 	}
 	return name, nil
-}
-
-// isEmojiPart reports whether r can come right before a ZWJ in an emoji.
-func isEmojiPart(r rune) bool {
-	return r == emojiSelector || unicode.In(r, unicode.So, unicode.Sk)
 }
 
 var adjectives = []string{

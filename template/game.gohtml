@@ -9,7 +9,7 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse">
+  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&after={{ .LastMessageID }}">
     <aside class="rail">
       <div class="actions">
         <a class="btn btn-ghost" href="/">Home</a>
@@ -137,15 +137,19 @@
               hx-on:htmx:after-request="if(event.detail.successful) event.target.reset()"
             >
               <label class="sr-only" for="guess-input">Your guess</label>
-              <input
-                type="text"
-                id="guess-input"
-                name="content"
-                placeholder="Type your guess"
-                required
-                autocomplete="off"
-                autofocus
-              />
+              {{/* Survives a page refresh, but only within the same turn. */}}
+              <div class="guess-field" id="guess-field-{{ .TurnID }}" hx-preserve>
+                <input
+                  type="text"
+                  id="guess-input"
+                  name="content"
+                  placeholder="Type your guess"
+                  maxlength="200"
+                  required
+                  autocomplete="off"
+                  autofocus
+                />
+              </div>
               <button type="submit" class="btn-primary">Guess</button>
               <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
@@ -183,6 +187,7 @@
                   aria-label="Send {{ . }}"
                 >{{ . }}</button>
               {{ end }}
+              <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
             <p class="teller-chat-note">Tap an emoji to send a hint</p>
           </div>
@@ -198,13 +203,16 @@
               <label class="sr-only" for="chat-input">Message</label>
               <textarea
                 id="chat-input"
+                hx-preserve
                 name="content"
                 placeholder="Say something"
                 rows="1"
+                maxlength="200"
                 required
                 autocomplete="off"
               ></textarea>
               <button type="submit" class="btn-chat">Send</button>
+              <span class="guess-flash" aria-live="polite" hidden></span>
             </form>
           </div>
         {{ end }}
@@ -215,7 +223,7 @@
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"
@@ -225,6 +233,9 @@
       (function initGameRoot() {
         const root = document.currentScript.closest(".root");
         if (!root) return;
+
+        // The pick timer is running: don't let the name editor cover the words.
+        if (root.querySelector(".word-option")) document.getElementById("profile-dialog")?.close();
 
         const btn = root.querySelector("#copy-game-id");
         if (btn) {
@@ -314,16 +325,40 @@
       // Body-level once: survives HTMX .root swaps (inline root scripts do not re-run).
       if (!document.body.dataset.emojixUi) {
         document.body.dataset.emojixUi = "1";
-        document.body.addEventListener("wrongguess", () => {
-          const flash = document.querySelector(".guess-flash");
+        // After a reconnect the server repeats chat lines we may already have.
+        document.body.addEventListener("htmx:load", (e) => {
+          const id = e.target.dataset && e.target.dataset.id;
+          if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) e.target.remove();
+        });
+        // htmx fires these on the form that was sent, so each form shows its own.
+        const showFlash = (form, text, ms) => {
+          const flash = form.querySelector(".guess-flash");
           if (!flash) return;
           flash.hidden = false;
-          flash.textContent = "Nope";
+          flash.textContent = text;
           clearTimeout(flash._t);
-          flash._t = setTimeout(() => {
-            flash.textContent = "";
-            flash.hidden = true;
-          }, 1200);
+          flash._t = setTimeout(() => hideFlash(form), ms);
+        };
+        const hideFlash = (form) => {
+          const flash = form.querySelector(".guess-flash");
+          if (!flash) return;
+          flash.textContent = "";
+          flash.hidden = true;
+        };
+        // Sending again makes the old note outdated.
+        document.body.addEventListener("htmx:beforeRequest", (e) => hideFlash(e.target));
+        document.body.addEventListener("wrongguess", (e) => showFlash(e.target, "Nope", 1200));
+        document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
+
+        // The server refuses live updates for someone who was dropped from the
+        // game (e.g. the laptop slept). Loading the page joins again; the fetch
+        // makes sure the server answers before we leave the current page.
+        document.body.addEventListener("htmx:sseError", async (e) => {
+          if (e.detail.source.readyState !== EventSource.CLOSED) return;
+          try {
+            const res = await fetch(location.href);
+            if (res.status < 500) location.reload();
+          } catch (_) {} // offline: htmx keeps retrying and we get here again
         });
       }
     </script>
@@ -335,6 +370,7 @@
     class="window profile-dialog"
     aria-labelledby="profile-dialog-title"
     hx-on:profilesaved="this.close()"
+    onclose="this.querySelector('#profile-error')?.remove(); this.querySelector('#profile-nickname').removeAttribute('aria-invalid')"
   >
     <div class="bar">
       <h2 id="profile-dialog-title">Your name and avatar</h2>

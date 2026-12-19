@@ -75,7 +75,7 @@ var unaccented = func() map[rune]rune {
 // CleanNickname allows.
 func nameKey(name string) string {
 	return strings.Map(func(r rune) rune {
-		if r == zwj || r == zwnj || r == emojiSelector || (r >= '\u0300' && r <= '\u036f') {
+		if strings.ContainsRune(joiners, r) || (r >= '\u0300' && r <= '\u036f') {
 			return -1
 		}
 		if base, ok := unaccented[r]; ok {

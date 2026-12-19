@@ -14,10 +14,7 @@ import (
 	"time"
 )
 
-// assertPubNotCalled provides a race-free negative assertion for the
-// production `go gameNotifier.Pub(...)` goroutine: it fails the test if a Pub
-// invocation is observed on pubCh within a short bounded timeout, instead of
-// sleeping and then reading a bool flag written from another goroutine.
+// assertPubNotCalled fails the test if a Pub is observed on pubCh.
 func assertPubNotCalled(t *testing.T, pubCh <-chan struct{}) {
 	t.Helper()
 	select {
@@ -25,6 +22,14 @@ func assertPubNotCalled(t *testing.T, pubCh <-chan struct{}) {
 		t.Fatal("expected GameNotifier.Pub not to be called")
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+// uowFor is a unit of work factory whose transactions use mgr.
+func uowFor(mgr *repotest.MockGameRepository) *repotest.MockUnitOfWorkFactory {
+	return &repotest.MockUnitOfWorkFactory{NewMock: func(context.Context) (repository.UnitOfWork, error) {
+		ok := func() error { return nil }
+		return &repotest.MockUnitOfWork{GameRepositoryMock: mgr, CommitMock: ok, RollbackMock: ok}, nil
+	}}
 }
 
 func TestJoinGame(t *testing.T) {
@@ -52,7 +57,7 @@ func TestJoinGame(t *testing.T) {
 				return nil
 			},
 		}
-		pubCh := make(chan int)
+		pubCh := make(chan int, 1)
 		mgns := &servicetest.MockGameNotifier{
 			PubMock: func(gameID, userID string, notif service.GameNotification) {
 				// Assert before signalling: the signal unblocks the test, so
@@ -61,13 +66,13 @@ func TestJoinGame(t *testing.T) {
 				assertCalledWith(t, "GameID", "some-game-id", gameID)
 				assertCalledWith(t, "PlayerID", "new-player-id", userID)
 				assertCalledWith(t, "NotifType", "join", notif.GetType())
-				assertCalledWith(t, "NotifData", "new-player-id,NewPlayer", notif.GetData())
+				assertCalledWith(t, "NotifData", "", notif.GetData())
 
 				pubCh <- 0
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -112,7 +117,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "other-player-id")
@@ -159,7 +164,7 @@ func TestJoinGame(t *testing.T) {
 				pubCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "kicked-player-id")
@@ -171,7 +176,6 @@ func TestJoinGame(t *testing.T) {
 			t.Error("expected GameRepository.AddPlayer not to be called")
 		}
 
-		// Wait for the go Pub(...) goroutine to finish before reading PubCalled.
 		select {
 		case <-pubCh:
 		case <-time.After(time.Second):
@@ -223,7 +227,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -293,7 +297,7 @@ func TestJoinGame(t *testing.T) {
 				pubAllCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, nil, mgns, gl, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, service.NewRealClock())
 		err := emojiUsecase.JoinGame(context.Background(), "some-game-id", "new-player-id")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

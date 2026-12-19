@@ -5,7 +5,7 @@
     action="/profile"
     hx-post="/profile"
     hx-swap="outerHTML"
-    hx-on::before-swap="if (event.detail.xhr.status === 422) event.detail.shouldSwap = true"
+    hx-on::before-swap="if (event.detail.xhr.status >= 400 && event.detail.xhr.status < 500) event.detail.shouldSwap = true"
   >
     <div class="field">
       <label for="profile-nickname">Nickname</label>

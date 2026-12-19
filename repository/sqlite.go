@@ -55,13 +55,14 @@ func (uow *sqliteUnitOfWork) GameRepository() GameRepository {
 }
 
 func InitSqliteDB(fileName string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", fileName)
+	db, err := sql.Open("sqlite", sqliteDSN(fileName))
 	if err != nil {
-		return db, err
+		return nil, err
 	}
-
-	_, err = db.Exec("PRAGMA foreign_keys = ON;")
-	if err != nil {
+	// Connect once now: reports a bad path early and switches the file to WAL
+	// before several connections race to do it.
+	if err := db.Ping(); err != nil {
+		db.Close()
 		return nil, err
 	}
 
@@ -216,7 +217,7 @@ func (r *sqliteGameRepository) Create(ctx context.Context, listID string) (model
 		CreatedAt: time.Now(),
 	}
 
-	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, updated_at, created_at) VALUES (?, ?, ?, ?)", game.ID, game.ListID, game.UpdatedAt.Unix(), game.CreatedAt.Unix())
+	_, err = r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, updated_at, created_at) VALUES (?, ?, ?, ?)", game.ID, game.ListID, game.UpdatedAt.UnixMicro(), game.CreatedAt.UnixMicro())
 
 	if err != nil {
 		return model.Game{}, err
@@ -283,7 +284,8 @@ func (r *sqliteGameRepository) GetMessages(ctx context.Context, gameID string) (
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT m.id, m.player_id, m.turn_id, m.content, m.created_at
 		FROM messages m
-		WHERE m.game_id = ?`, gameID)
+		WHERE m.game_id = ?
+		ORDER BY m.created_at, m.rowid`, gameID)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +339,7 @@ func (r *sqliteGameRepository) SendMessage(ctx context.Context, gameID string, t
 
 func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, word_id, teller_id, option_a, option_b, option_c, emoji_hint, created_at, started_at
+		SELECT id, word_id, teller_id, option_a, option_b, option_c, emoji_hint, created_at, started_at, ended_at
 		FROM game_turns WHERE game_id = ? ORDER BY created_at DESC LIMIT 1`, gameID)
 
 	err := row.Err()
@@ -350,8 +352,8 @@ func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string)
 
 	var createdAt int64
 	var wordID sql.NullString
-	var startedAt sql.NullInt64
-	err = row.Scan(&turn.ID, &wordID, &turn.TellerID, &turn.OptionA, &turn.OptionB, &turn.OptionC, &turn.EmojiHint, &createdAt, &startedAt)
+	var startedAt, endedAt sql.NullInt64
+	err = row.Scan(&turn.ID, &wordID, &turn.TellerID, &turn.OptionA, &turn.OptionB, &turn.OptionC, &turn.EmojiHint, &createdAt, &startedAt, &endedAt)
 
 	if err != nil {
 		return turn, err
@@ -361,6 +363,9 @@ func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string)
 	turn.CreatedAt = time.UnixMicro(createdAt)
 	if startedAt.Valid {
 		turn.StartedAt = time.UnixMicro(startedAt.Int64)
+	}
+	if endedAt.Valid {
+		turn.EndedAt = time.UnixMicro(endedAt.Int64)
 	}
 
 	return turn, nil
@@ -400,6 +405,11 @@ func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, w
 		`UPDATE game_turns SET word_id = ?, emoji_hint = ?, started_at = ? WHERE id = ? AND word_id IS NULL`,
 		wordID, emojiHint, now, turnID,
 	)
+	return err
+}
+
+func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE game_turns SET ended_at = ? WHERE id = ?", time.Now().UnixMicro(), turnID)
 	return err
 }
 

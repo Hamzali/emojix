@@ -22,9 +22,9 @@ type ProfileUsecase interface {
 }
 
 var (
-	ErrInvalidAvatar = errors.New("Pick one of the avatars.")
-	ErrProfileLocked = errors.New("You can change this after the turn.")
-	ErrNicknameTaken = errors.New("Someone in your game already uses that name.")
+	ErrInvalidAvatar = errors.New("avatar is not in the set")
+	ErrProfileLocked = errors.New("player knows the word of a running turn")
+	ErrNicknameTaken = errors.New("nickname is used in a game of the player")
 )
 
 type Avatar struct {
@@ -115,11 +115,11 @@ func (e *emojixUsecase) knowsRunningWord(ctx context.Context, gameID, userID str
 	if err != nil {
 		return false, err
 	}
-	end := turn.StartedAt.Add(e.timings.Turn)
+	over := e.turnOver(turn)
 	if turn.WordID == "" {
-		end = turn.CreatedAt.Add(e.timings.Pick)
+		over = e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
 	}
-	if !e.clock.Now().Before(end) {
+	if over {
 		return false, nil
 	}
 	if turn.TellerID == userID {
@@ -129,9 +129,7 @@ func (e *emojixUsecase) knowsRunningWord(ctx context.Context, gameID, userID str
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(scores, func(s model.Score) bool {
-		return s.PlayerID == userID && s.TurnID == turn.ID
-	}), nil
+	return solvedTurn(scores, turn.ID, userID), nil
 }
 
 // isNameTaken reports whether someone else in the game goes by nickname, even
