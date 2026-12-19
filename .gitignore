@@ -4,3 +4,9 @@ coverage.out
 
 .DS_Store
 .pi/
+
+node_modules/
+e2e/.tmp/
+e2e/test-results/
+e2e/playwright-report/
+.playwright-cli/
