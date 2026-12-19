@@ -78,6 +78,11 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	}
 	locked := false
 	for _, gameID := range gameIDs {
+		// Nothing to give away after the end, and its seats stay taken for good,
+		// which would reserve the names in it forever.
+		if e.isFinished(ctx, gameID) {
+			continue
+		}
 		gameLocked, err := e.profileLocked(ctx, gameID, userID)
 		if err != nil {
 			return err

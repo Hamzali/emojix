@@ -21,6 +21,8 @@ var userErrors = []struct {
 	msg    string
 }{
 	{errBadForm, http.StatusBadRequest, "That didn't come through, try again."},
+	{usecase.ErrInvalidRounds, http.StatusBadRequest, "Pick one of the offered numbers of rounds."},
+	{usecase.ErrGameNotOver, http.StatusConflict, "This game is still running."},
 	{usecase.ErrUserNotFound, http.StatusUnauthorized, "Your session expired, reload the page."},
 	{usecase.ErrUserNotInGame, http.StatusForbidden, "You left this game. Reload to rejoin."},
 	{usecase.ErrNotTeller, http.StatusForbidden, "Only the teller can pick the word."},

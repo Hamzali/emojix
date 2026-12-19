@@ -114,6 +114,9 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	if e.seatWatched(s) {
 		return nil // came back while this waited for the lock
 	}
+	if e.isFinished(ctx, s.gameID) {
+		return nil // keep who was there at the end
+	}
 
 	players, err := e.gameRepo.GetPlayers(ctx, s.gameID)
 	if err != nil {
@@ -124,6 +127,18 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	others = slices.DeleteFunc(others, func(p model.Player) bool { return p.ID == s.userID })
 	if len(others) == seated {
 		return nil
+	}
+	if len(others) == 1 {
+		// The last one waits only if this player or they still have a turn: a lost
+		// connection must not cost it. Who left earlier is not waited for. If this
+		// fails the seat stays taken, so the next page to connect leads here again.
+		over, err := e.noTurnsLeft(ctx, s.gameID, e.filterActivePlayers(players))
+		if err != nil {
+			return err
+		}
+		if over {
+			return e.finishGame(ctx, s.gameID)
+		}
 	}
 	if err := e.gameRepo.SetPlayerState(ctx, s.gameID, s.userID, model.InactivePlayerState); err != nil {
 		return err
