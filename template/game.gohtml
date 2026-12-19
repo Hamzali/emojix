@@ -283,10 +283,24 @@
         const btn = root.querySelector("#copy-game-id");
         if (btn) {
           const label = btn.textContent;
+          // Browsers offer navigator.clipboard only over https and on localhost.
+          async function copyText(value) {
+            if (navigator.clipboard) return navigator.clipboard.writeText(value);
+            const field = document.createElement("textarea");
+            field.value = value;
+            field.readOnly = true; // no on-screen keyboard
+            field.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
+            document.body.append(field);
+            field.select();
+            field.setSelectionRange(0, value.length);
+            const copied = document.execCommand("copy");
+            field.remove();
+            if (!copied) throw new Error("copy refused");
+          }
           btn.addEventListener("click", async () => {
             try {
               const shareUrl = `${location.origin}/game/${btn.dataset.gameId}`;
-              await navigator.clipboard.writeText(shareUrl);
+              await copyText(shareUrl);
               btn.textContent = "Copied";
               btn.classList.add("is-copied");
               setTimeout(() => {

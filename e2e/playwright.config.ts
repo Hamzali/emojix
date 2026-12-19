@@ -18,6 +18,8 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL,
+    // A plain http address, as on a home network. 127.0.0.1 counts as secure.
+    launchOptions: { args: ['--host-resolver-rules=MAP emojix.local 127.0.0.1'] },
     actionTimeout: 10_000,
     trace: 'retain-on-failure', // video is off by default
   },
