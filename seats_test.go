@@ -117,12 +117,40 @@ func (g *seatGame) open(player string) {
 
 func (g *seatGame) close(player string) { g.streams[player]() }
 
-// pass moves the clock and lets the background goroutines react, before (they
-// may still have to set their timers) and after.
-func (g *seatGame) pass(d time.Duration) {
+// advance moves the clock once the background goroutines had time to set their
+// timers. Wait for what it causes with eventually or waitFor.
+func (g *seatGame) advance(d time.Duration) {
 	time.Sleep(10 * time.Millisecond)
 	g.clock.Advance(d)
+}
+
+// pass is advance for when nothing is expected to happen: it leaves some time
+// for it to go wrong.
+func (g *seatGame) pass(d time.Duration) {
+	g.advance(d)
 	time.Sleep(50 * time.Millisecond)
+}
+
+func (g *seatGame) eventually(what string, ok func() bool) {
+	g.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			g.t.Fatalf("still waiting: %s", what)
+		}
+	}
+}
+
+// waitPaused waits until player sees the game waiting for others.
+func (g *seatGame) waitPaused(player string) {
+	g.t.Helper()
+	g.eventually("the game pauses", func() bool {
+		return !g.loop.Running(g.id) && g.state(player).WaitingForPlayers
+	})
+}
+
+func (g *seatGame) waitReleased(player string) {
+	g.t.Helper()
+	g.eventually("the seat is released", func() bool { return !g.active(player) })
 }
 
 func (g *seatGame) active(player string) bool {
@@ -199,10 +227,8 @@ func TestSeats_PageSwapsNeverReleaseButAbsenceDoes(t *testing.T) {
 		g.close(g.players[1])
 		g.open(g.players[1])
 	}
-	g.pass(time.Second)
-	if g.active(p) {
-		t.Error("absent player kept the seat")
-	}
+	g.advance(time.Second)
+	g.waitReleased(p)
 	g.pass(2 * grace)
 	if n := count(g.seen(), "left"); n != 1 {
 		t.Errorf("left events = %d, want 1", n)
@@ -217,13 +243,9 @@ func TestSeats_LastOpponentLeavingPausesAtOnce(t *testing.T) {
 	if g.state(g.players[0]).WaitingForPlayers || !g.loop.Running(g.id) {
 		t.Fatal("a short drop must not stop the turn")
 	}
-	g.pass(time.Second)
-	if events := g.seen(); count(events, "paused") != 1 {
-		t.Errorf("events = %v, want paused right after the seat is released", events)
-	}
-	if !g.state(g.players[0]).WaitingForPlayers || g.loop.Running(g.id) {
-		t.Error("remaining player is not waiting")
-	}
+	g.advance(time.Second)
+	g.waitFor("paused") // right after the seat is released
+	g.waitPaused(g.players[0])
 	if events := g.seen(); len(events) != 0 {
 		t.Errorf("events after the pause: %v", events)
 	}
@@ -241,7 +263,8 @@ func TestSeats_NoGuessScoresAfterTellerLeft(t *testing.T) {
 	g.pick()
 	word := g.state(g.players[0]).Word
 	g.close(g.players[0])
-	g.pass(grace)
+	g.advance(grace)
+	g.waitPaused(g.players[1])
 	if _, err := g.uc.Guess(context.Background(), g.id, g.players[1], word); !errors.Is(err, usecase.ErrTurnOver) {
 		t.Errorf("guess in a paused game = %v, want ErrTurnOver", err)
 	}
@@ -254,8 +277,9 @@ func TestSeats_OldLoopLeavesResumedGameAlone(t *testing.T) {
 	g.pick()
 	g.close(g.players[1])
 	g.pass(grace - time.Second)
-	g.guess(g.players[1]) // ends the turn, the 5s gap starts
-	g.pass(time.Second)   // the seat is released within the gap
+	g.guess(g.players[1])  // ends the turn, the 5s gap starts
+	g.advance(time.Second) // the seat is released within the gap
+	g.waitPaused(g.players[0])
 	if err := g.uc.JoinGame(context.Background(), g.id, g.players[1]); err != nil {
 		t.Fatal(err)
 	}
@@ -279,13 +303,12 @@ func TestSeats_TurnEndsWhenOnlySolversRemain(t *testing.T) {
 	g.close(g.players[3])
 	g.seen()
 	g.pass(grace - time.Second)
-	if g.active(g.players[2]) || count(g.seen(), "turnended") != 0 {
+	g.waitReleased(g.players[2])
+	if count(g.seen(), "turnended") != 0 {
 		t.Fatal("turn must go on while someone still has to guess")
 	}
-	g.pass(time.Second)
-	if events := g.seen(); count(events, "turnended") != 1 {
-		t.Errorf("events = %v, want the turn to end", events)
-	}
+	g.advance(time.Second)
+	g.waitFor("turnended")
 	if !g.state(g.players[0]).TurnEnded {
 		t.Error("page still shows a running turn")
 	}
@@ -304,7 +327,7 @@ func (g *seatGame) holdRelease() (reached, goOn chan struct{}) {
 
 func (g *seatGame) waitFor(typ string) {
 	g.t.Helper()
-	timeout := time.After(2 * time.Second)
+	timeout := time.After(5 * time.Second)
 	for {
 		select {
 		case e := <-g.events:
@@ -325,7 +348,7 @@ func TestSeats_ReturnWhileReleaseIsQueuedKeepsTheSeat(t *testing.T) {
 	g.close(other)
 	g.pass(time.Second)
 	g.close(p)
-	g.pass(grace - time.Second)
+	g.advance(grace - time.Second)
 	<-reached           // the other release is being written
 	g.pass(time.Second) // p's release is due and has to queue behind it
 
@@ -348,7 +371,7 @@ func TestSeats_ReturnDuringReleaseIsToldToReload(t *testing.T) {
 	p := g.players[0]
 	reached, goOn := g.holdRelease()
 	g.close(p)
-	g.pass(grace)
+	g.advance(grace)
 	<-reached
 	g.open(p) // still seated, so the stream is accepted
 	g.seen()

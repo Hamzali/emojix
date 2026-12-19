@@ -56,6 +56,9 @@ func (e *emojixUsecase) ClearHint(ctx context.Context, gameID, userID string) er
 // the players when the board changed.
 func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, edit func(model.GameState) (changed bool, err error)) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
+		return err
+	}
 	state, err := e.GameState(ctx, gameID, userID)
 	if err != nil {
 		return err

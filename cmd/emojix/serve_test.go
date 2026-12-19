@@ -11,12 +11,12 @@ func TestParseServeFlags(t *testing.T) {
 	if err != nil || cfg.addr != "0.0.0.0:9000" || cfg.db != "emojix.db" || cfg.timings != usecase.DefaultTimings {
 		t.Errorf("defaults: %+v, %v", cfg, err)
 	}
-	cfg, err = parseServeFlags([]string{"-addr", "127.0.0.1:1", "-turn", "8s", "-gap", "0"})
-	if err != nil || cfg.addr != "127.0.0.1:1" || cfg.timings.Turn != 8*time.Second || cfg.timings.Gap != 0 {
+	cfg, err = parseServeFlags([]string{"-addr", "127.0.0.1:1", "-turn", "8s", "-gap", "0", "-rejoin", "2s"})
+	if err != nil || cfg.addr != "127.0.0.1:1" || cfg.timings.Turn != 8*time.Second || cfg.timings.Gap != 0 || cfg.timings.Rejoin != 2*time.Second {
 		t.Errorf("custom: %+v, %v", cfg, err)
 	}
 	for _, args := range [][]string{
-		{"oops", "-addr", "127.0.0.1:1"}, {"-turn", "0"}, {"-pick", "-1s"}, {"-gap", "-1s"},
+		{"oops", "-addr", "127.0.0.1:1"}, {"-turn", "0"}, {"-pick", "-1s"}, {"-gap", "-1s"}, {"-rejoin", "0"},
 	} {
 		if _, err := parseServeFlags(args); err == nil {
 			t.Errorf("%v: want error", args)

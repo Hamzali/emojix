@@ -88,6 +88,7 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	fs.DurationVar(&t.Turn, "turn", t.Turn, "guessing time per turn")
 	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
 	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
+	fs.DurationVar(&t.Rejoin, "rejoin", t.Rejoin, "how long a player may be disconnected before losing the seat")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -95,8 +96,8 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	if fs.NArg() > 0 {
 		return cfg, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
-	if t.Turn < minPhase || t.Pick < minPhase || t.Gap < 0 {
-		return cfg, fmt.Errorf("-turn and -pick must be at least %v and -gap not negative", minPhase)
+	if t.Turn < minPhase || t.Pick < minPhase || t.Rejoin < minPhase || t.Gap < 0 {
+		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", minPhase)
 	}
 	return cfg, nil
 }

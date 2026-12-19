@@ -55,6 +55,9 @@ func (n *ProfileNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
+		return err
+	}
 	nickname, err := CleanNickname(nickname)
 	if err != nil {
 		return err

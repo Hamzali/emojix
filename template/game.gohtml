@@ -53,7 +53,14 @@
           {{ template "game-over" . }}
         {{ else if .WaitingForPlayers }}
           <p class="pick-wait">Waiting for players…</p>
-          <p class="pick-wait">Share the link so a friend can join</p>
+          <p class="pick-wait">
+            {{ if not .LeftPlayers }}
+              Share the link so a friend can join
+            {{ else }}
+              {{ if gt (len .LeftPlayers) 2 }}Everyone else{{ else }}{{ range $i, $name := .LeftPlayers }}{{ if $i }} and {{ end }}<bdi>{{ $name }}</bdi>{{ end }}{{ end }} left.
+              The game goes on when they return or someone else joins.
+            {{ end }}
+          </p>
         {{ else if .TurnEnded }}
           {{ if .MaskedWord }}
             <p class="pick-prompt">The word was</p>
@@ -152,7 +159,7 @@
             {{ template "game-word" . }}
           </div>
           {{ if gt .LetterCount 0 }}
-            <p class="word-meta">{{ .LetterCount }} letters · {{ .WordCount }} words</p>
+            <p class="word-meta">{{ .LetterCount }} letter{{ if ne .LetterCount 1 }}s{{ end }} · {{ .WordCount }} word{{ if ne .WordCount 1 }}s{{ end }}</p>
           {{ end }}
 
           {{ if .IsTeller }}
@@ -164,7 +171,8 @@
               hx-post="/game/{{ .GameID }}/guess"
               hx-target="#messages"
               hx-swap="beforeend"
-              hx-on:htmx:after-request="if(event.detail.successful) event.target.reset()"
+              hx-trigger="send"
+              novalidate
             >
               <label class="sr-only" for="guess-input">Your guess</label>
               {{/* Survives a page refresh, but only within the same turn. */}}
@@ -231,7 +239,8 @@
               hx-post="/game/{{ .GameID }}/message"
               hx-target="#messages"
               hx-swap="beforeend"
-              hx-on:htmx:after-request="if(event.detail.successful) event.target.reset()"
+              hx-trigger="send"
+              novalidate
             >
               <label class="sr-only" for="chat-input">Message</label>
               <textarea
@@ -243,6 +252,7 @@
                 maxlength="200"
                 required
                 autocomplete="off"
+                enterkeyhint="send"
               ></textarea>
               <button type="submit" class="btn-chat">Send</button>
               <span class="guess-flash" aria-live="polite" hidden></span>
@@ -310,11 +320,10 @@
               const remaining = Math.max(0, durationMs - (Date.now() - startMs));
               const fraction = remaining / durationMs;
               bar.style.width = fraction * 100 + "%";
-              if (track) {
-                track.setAttribute("aria-valuenow", String(Math.ceil(remaining / 1000)));
-              }
-              if (text) {
-                text.textContent = formatRemaining(remaining);
+              const secs = String(Math.ceil(remaining / 1000));
+              if (track && track.getAttribute("aria-valuenow") !== secs) {
+                track.setAttribute("aria-valuenow", secs);
+                if (text) text.textContent = formatRemaining(remaining);
               }
 
               if (fraction > 0.5) {
@@ -325,14 +334,16 @@
                 bar.style.backgroundColor = "var(--ui-red)";
               }
 
-              if (fraction > 0) requestAnimationFrame(update);
+              // Steps too small to see. Every frame would keep the CPU busy.
+              if (fraction > 0 && root.isConnected) setTimeout(update, Math.min(250, durationMs / 200));
             }
-            requestAnimationFrame(update);
+            update();
           }
         }
 
         root.addEventListener("htmx:afterSwap", (e) => {
-          if (!e.detail.target.classList.contains("word-display")) return;
+          // Live events swap without a target.
+          if (!e.detail.target?.classList.contains("word-display")) return;
           if (e.detail.target.querySelector(".is-blank")) return;
           const form = root.querySelector(".guess-form");
           if (!form) return;
@@ -378,10 +389,97 @@
           flash.textContent = "";
           flash.hidden = true;
         };
-        // Sending again makes the old note outdated.
-        document.body.addEventListener("htmx:beforeRequest", (e) => hideFlash(e.target));
-        document.body.addEventListener("wrongguess", (e) => showFlash(e.target, "Nope", 1200));
+        // Sending again makes the old note outdated. Lines do this in submit below.
+        document.body.addEventListener("htmx:beforeRequest", (e) => {
+          if (!e.target.matches(lineForms)) hideFlash(e.target);
+        });
+        document.body.addEventListener("wrongguess", (e) => {
+          // A refusal of the guess before this one is still to be read.
+          if (e.target.querySelector(".guess-flash")?.hidden) showFlash(e.target, "Nope", 1200);
+        });
         document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
+        htmx.config.timeout = 10000;
+        const unreachable = (e) => showFlash(e.target, "Can't reach the server. Try again.", 8000);
+        document.body.addEventListener("htmx:sendError", unreachable);
+        document.body.addEventListener("htmx:timeout", unreachable);
+        document.body.addEventListener("htmx:responseError", (e) => {
+          if (e.detail.xhr.status >= 500) unreachable(e);
+        });
+
+        document.body.addEventListener("keydown", (e) => {
+          if (e.target.id !== "chat-input" || e.key !== "Enter" || e.shiftKey) return;
+          if (e.isComposing || e.keyCode === 229) return; // confirms a word in an input method
+          e.preventDefault();
+          if (!e.repeat) e.target.form.requestSubmit();
+        });
+
+        // Guesses and chat lines. The box empties right away, so that the next line
+        // can be typed and sent before the answer is here. Lines go out one after the
+        // other; one that was not accepted comes back. The page may redraw meanwhile,
+        // so this looks up the current form every time.
+        const lineForms = ".guess-form, .chat-form";
+        const outboxes = {};
+        const outboxOf = (id) => (outboxes[id] ??= { waiting: [], sending: null, lost: [] });
+        // The parent of the guess box names the turn: no guess may slip into the next one.
+        const boxFor = (line) => {
+          const box = document.getElementById(line.boxID);
+          return box?.parentElement.id === line.parentID ? box : null;
+        };
+        const sendNext = (outbox) => {
+          while (!outbox.sending && outbox.waiting.length) {
+            const line = outbox.waiting.shift();
+            const box = boxFor(line);
+            if (!box) continue;
+            outbox.sending = line;
+            htmx.trigger(box.form, "send");
+            if (line.sent) return;
+            // htmx connects a redrawn form a moment after showing it, see htmx:load.
+            outbox.sending = null;
+            outbox.waiting.unshift(line);
+            return;
+          }
+        };
+        document.body.addEventListener("htmx:load", () => Object.values(outboxes).forEach(sendNext));
+        const giveBack = (outbox, line) => {
+          const box = boxFor(line);
+          if (!box) return;
+          const flash = box.form.querySelector(".guess-flash");
+          if (flash.hidden) showFlash(box.form, "Can't reach the server. Try again.", 8000);
+          if (box.value === "") box.value = line.text;
+          else outbox.lost.push(line.text); // don't disturb what is being typed
+          if (outbox.lost.length) flash.textContent += ` Not sent: ${outbox.lost.map((t) => `“${t}”`).join(", ")}`;
+        };
+        document.body.addEventListener("submit", (e) => {
+          if (!e.target.matches(lineForms)) return;
+          e.preventDefault();
+          const box = e.target.elements.content;
+          if (box.value.trim() === "") return;
+          const outbox = outboxOf(box.id);
+          outbox.waiting.push({ text: box.value, boxID: box.id, parentID: box.parentElement.id });
+          box.value = "";
+          if (!outbox.sending) {
+            outbox.lost = [];
+            hideFlash(e.target);
+          }
+          sendNext(outbox);
+        });
+        document.body.addEventListener("htmx:configRequest", (e) => {
+          if (!e.target.matches(lineForms)) return;
+          const outbox = outboxOf(e.target.elements.content.id);
+          e.detail.parameters.content = outbox.sending.text;
+        });
+        document.body.addEventListener("htmx:beforeSend", (e) => {
+          if (!e.target.matches(lineForms)) return;
+          const outbox = outboxOf(e.target.elements.content.id);
+          const line = outbox.sending;
+          line.sent = true;
+          e.detail.xhr.addEventListener("loadend", () => {
+            outbox.sending = null;
+            if (e.detail.xhr.status < 200 || e.detail.xhr.status >= 300) giveBack(outbox, line);
+            sendNext(outbox);
+          });
+        });
+        document.body.addEventListener("guessed", () => (outboxOf("guess-input").waiting = []));
 
         // The server refuses live updates for someone who was dropped from the
         // game (e.g. the laptop slept). Loading the page joins again; the fetch

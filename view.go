@@ -36,6 +36,7 @@ type GamePageViewParam struct {
 	TurnDuration      time.Duration
 	AwaitingPick      bool
 	WaitingForPlayers bool
+	LeftPlayers       []string
 	IsTeller          bool
 	TellerNickname    string
 	TellerAvatar      string

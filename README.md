@@ -31,7 +31,7 @@ go run ./cmd/emojix migrate reset
 that `dev` already applied, start over with `migrate fresh`.
 
 All migrate/serve/dev commands accept `-db path` (default `emojix.db`).
-`serve` and `dev` also take `-addr` (default `0.0.0.0:9000`) and `-turn`, `-pick`, `-gap` to change the game's pace.
+`serve` and `dev` also take `-addr` (default `0.0.0.0:9000`) and `-turn`, `-pick`, `-gap`, `-rejoin` to change the game's pace.
 
 ## Emoji data
 

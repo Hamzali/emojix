@@ -21,6 +21,7 @@ var userErrors = []struct {
 	msg    string
 }{
 	{errBadForm, http.StatusBadRequest, "That didn't come through, try again."},
+	{usecase.ErrTooFast, http.StatusTooManyRequests, "That was a bit fast. Wait a moment and try again."},
 	{usecase.ErrInvalidRounds, http.StatusBadRequest, "Pick one of the offered numbers of rounds."},
 	{usecase.ErrGameNotOver, http.StatusConflict, "This game is still running."},
 	{usecase.ErrUserNotFound, http.StatusUnauthorized, "Your session expired, reload the page."},
@@ -95,6 +96,19 @@ func parseForm(r *http.Request) error {
 		return errBadForm
 	}
 	return nil
+}
+
+// gameIDFrom reads the game ID from what a player pasted: the ID itself or a
+// link to the game, which is all that "Copy link" gives them.
+func gameIDFrom(input string) string {
+	if _, rest, isLink := strings.Cut(input, "/game/"); isLink {
+		id, _, _ := strings.Cut(rest, "/")
+		if end := strings.IndexFunc(id, func(r rune) bool { return r == '?' || r == '#' || unicode.IsSpace(r) }); end >= 0 {
+			id = id[:end]
+		}
+		return id
+	}
+	return strings.TrimSpace(input)
 }
 
 // localPath returns from if it is a path on this site, otherwise "/". Browsers
