@@ -321,9 +321,7 @@
   border-radius: inherit;
   background-color: var(--ui-green);
   width: 100%;
-  transition:
-    width 1s linear,
-    background-color 400ms ease;
+  transition: background-color 400ms ease;
 }
 
 .turn-timer-text {

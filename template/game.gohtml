@@ -307,11 +307,10 @@
               const remaining = Math.max(0, durationMs - (Date.now() - startMs));
               const fraction = remaining / durationMs;
               bar.style.width = fraction * 100 + "%";
-              if (track) {
-                track.setAttribute("aria-valuenow", String(Math.ceil(remaining / 1000)));
-              }
-              if (text) {
-                text.textContent = formatRemaining(remaining);
+              const secs = String(Math.ceil(remaining / 1000));
+              if (track && track.getAttribute("aria-valuenow") !== secs) {
+                track.setAttribute("aria-valuenow", secs);
+                if (text) text.textContent = formatRemaining(remaining);
               }
 
               if (fraction > 0.5) {
@@ -322,9 +321,10 @@
                 bar.style.backgroundColor = "var(--ui-red)";
               }
 
-              if (fraction > 0) requestAnimationFrame(update);
+              // Steps too small to see. Every frame would keep the CPU busy.
+              if (fraction > 0 && root.isConnected) setTimeout(update, Math.min(250, durationMs / 200));
             }
-            requestAnimationFrame(update);
+            update();
           }
         }
 
