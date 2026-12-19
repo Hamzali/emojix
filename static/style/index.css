@@ -73,6 +73,15 @@
   cursor: pointer;
 }
 
+.rules {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 .btn-primary,
 .btn-secondary {
   width: 100%;

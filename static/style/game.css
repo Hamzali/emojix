@@ -6,6 +6,7 @@
 .root {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a full player strip must not widen the page */
   grid-template-rows: auto auto auto;
   gap: var(--space-2);
   padding: var(--space-2);
@@ -213,6 +214,13 @@
   background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
 }
 
+/* The narrow strip has room for about one player: start with yourself. */
+@media screen and (width < 64rem) {
+  .player.is-me {
+    order: -1;
+  }
+}
+
 .player.is-teller {
   border-color: color-mix(in srgb, var(--ui-blue) 45%, var(--stroke-black));
 }
@@ -361,6 +369,27 @@
   line-height: 1;
   text-transform: uppercase;
   color: var(--text-primary);
+}
+
+/* Lines break between words only; a long word gets narrower boxes instead. */
+.word {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media screen and (width < 64rem) {
+  .word {
+    gap: 0.15rem;
+  }
+
+  .word .letter {
+    flex: 0 1 1.55rem;
+    min-width: 0;
+    padding: 0;
+    font-size: clamp(0.85rem, 5vw, 1.25rem);
+  }
 }
 
 .letter.is-blank {
@@ -523,6 +552,96 @@
 .word-option-hint {
   font-size: 1.55rem;
   line-height: 1;
+}
+
+.round-progress {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.turn-points {
+  font-size: 0.75rem;
+  color: var(--ui-green);
+}
+
+/* ── final screen ─────────────────────────────────────── */
+#final {
+  display: contents; /* only there to be redrawn */
+}
+
+.final-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 6vw, 2.6rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.standings {
+  list-style: none;
+  width: min(100%, 24rem);
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.standing {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--bg-window);
+  border: 2px solid var(--stroke-black);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.standing.is-me {
+  background: color-mix(in srgb, var(--ui-orange) 22%, var(--bg-window));
+}
+
+.standing.is-winner {
+  background: var(--ui-yellow);
+}
+
+.standing-rank {
+  text-align: center;
+}
+
+.standing-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.final-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.final-actions form {
+  margin: 0;
+}
+
+@media screen and (width >= 64rem) {
+  .root.is-over {
+    grid-template-columns: minmax(0, 48rem);
+    justify-content: center;
+  }
+
+  .root.is-over .board {
+    grid-column: 1;
+  }
+
+  .root.is-over .stage {
+    max-height: 75%;
+  }
 }
 
 /* ── chat ─────────────────────────────────────────────── */

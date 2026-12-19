@@ -36,6 +36,10 @@ func stateVersion(gs model.GameState) string {
 	for i := range gs.Leaderboard {
 		gs.Leaderboard[i].Nickname, gs.Leaderboard[i].Avatar = "", ""
 	}
+	gs.Standings = slices.Clone(gs.Standings)
+	for i := range gs.Standings {
+		gs.Standings[i].Nickname, gs.Standings[i].Avatar = "", ""
+	}
 	return fingerprint(gs)
 }
 
@@ -44,6 +48,9 @@ func namesVersion(gs model.GameState) string {
 	names := []string{}
 	for _, entry := range gs.Leaderboard {
 		names = append(names, entry.PlayerID, entry.Nickname, entry.Avatar)
+	}
+	for _, s := range gs.Standings {
+		names = append(names, s.PlayerID, s.Nickname, s.Avatar)
 	}
 	return fingerprint(names)
 }

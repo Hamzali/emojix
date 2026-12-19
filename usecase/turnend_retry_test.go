@@ -30,7 +30,7 @@ func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 					}
 					return []model.Player{{ID: "a", State: "active"}, {ID: "b", State: "active"}}, nil
 				},
-				FindByIDMock: func(context.Context, string) (model.Game, error) { return model.Game{}, nil },
+				FindByIDMock: func(context.Context, string) (model.Game, error) { return model.Game{Rounds: 2}, nil },
 				AddTurnMock: func(context.Context, repository.AddTurnParams) (model.GameTurn, error) {
 					return model.GameTurn{ID: "t"}, nil
 				},

@@ -81,7 +81,7 @@ func newSeatGame(t *testing.T, players int) *seatGame {
 		}
 		g.players = append(g.players, u.ID)
 		if i == 0 {
-			game, err := g.uc.InitGame(ctx, u.ID, "l")
+			game, err := g.uc.InitGame(ctx, u.ID, "l", usecase.DefaultRounds)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,7 +122,7 @@ func (g *seatGame) close(player string) { g.streams[player]() }
 func (g *seatGame) pass(d time.Duration) {
 	time.Sleep(10 * time.Millisecond)
 	g.clock.Advance(d)
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 }
 
 func (g *seatGame) active(player string) bool {

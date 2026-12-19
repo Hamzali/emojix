@@ -41,13 +41,15 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 
-	// Every game has its creator as a player, so no players: maybe no game.
-	if len(players) == 0 {
-		if _, err := gameRepo.FindByID(ctx, gameID); errors.Is(err, sql.ErrNoRows) {
-			return ErrGameNotFound
-		} else if err != nil {
-			return err
-		}
+	game, err := gameRepo.FindByID(ctx, gameID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrGameNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !game.FinishedAt.IsZero() {
+		return nil // nothing to join, the final screen is open to everyone
 	}
 
 	activePlayers := []model.Player{}
@@ -76,6 +78,13 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	}
 
 	if err != nil {
+		return err
+	}
+	turns, err := gameRepo.CountTurnsByTeller(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	if err := gameRepo.SetRoundsMissed(ctx, gameID, player.ID, roundsMissed(player.ID, players, activePlayers, turns)); err != nil {
 		return err
 	}
 	if err := uow.Commit(); err != nil {

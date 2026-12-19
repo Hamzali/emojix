@@ -90,9 +90,18 @@ func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
 		log.Printf("tryStartGame FindByID: %v", err)
 		return
 	}
+	if !game.FinishedAt.IsZero() {
+		return
+	}
 	// The loop goes first because newGameTurn seats the turn in it.
 	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
-	if err := e.newGameTurn(ctx, e.gameRepo, gameID, game.ListID); err != nil {
+	err = e.newGameTurn(ctx, e.gameRepo, game)
+	if errors.Is(err, errGameOver) {
+		if err = e.finishGame(ctx, gameID); err == nil {
+			return
+		}
+	}
+	if err != nil {
 		log.Printf("tryStartGame newGameTurn: %v", err)
 		e.gameLoop.StopGame(gameID)
 		return
