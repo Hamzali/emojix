@@ -22,23 +22,16 @@ type IndexPageViewParam struct {
 	Profile  ProfileViewParam
 }
 
-// TellerEmojiKeyboard is the fixed palette shown to the active teller for chat.
-var TellerEmojiKeyboard = []string{
-	"😀", "😂", "😍", "😎", "🤔", "😱", "🙌", "👍", "👎", "👋",
-	"🔥", "⭐", "💯", "🎉", "❤️", "💔", "✅", "❌", "⚡", "💡",
-	"🍎", "🍕", "🐶", "🐱", "🦄", "🐸", "🌈", "☀️", "🌙", "⚽",
-	"🎵", "🎮", "🚗", "✈️", "🏠", "📱", "💻", "📚", "🔑", "👀",
-}
-
 type GamePageViewParam struct {
 	GameID            string
 	Version           string // what the page shows; see stateVersion
 	NamesVersion      string
+	HintsVersion      string
 	TurnID            string
 	Leaderboard       []model.LeaderboardEntry
 	Messages          []model.GameStateMessage
 	MaskedWord        []string
-	EmojiHint         string
+	Hints             []string
 	TurnStartedAt     time.Time
 	TurnDuration      time.Duration
 	AwaitingPick      bool
@@ -51,7 +44,6 @@ type GamePageViewParam struct {
 	WordCount         int
 	WordOptions       []model.Word
 	TurnEnded         bool
-	EmojiKeyboard     []string
 	Profile           ProfileViewParam
 	Round             int
 	Rounds            int
@@ -77,6 +69,13 @@ type GameWordViewParam struct {
 	MaskedWord []string
 }
 
+type GameHintViewParam struct {
+	Hints          []string
+	IsTeller       bool
+	TellerNickname string
+	TellerAvatar   string
+}
+
 type GameLeaderboardViewParam struct {
 	Leaderboard []model.LeaderboardEntry
 }
@@ -91,6 +90,7 @@ type View interface {
 
 	renderGamePage(wr io.Writer, params GamePageViewParam) error
 	renderGameWord(wr io.Writer, params GameWordViewParam) error
+	renderGameHint(wr io.Writer, params GameHintViewParam) error
 	renderGameMsg(wr io.Writer, params GameMsgViewParam) error
 	renderGameLeaderboard(wr io.Writer, params GameLeaderboardViewParam) error
 	renderProfileForm(wr io.Writer, params ProfileViewParam) error
@@ -100,6 +100,7 @@ type htmlView struct {
 	indexPageTemplate       template.Template
 	gamePageTemplate        template.Template
 	gameWordTemplate        template.Template
+	gameHintTemplate        template.Template
 	gameMsgTemplate         template.Template
 	gameLeaderboardTemplate template.Template
 	errorPageTemplate       template.Template
@@ -120,11 +121,16 @@ func NewHTMLView() View {
 		"template/game-msg-def.gohtml",
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
+		"template/game-hint-def.gohtml",
 		"template/game-over-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-word.gohtml",
 		"template/game-word-def.gohtml",
+	))
+	gameHintTemplate := *template.Must(template.ParseFS(templateFS,
+		"template/game-hint.gohtml",
+		"template/game-hint-def.gohtml",
 	))
 	gameMsgTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-msg.gohtml",
@@ -149,6 +155,7 @@ func NewHTMLView() View {
 		indexPageTemplate:       indexPageTemplate,
 		gamePageTemplate:        gamePageTemplate,
 		gameWordTemplate:        gameWordTemplate,
+		gameHintTemplate:        gameHintTemplate,
 		gameMsgTemplate:         gameMsgTemplate,
 		gameLeaderboardTemplate: gameLeaderboardTemplate,
 		errorPageTemplate:       errorPageTemplate,
@@ -166,6 +173,10 @@ func (v *htmlView) renderGamePage(wr io.Writer, params GamePageViewParam) error 
 
 func (v *htmlView) renderGameLeaderboard(wr io.Writer, params GameLeaderboardViewParam) error {
 	return v.gameLeaderboardTemplate.Execute(wr, params)
+}
+
+func (v *htmlView) renderGameHint(wr io.Writer, params GameHintViewParam) error {
+	return v.gameHintTemplate.Execute(wr, params)
 }
 
 func (v *htmlView) renderGameMsg(wr io.Writer, params GameMsgViewParam) error {

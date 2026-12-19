@@ -43,6 +43,7 @@
   border: 3px solid var(--stroke-black);
   border-radius: 6px;
   box-shadow: var(--shadow-hard);
+  min-width: 0;
   min-height: 14rem;
 }
 
@@ -338,11 +339,37 @@
 }
 
 /* ── stage ────────────────────────────────────────────── */
-.emoji-display {
-  font-size: clamp(2.6rem, 9vw, 3.6rem);
+.hint-board {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 4rem;
+}
+
+.hint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.45rem;
+  font-size: clamp(2.2rem, 8vw, 3.2rem);
+  line-height: 1.15;
+}
+
+/* A long board shrinks so the timer and word stay in view. */
+.hint-list:has(li:nth-child(9)) {
+  font-size: clamp(1.4rem, 5.5vw, 2.2rem);
+}
+
+.hint-empty {
+  margin: 0;
   text-align: center;
-  letter-spacing: 0.35rem;
-  line-height: 1.1;
+  font-family: "Fredoka", system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .turn-timer-row {
@@ -433,6 +460,11 @@
     padding: 0;
     font-size: clamp(0.85rem, 5vw, 1.25rem);
   }
+
+  .word .letter.is-blank {
+    min-width: 0;
+    width: 1.55rem;
+  }
 }
 
 .letter.is-blank {
@@ -459,6 +491,7 @@
 }
 
 .guess-form input[type="text"] {
+  min-width: 0;
   flex: 1;
   min-width: 0;
   min-height: 2.6rem;
@@ -476,48 +509,6 @@
   min-height: 0;
 }
 
-.emoji-keyboard {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 0.2rem;
-  margin: 0;
-  max-height: 8.5rem;
-  overflow-y: auto;
-  padding-bottom: 0.15rem;
-}
-
-.emoji-key {
-  appearance: none;
-  border: 2px solid var(--stroke-black);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  min-height: 1.7rem;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0.15rem;
-  box-shadow: var(--shadow-hard-sm);
-}
-
-.emoji-key:hover,
-.emoji-key:focus-visible {
-  background: var(--ui-yellow);
-  outline: none;
-}
-
-.emoji-key:active {
-  transform: translateY(1px);
-  box-shadow: var(--shadow-hard-pressed);
-}
-
-.teller-chat-note {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .guess-flash {
   flex: 1 0 100%;
   grid-column: 1 / -1;
@@ -530,7 +521,6 @@
 
 .pick-prompt,
 .pick-wait,
-.teller-note,
 .guessed-note {
   margin: 0;
   text-align: center;
@@ -542,8 +532,7 @@
   font-size: 1.2rem;
 }
 
-.pick-wait,
-.teller-note {
+.pick-wait {
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -591,11 +580,6 @@
   font-weight: 700;
   text-align: center;
   line-height: 1.15;
-}
-
-.word-option-hint {
-  font-size: 1.55rem;
-  line-height: 1;
 }
 
 .round-progress {
@@ -773,4 +757,189 @@
 
 .chat-form button {
   white-space: nowrap;
+}
+
+/* ── teller's emoji picker ────────────────────────────── */
+.picker {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.picker-bar {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.picker-search {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+
+.picker button {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+  box-shadow: none;
+}
+
+.picker-tabs {
+  flex-shrink: 0;
+  display: flex;
+  gap: 0.15rem;
+}
+
+.picker-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.2rem 0;
+  font-size: 1rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.picker-tabs button[aria-pressed="true"] {
+  border-color: var(--stroke-black);
+  background: var(--ui-yellow);
+}
+
+.picker-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(1.8rem, 1fr));
+  grid-auto-rows: 1.95rem;
+  align-content: start;
+  gap: 0.1rem;
+  padding: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-surface);
+  border: 2px solid var(--stroke-black);
+  border-radius: var(--radius-sm);
+}
+
+.picker-grid button {
+  padding: 0;
+  border: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+  background: transparent;
+  touch-action: manipulation;
+}
+
+.picker-grid button:hover,
+.picker-grid button:focus-visible {
+  background: var(--ui-yellow);
+}
+
+.picker-grid button:focus-visible,
+.picker-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+.picker-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.picker-status {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ui-red);
+}
+
+.picker-status:empty {
+  display: none;
+}
+
+/* Phone: stage, timer and picker share one screen. */
+@media screen and (width < 64rem) {
+  .root.is-telling {
+    height: 100dvh;
+    min-height: 26rem;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: var(--space-1);
+    padding: var(--space-1);
+  }
+
+  .is-telling .rail,
+  .is-telling .stage,
+  .is-telling .chat {
+    min-width: 0;
+    gap: 0.35rem;
+    padding: var(--space-1);
+  }
+
+  /* Fixed rows: the rail above is hidden during search. */
+  .is-telling .stage {
+    grid-row: 2;
+    min-height: 0;
+  }
+
+  .is-telling .chat {
+    grid-row: 3;
+  }
+
+  .is-telling .hint-board {
+    min-height: 2.6rem;
+  }
+
+  .is-telling .hint-list:has(li:nth-child(9)) {
+    gap: 0 0.3rem;
+    font-size: 1.3rem;
+  }
+
+  .is-telling .word-display {
+    min-height: 0;
+    gap: 0.25rem;
+  }
+
+  .is-telling .letter {
+    height: 1.7rem;
+  }
+
+  .is-telling .messages {
+    flex: 0 0 auto;
+    min-height: 0;
+    height: 2.9rem;
+  }
+
+  .is-telling .messages:not(:has(.msg)) {
+    display: none;
+  }
+
+  /* The on-screen keyboard covers half the page: give results the room. */
+  .is-telling:has(.picker-search:focus) :is(.rail, .messages) {
+    display: none;
+  }
+}
+
+@media screen and (width < 64rem) and (height < 45rem) {
+  .is-telling :is(.actions, .round-progress, .word-meta, .messages) {
+    display: none;
+  }
+}
+
+/* Desktop: picker and chat sit side by side under the stage. */
+@media screen and (width >= 64rem) {
+  .is-telling .chat {
+    flex-direction: row;
+    gap: var(--space-2);
+  }
+
+  .is-telling .picker {
+    flex: 3 1 0;
+  }
+
+  .is-telling .messages {
+    flex: 2 1 0;
+  }
 }

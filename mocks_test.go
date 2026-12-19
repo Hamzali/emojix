@@ -62,6 +62,10 @@ type MockEmojixUsecase struct {
 	MessageLastUserID string
 	MessageLastWord   string
 
+	AddHintFn   func(ctx context.Context, gameID, userID, emoji string) error
+	UndoHintFn  func(ctx context.Context, gameID, userID string) error
+	ClearHintFn func(ctx context.Context, gameID, userID string) error
+
 	GameStateFn         func(ctx context.Context, gameID string, userID string) (model.GameState, error)
 	GameStateCalls      int
 	GameStateLastGameID string
@@ -114,6 +118,15 @@ func newMockUsecase() *MockEmojixUsecase {
 		return true, nil
 	}
 	m.MessageFn = func(ctx context.Context, gameID, userID, word string) error {
+		return nil
+	}
+	m.AddHintFn = func(ctx context.Context, gameID, userID, emoji string) error {
+		return nil
+	}
+	m.UndoHintFn = func(ctx context.Context, gameID, userID string) error {
+		return nil
+	}
+	m.ClearHintFn = func(ctx context.Context, gameID, userID string) error {
 		return nil
 	}
 	m.GameStateFn = func(ctx context.Context, gameID, userID string) (model.GameState, error) {
@@ -218,6 +231,18 @@ func (m *MockEmojixUsecase) Message(ctx context.Context, gameID string, userID s
 	m.MessageLastWord = word
 	m.mu.Unlock()
 	return m.MessageFn(ctx, gameID, userID, word)
+}
+
+func (m *MockEmojixUsecase) AddHint(ctx context.Context, gameID, userID, emoji string) error {
+	return m.AddHintFn(ctx, gameID, userID, emoji)
+}
+
+func (m *MockEmojixUsecase) UndoHint(ctx context.Context, gameID, userID string) error {
+	return m.UndoHintFn(ctx, gameID, userID)
+}
+
+func (m *MockEmojixUsecase) ClearHint(ctx context.Context, gameID, userID string) error {
+	return m.ClearHintFn(ctx, gameID, userID)
 }
 
 func (m *MockEmojixUsecase) GameState(ctx context.Context, gameID string, userID string) (model.GameState, error) {
@@ -359,6 +384,10 @@ func (m *MockView) renderGameWord(wr io.Writer, params GameWordViewParam) error 
 	if m.renderGameWordFn != nil {
 		return m.renderGameWordFn(wr, params)
 	}
+	return nil
+}
+
+func (m *MockView) renderGameHint(wr io.Writer, params GameHintViewParam) error {
 	return nil
 }
 

@@ -26,7 +26,7 @@ var userErrors = []struct {
 	{usecase.ErrGameNotOver, http.StatusConflict, "This game is still running."},
 	{usecase.ErrUserNotFound, http.StatusUnauthorized, "Your session expired, reload the page."},
 	{usecase.ErrUserNotInGame, http.StatusForbidden, "You left this game. Reload to rejoin."},
-	{usecase.ErrNotTeller, http.StatusForbidden, "Only the teller can pick the word."},
+	{usecase.ErrNotTeller, http.StatusForbidden, "Only the teller can do that."},
 	{usecase.ErrTellerCannotGuess, http.StatusForbidden, "You're the teller, let others guess."},
 	{usecase.ErrGameNotFound, http.StatusNotFound, "There is no game with this code."},
 	{usecase.ErrJoinGameRoomFull, http.StatusConflict, "This game is full."},
@@ -37,7 +37,10 @@ var userErrors = []struct {
 	{usecase.ErrAlreadyGuessed, http.StatusConflict, "You already got it."},
 	{usecase.ErrMessageTooLong, http.StatusRequestEntityTooLarge, "That's too long, keep it under 200 characters."},
 	{usecase.ErrInvalidOption, http.StatusUnprocessableEntity, "That word is not one of the options."},
-	{usecase.ErrTellerEmojiOnly, http.StatusUnprocessableEntity, "Only emojis, you're the teller."},
+	{usecase.ErrTellerNoChat, http.StatusForbidden, "You're the teller: give hints with emojis."},
+	{usecase.ErrNotEmoji, http.StatusUnprocessableEntity, "That emoji can't be sent."},
+	{usecase.ErrHintBoardFull, http.StatusConflict, "The board is full. Undo one to add more."},
+	{usecase.ErrSecondFlag, http.StatusConflict, "One country flag at a time. Undo to swap it."},
 	{usecase.ErrEmptyMessage, http.StatusUnprocessableEntity, "Type something first."},
 	{usecase.ErrNicknameEmpty, http.StatusUnprocessableEntity, "Type a nickname first."},
 	{usecase.ErrNicknameTooLong, http.StatusUnprocessableEntity, fmt.Sprintf("Keep your nickname to %d characters or fewer.", usecase.MaxNicknameLength)},
@@ -68,7 +71,7 @@ func userError(err error) (status int, msg string) {
 	return http.StatusInternalServerError, ""
 }
 
-// rejectInput answers a refused chat message or guess. htmx ignores the body of
+// rejectInput answers a refused chat message, guess or hint. htmx ignores the body of
 // an error response, so the message travels in an event the page shows.
 func (e *webServer) rejectInput(w http.ResponseWriter, err error, logMsg string) {
 	status, msg := userError(err)

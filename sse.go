@@ -31,6 +31,7 @@ func formatSseMsg(msgType, content string) string {
 // every call would make pages reload forever.
 func stateVersion(gs model.GameState) string {
 	gs.Messages = nil // missed lines are sent one by one, see checkPage
+	gs.Hints = nil    // the board reloads on its own, see hintsVersion
 	gs.TellerNickname, gs.TellerAvatar = "", ""
 	gs.Leaderboard = slices.Clone(gs.Leaderboard)
 	for i := range gs.Leaderboard {
@@ -55,6 +56,9 @@ func namesVersion(gs model.GameState) string {
 	return fingerprint(names)
 }
 
+// hintsVersion fingerprints the hint board.
+func hintsVersion(gs model.GameState) string { return fingerprint(gs.Hints) }
+
 func fingerprint(v any) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%+v", v))
 	return fmt.Sprintf("%x", sum[:8])
@@ -62,16 +66,16 @@ func fingerprint(v any) string {
 
 // checkPage compares the connecting page with the current game. It returns
 // either that the page must reload, or the chat lines it may have missed since
-// it was rendered, and whether someone changed their name or avatar. The page
-// skips the lines it already has.
-func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []model.GameStateMessage, stale, renamed bool) {
+// it was rendered, and whether someone changed their name or avatar or the hint
+// board changed. The page skips the lines it already has.
+func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []model.GameStateMessage, stale, renamed, hinted bool) {
 	version := r.URL.Query().Get("v")
 	if version == "" {
-		return nil, false, false
+		return nil, false, false, false
 	}
 	gs, err := e.emojixUsecase.GameState(r.Context(), gameID, userID)
 	if err != nil || stateVersion(gs) != version {
-		return nil, true, false
+		return nil, true, false, false
 	}
 	last := r.URL.Query().Get("after")
 	for i, m := range gs.Messages {
@@ -85,5 +89,5 @@ func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []
 			missed = append(missed, m)
 		}
 	}
-	return missed, false, namesVersion(gs) != r.URL.Query().Get("n")
+	return missed, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
 }
