@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sync"
@@ -20,7 +21,7 @@ func newFileDB(t *testing.T, name string) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	m, err := NewSQLiteMigrator(db, name, "../database/migrations")
+	m, err := NewSQLiteMigrator(db, os.DirFS("../database"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,5 +173,59 @@ func TestGameTimestampsRoundTrip(t *testing.T) {
 	}
 	if d := time.Since(got.UpdatedAt); d < 0 || d > time.Minute {
 		t.Errorf("updated_at read back as %v", got.UpdatedAt)
+	}
+}
+
+// Players leave pages mid-request all the time. In modernc.org/sqlite v1.34.4 a
+// cancelled query could interrupt the next statement on its connection. When that
+// was a COMMIT, the write lock stayed held and every later write failed.
+//
+// One shared connection makes that likely. A round catches the old driver about
+// 6 times out of 10, hence the rounds.
+func TestWritesWorkAfterCancelledRequests(t *testing.T) {
+	db := newFileDB(t, "cancel.db")
+	db.SetMaxOpenConns(1)
+	seedGame(t, db)
+	uows := NewUnitOfWorkFactory(db)
+	games := NewGameRepository(db)
+	for range 200 { // makes reads long enough to be cancelled halfway
+		if _, err := games.SendMessage(context.Background(), "g1", "t1", "u1", "hello"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write := func(ctx context.Context) error {
+		uow, err := uows.New(ctx)
+		if err != nil {
+			return err
+		}
+		defer uow.Rollback()
+		if err := uow.GameRepository().EndTurn(ctx, "t1"); err != nil {
+			return err
+		}
+		return uow.Commit()
+	}
+	for round := range 4 {
+		var wg sync.WaitGroup
+		stop := time.Now().Add(time.Second)
+		for range 6 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for time.Now().Before(stop) {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Duration(rand.IntN(400))*time.Microsecond)
+					if rand.IntN(2) == 0 {
+						_, _ = games.GetMessages(ctx, "g1")
+					} else {
+						_ = write(ctx)
+					}
+					cancel()
+				}
+			}()
+		}
+		wg.Wait()
+		if err := write(context.Background()); err != nil {
+			t.Fatalf("round %d: write after the cancelled requests: %v", round, err)
+		}
 	}
 }

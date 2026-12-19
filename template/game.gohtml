@@ -319,11 +319,16 @@
           flash.hidden = false;
           flash.textContent = text;
           clearTimeout(flash._t);
-          flash._t = setTimeout(() => {
-            flash.textContent = "";
-            flash.hidden = true;
-          }, ms);
+          flash._t = setTimeout(() => hideFlash(form), ms);
         };
+        const hideFlash = (form) => {
+          const flash = form.querySelector(".guess-flash");
+          if (!flash) return;
+          flash.textContent = "";
+          flash.hidden = true;
+        };
+        // Sending again makes the old note outdated.
+        document.body.addEventListener("htmx:beforeRequest", (e) => hideFlash(e.target));
         document.body.addEventListener("wrongguess", (e) => showFlash(e.target, "Nope", 1200));
         document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
 

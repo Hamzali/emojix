@@ -4,15 +4,13 @@ import (
 	"emojix/usecase"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"unicode"
 )
-
-// maxFormBytes is plenty for usecase.MaxMessageRunes percent-encoded runes.
-const maxFormBytes = 16 << 10
 
 var errBadForm = errors.New("invalid form")
 
@@ -44,6 +42,14 @@ var userErrors = []struct {
 // userError returns the status and message for an expected failure. Anything
 // else is a 500 without a message.
 func userError(err error) (status int, msg string) {
+	var tooMany usecase.TooManyWordsError
+	if errors.As(err, &tooMany) {
+		plural := "s"
+		if tooMany.Want == 1 {
+			plural = ""
+		}
+		return http.StatusUnprocessableEntity, fmt.Sprintf("Just the answer: %d word%s", tooMany.Want, plural)
+	}
 	for _, ue := range userErrors {
 		if errors.Is(err, ue.err) {
 			return ue.status, ue.msg
@@ -65,9 +71,8 @@ func (e *webServer) rejectInput(w http.ResponseWriter, err error, logMsg string)
 	http.Error(w, msg, status)
 }
 
-// parseForm reads a form post of limited size.
-func parseForm(w http.ResponseWriter, r *http.Request) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+// parseForm reads a form post. Its size is capped in handler.
+func parseForm(r *http.Request) error {
 	err := r.ParseForm()
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {

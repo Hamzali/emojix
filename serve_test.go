@@ -86,9 +86,15 @@ func TestServe_shutdownLetsRunningRequestFinish(t *testing.T) {
 	}
 }
 
+// streamPlayer is a usecase where everybody may open a game's stream.
+type streamPlayer struct{ usecase.EmojixUsecase }
+
+func (streamPlayer) GetUser(context.Context, string) (model.User, error) { return model.User{}, nil }
+func (streamPlayer) CheckPlayer(context.Context, string, string) error   { return nil }
+
 // lateStream is a usecase whose game sends one update after a delay.
 type lateStream struct {
-	usecase.EmojixUsecase
+	streamPlayer
 	delay time.Duration
 }
 
@@ -149,7 +155,7 @@ func TestHandler_limitsBodySize(t *testing.T) {
 }
 
 // idleStream is a usecase whose game never sends an update.
-type idleStream struct{ usecase.EmojixUsecase }
+type idleStream struct{ streamPlayer }
 
 func (idleStream) GameUpdates(ctx context.Context, _, _ string, _ usecase.GameUpdateHandler) error {
 	<-ctx.Done()

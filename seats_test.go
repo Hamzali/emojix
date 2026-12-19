@@ -45,7 +45,8 @@ func newSeatGame(t *testing.T, players int) *seatGame {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO word_lists (id, title) VALUES ('l', 'L');
-		INSERT INTO words (id, list_id, word, hint) VALUES ('w','l','Apple','a')`); err != nil {
+		INSERT INTO words (id, list_id, word, hint) VALUES
+			('w1','l','Apple','a'),('w2','l','Banana','b'),('w3','l','Cherry','c'),('w4','l','Date','d')`); err != nil {
 		t.Fatal(err)
 	}
 	clock := servicetest.NewFakeClock()
@@ -136,16 +137,18 @@ func (g *seatGame) state(player string) model.GameState {
 	return gs
 }
 
+func (g *seatGame) option() string { return g.state(g.players[0]).WordOptions[0].ID }
+
 func (g *seatGame) pick() {
 	g.t.Helper()
-	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], "w"); err != nil {
+	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], g.option()); err != nil {
 		g.t.Fatal(err)
 	}
 }
 
 func (g *seatGame) guess(player string) {
 	g.t.Helper()
-	if ok, err := g.uc.Guess(context.Background(), g.id, player, "apple"); !ok || err != nil {
+	if ok, err := g.uc.Guess(context.Background(), g.id, player, g.state(g.players[0]).Word); !ok || err != nil {
 		g.t.Fatalf("guess = %v, %v", ok, err)
 	}
 }
@@ -263,13 +266,13 @@ func TestAbortedRequestsStillTakeEffect(t *testing.T) {
 	cancel()
 	g.seen()
 
-	if err := g.uc.PickWord(aborted, g.id, g.players[0], "w"); err != nil {
+	if err := g.uc.PickWord(aborted, g.id, g.players[0], g.option()); err != nil {
 		t.Errorf("pick: %v", err)
 	}
 	if err := g.uc.Message(aborted, g.id, g.players[1], "hello"); err != nil {
 		t.Errorf("message: %v", err)
 	}
-	if ok, err := g.uc.Guess(aborted, g.id, g.players[1], "apple"); !ok || err != nil {
+	if ok, err := g.uc.Guess(aborted, g.id, g.players[1], g.state(g.players[0]).Word); !ok || err != nil {
 		t.Errorf("guess = %v, %v", ok, err)
 	}
 	u, err := g.uc.InitUser(context.Background())

@@ -372,6 +372,7 @@ func generateNickname() string {
 }
 
 func (e *emojixUsecase) InitUser(ctx context.Context) (model.User, error) {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	userID, err := generateRandomID()
 	if err != nil {
 		return model.User{}, err
@@ -413,6 +414,7 @@ func pickWordOptions(unused []model.Word, n int) []model.Word {
 }
 
 func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string) (model.Game, error) {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
 		return model.Game{}, err
@@ -471,8 +473,7 @@ func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
 }
 
 func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID string) error {
-	// What gets stored must also be announced: finish even if the request is aborted.
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	turn, err := e.playerTurn(ctx, gameID, userID)
 	if err != nil {
 		return err
@@ -549,8 +550,7 @@ func (gmn *GameTurnEndNotification) GetData() string {
 }
 
 func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string, content string) (bool, error) {
-	// What gets stored must also be announced: finish even if the request is aborted.
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	content, err := checkContent(content)
 	if err != nil {
 		return false, err
@@ -593,10 +593,15 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	}
 
 	guessedWord := AnswerMatches(content, gameWord)
-	// Wrong guesses are shown to everyone, so "heat maybe?" is kept back. The
-	// sender must not notice, or long guesses could search for the answer.
-	if !guessedWord && containsAnswer(content, gameWord) {
-		return false, nil
+	if !guessedWord {
+		if err := checkGuessLength(content, gameWord); err != nil {
+			return false, err
+		}
+		// Wrong guesses are shown to everyone. One that still holds the answer
+		// ("matrix reloaded" for "The Matrix") is kept back, as in Message.
+		if containsAnswer(content, gameWord) {
+			return false, nil
+		}
 	}
 
 	msg, err := gameRepo.SendMessage(ctx, gameID, turnID, userID, content)
@@ -812,8 +817,7 @@ func IsEmojiOnly(s string) bool {
 }
 
 func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID string, content string) error {
-	// What gets stored must also be announced: finish even if the request is aborted.
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	content, err := checkContent(content)
 	if err != nil {
 		return err
@@ -929,15 +933,10 @@ func (e *emojixUsecase) buildLeaderboard(currentUserID string, latestTurnID stri
 
 }
 
-// wordShape returns letter count (spaces excluded) and whitespace-separated
+// wordShape returns letter count (the blanks of the mask) and whitespace-separated
 // word count for the secret phrase shown under the mask blanks.
 func wordShape(word string) (letters, words int) {
-	fields := strings.Fields(word)
-	words = len(fields)
-	for _, f := range fields {
-		letters += len([]rune(f))
-	}
-	return letters, words
+	return strings.Count(maskWord(word), "*"), len(strings.Fields(word))
 }
 
 func tellerNickname(players []model.Player, tellerID string) string {

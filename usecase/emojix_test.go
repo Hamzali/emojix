@@ -1068,7 +1068,7 @@ func TestGuess(t *testing.T) {
 		if pub.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", pub.GetType())
 		}
-		assertMsg(t, pub, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "nope"})
+		assertMsg(t, pub, usecase.GameMsgNotification{ID: "msg-1", UserID: userID, Nickname: "Nick1", Content: "nope"})
 	})
 
 	t.Run("correct first guess scores points and pubs guessed but does not end turn", func(t *testing.T) {
@@ -1123,7 +1123,7 @@ func TestGuess(t *testing.T) {
 		}
 		if m := notifByType(pub, "msg"); m != nil {
 			assertMsg(t, m, usecase.GameMsgNotification{
-				UserID: userID, Nickname: "Nick1", Content: usecase.GotItMessage("Nick1"), IsSystem: true,
+				ID: "msg-1", UserID: userID, Nickname: "Nick1", Content: usecase.GotItMessage("Nick1"), IsSystem: true,
 			})
 		}
 	})
@@ -1437,7 +1437,7 @@ func TestMessage(t *testing.T) {
 		if n.GetType() != "msg" {
 			t.Errorf("pub type: got %q, want msg", n.GetType())
 		}
-		assertMsg(t, n, usecase.GameMsgNotification{UserID: userID, Nickname: "Nick1", Content: "hello"})
+		assertMsg(t, n, usecase.GameMsgNotification{ID: "m-1", UserID: userID, Nickname: "Nick1", Content: "hello"})
 	})
 
 	t.Run("GetLatestTurn fails propagates without SendMessage or pub", func(t *testing.T) {

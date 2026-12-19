@@ -196,7 +196,7 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	if err := parseForm(w, r); err != nil {
+	if err := parseForm(r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
@@ -275,7 +275,7 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = parseForm(w, r)
+	err = parseForm(r)
 	if err != nil {
 		e.rejectInput(w, err, "failed to parse form")
 		return
@@ -303,7 +303,7 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gameID := r.PathValue("id")
-	if err := parseForm(w, r); err != nil {
+	if err := parseForm(r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
@@ -326,7 +326,7 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = parseForm(w, r)
+	err = parseForm(r)
 	if err != nil {
 		e.rejectInput(w, err, "failed to parse form")
 		return

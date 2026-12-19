@@ -18,8 +18,7 @@ func (gmn *GameJoinNotification) GetType() string { return "join" }
 func (gmn *GameJoinNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID string) error {
-	// What gets stored must also be announced: finish even if the request is aborted.
-	ctx = context.WithoutCancel(ctx)
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	// TODO: in the future there can be multiple users joined the game but only 10 of them can be active at the same time
 	// this repository call only get full list of players who joined the game, after addign activity logic with realtime features
 	// update this call as well
@@ -28,14 +27,23 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 
-	players, err := e.gameRepo.GetPlayers(ctx, gameID)
+	// Read the roster and take the seat in one transaction: simultaneous joins
+	// must not seat a player twice or go over the room capacity.
+	uow, err := e.unitOfWorkFactory.New(ctx)
+	if err != nil {
+		return err
+	}
+	defer uow.Rollback()
+	gameRepo := uow.GameRepository()
+
+	players, err := gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
 		return err
 	}
 
 	// Every game has its creator as a player, so no players: maybe no game.
 	if len(players) == 0 {
-		if _, err := e.gameRepo.FindByID(ctx, gameID); errors.Is(err, sql.ErrNoRows) {
+		if _, err := gameRepo.FindByID(ctx, gameID); errors.Is(err, sql.ErrNoRows) {
 			return ErrGameNotFound
 		} else if err != nil {
 			return err
@@ -62,12 +70,15 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	}
 
 	if prevInactiveUser {
-		err = e.gameRepo.SetPlayerState(ctx, gameID, player.ID, model.ActivePlayerState)
+		err = gameRepo.SetPlayerState(ctx, gameID, player.ID, model.ActivePlayerState)
 	} else {
-		err = e.gameRepo.AddPlayer(ctx, gameID, player.ID)
+		err = gameRepo.AddPlayer(ctx, gameID, player.ID)
 	}
 
 	if err != nil {
+		return err
+	}
+	if err := uow.Commit(); err != nil {
 		return err
 	}
 
