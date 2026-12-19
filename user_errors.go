@@ -95,6 +95,19 @@ func parseForm(r *http.Request) error {
 	return nil
 }
 
+// gameIDFrom reads the game ID from what a player pasted: the ID itself or a
+// link to the game, which is all that "Copy link" gives them.
+func gameIDFrom(input string) string {
+	if _, rest, isLink := strings.Cut(input, "/game/"); isLink {
+		id, _, _ := strings.Cut(rest, "/")
+		if end := strings.IndexFunc(id, func(r rune) bool { return r == '?' || r == '#' || unicode.IsSpace(r) }); end >= 0 {
+			id = id[:end]
+		}
+		return id
+	}
+	return strings.TrimSpace(input)
+}
+
 // localPath returns from if it is a path on this site, otherwise "/". Browsers
 // read "//host" and "/\host" as another site and drop control characters.
 func localPath(from string) string {

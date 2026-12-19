@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -172,7 +173,7 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 	}
 	gameID := r.PathValue("id")
 	if gameID == "" {
-		gameID = r.URL.Query().Get("game-id")
+		gameID = gameIDFrom(r.URL.Query().Get("game-id"))
 	}
 
 	ctx := r.Context()
@@ -184,7 +185,7 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	gameUrl := fmt.Sprintf("/game/%s", gameID)
+	gameUrl := "/game/" + url.PathEscape(gameID)
 	http.Redirect(w, r, gameUrl, http.StatusFound)
 }
 
