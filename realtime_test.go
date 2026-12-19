@@ -39,7 +39,7 @@ func newRtWorld(t *testing.T, timings usecase.Timings) *rtWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := repository.NewSQLiteMigrator(db, path, "database/migrations")
+	m, err := repository.NewSQLiteMigrator(db, database.FS)
 	if err != nil {
 		t.Fatal(err)
 	}

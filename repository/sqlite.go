@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"emojix/model"
 	"encoding/hex"
-	"log"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -103,7 +102,6 @@ func (r *sqliteUserRepository) FindByID(ctx context.Context, id string) (model.U
 }
 
 func (r *sqliteUserRepository) CreateOrUpdate(ctx context.Context, id string, params UserCreateOrUpdateParams) error {
-	log.Println("CREATE OR UPDATE", id)
 	row := r.db.QueryRowContext(ctx, "SELECT id FROM users WHERE id = ?", id)
 
 	err := row.Err()

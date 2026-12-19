@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"emojix/model"
+	"os"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := newMemoryDB(t)
 
-	migrator, err := NewSQLiteMigrator(db, ":memory:", "../database/migrations")
+	migrator, err := NewSQLiteMigrator(db, os.DirFS("../database"))
 	if err != nil {
 		t.Fatalf("new migrator: %v", err)
 	}
