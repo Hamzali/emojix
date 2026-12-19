@@ -96,6 +96,7 @@ type GameState struct {
 	CurrentUserID     string
 	TurnID            string
 	TurnStartedAt     time.Time
+	TurnDuration      time.Duration // length of the running countdown (pick or guess phase)
 	TurnEnded         bool
 	AwaitingPick      bool
 	WaitingForPlayers bool // true until min players join and first turn starts

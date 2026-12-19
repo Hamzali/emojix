@@ -51,8 +51,8 @@ func (e *webServer) mux() *http.ServeMux {
 	return mux
 }
 
-func (e *webServer) Start() {
-	log.Fatal(http.ListenAndServe("0.0.0.0:9000", e.mux()))
+func (e *webServer) Start(addr string) error {
+	return http.ListenAndServe(addr, e.mux())
 }
 
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
@@ -249,6 +249,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		MaskedWord:        strings.Split(gameState.Word, ""),
 		EmojiHint:         gameState.Hint,
 		TurnStartedAt:     gameState.TurnStartedAt,
+		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		IsTeller:          gameState.IsTeller,

@@ -41,5 +41,9 @@ commands:
 
 flags (serve, migrate, dev):
   -db string   sqlite file (default emojix.db)
+
+flags (serve, dev):
+  -addr string             listen address (default 0.0.0.0:9000)
+  -turn, -pick, -gap dur   game pacing (default 60s, 10s, 5s)
 `)
 }

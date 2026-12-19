@@ -35,6 +35,7 @@ type GamePageViewParam struct {
 	MaskedWord        []string
 	EmojiHint         string
 	TurnStartedAt     time.Time
+	TurnDuration      time.Duration
 	AwaitingPick      bool
 	WaitingForPlayers bool
 	IsTeller          bool
