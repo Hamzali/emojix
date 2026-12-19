@@ -43,6 +43,7 @@
   border: 3px solid var(--stroke-black);
   border-radius: 6px;
   box-shadow: var(--shadow-hard);
+  min-width: 0;
   min-height: 14rem;
 }
 
@@ -415,6 +416,11 @@
     min-width: 0;
     padding: 0;
     font-size: clamp(0.85rem, 5vw, 1.25rem);
+  }
+
+  .word .letter.is-blank {
+    min-width: 0;
+    width: 1.55rem;
   }
 }
 
