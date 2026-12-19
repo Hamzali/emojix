@@ -86,14 +86,16 @@ Game:    $game
 Log:     $PWD/.tmp/$port/server.log
 Players: $(paste -sd' ' "$state/sessions")
 
-Run these from $PWD (the first player tells first):
+The browsers run without a window. This opens one that lists the players, click one to watch:
+  cd $PWD && playwright-cli show
+
+To play, run these from the same folder (the first player tells first):
   s=emojix-$port-p1
   playwright-cli -s=\$s snapshot                              # what the player sees, with element refs
   playwright-cli -s=\$s click "form[action\$='/pick'] button >> nth=0"
   playwright-cli -s=emojix-$port-p2 fill "#guess-input" "cat" --submit
   playwright-cli -s=\$s screenshot
   playwright-cli -s=\$s resize 390 844                        # phone size
-  playwright-cli show                                       # watch all players live
   ./play.sh stop
 EOF
 }
