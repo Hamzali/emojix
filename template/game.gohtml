@@ -329,7 +329,8 @@
         }
 
         root.addEventListener("htmx:afterSwap", (e) => {
-          if (!e.detail.target.classList.contains("word-display")) return;
+          // Live events swap without a target.
+          if (!e.detail.target?.classList.contains("word-display")) return;
           if (e.detail.target.querySelector(".is-blank")) return;
           const form = root.querySelector(".guess-form");
           if (!form) return;
