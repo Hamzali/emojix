@@ -1,9 +1,12 @@
 package emojix
 
 import (
+	"crypto/sha512"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -32,6 +35,35 @@ func TestStatic_servedFromBinary(t *testing.T) {
 		}
 		if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, contentType) {
 			t.Errorf("%s: Content-Type %q, want %q", path, got, contentType)
+		}
+	}
+}
+
+// The hashes are the ones published for these releases on jsDelivr.
+func TestStatic_vendoredScriptsAreUnmodified(t *testing.T) {
+	for path, want := range map[string]string{
+		"/static/script/htmx-2.0.8.min.js":         "/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz",
+		"/static/script/htmx-ext-sse-2.2.4.min.js": "A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N",
+	} {
+		sum := sha512.Sum384(getStatic(t, path, nil).Body.Bytes())
+		if got := base64.StdEncoding.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s: sha384 %s, want %s", path, got, want)
+		}
+	}
+}
+
+func TestPages_loadScriptsFromThisServer(t *testing.T) {
+	page, err := os.ReadFile("template/base.gohtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts := regexp.MustCompile(`<script[^>]*\ssrc="([^"]*)"`).FindAllStringSubmatch(string(page), -1)
+	if len(scripts) == 0 {
+		t.Fatal("no scripts found")
+	}
+	for _, m := range scripts {
+		if w := getStatic(t, m[1], nil); w.Code != http.StatusOK {
+			t.Errorf("%s: status %d", m[1], w.Code)
 		}
 	}
 }
