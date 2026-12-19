@@ -79,11 +79,16 @@ func (g *endingGame) boot() {
 	}
 	notifier := &servicetest.MockGameNotifier{
 		PubAllMock: func(_ string, n service.GameNotification) { events <- n.GetType() },
-		SubsMock:   func(string) []string { return nil },
+		SubMock: func(string, string) (chan service.GameNotification, func()) {
+			lost := make(chan service.GameNotification)
+			close(lost) // see connect
+			return lost, func() {}
+		},
+		SubsMock: func(string) []string { return []string{"ann", "bob", "cat", "stranger"} },
 	}
 	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), repository.NewGameRepository(g.db),
 		repository.NewWordRepository(g.db), repository.NewUnitOfWorkFactory(g.db), notifier, g.loop,
-		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute}))
+		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute, Rejoin: time.Millisecond}))
 }
 
 func (g *endingGame) exec(query string, args ...any) {
@@ -137,7 +142,36 @@ func (g *endingGame) guess(player, word string) {
 	}
 }
 
-func (g *endingGame) endTurn() { g.loop.FireOnTurnEnd(ctx, g.id) }
+// endTurn lets the time of the current turn run out.
+func (g *endingGame) endTurn() {
+	g.t.Helper()
+	g.exec("UPDATE game_turns SET created_at = created_at - 61000000, started_at = started_at - 61000000")
+	g.loop.FireOnTurnEnd(ctx, g.id)
+}
+
+// connect opens an event stream and closes it again; the seat is then released
+// after the grace period of a millisecond.
+func (g *endingGame) connect(player string) {
+	g.t.Helper()
+	err := g.uc.GameUpdates(ctx, g.id, player, func(string, string) error { return nil })
+	if !errors.Is(err, usecase.ErrFellBehind) {
+		g.t.Fatal(err)
+	}
+}
+
+// drop connects and waits until the seat is released.
+func (g *endingGame) drop(player string) {
+	g.t.Helper()
+	g.connect(player)
+	for range 1000 {
+		if g.count("SELECT COUNT(*) FROM players WHERE state = 'inactive' AND player_id = '"+player+"'") == 1 {
+			time.Sleep(20 * time.Millisecond) // the release goes on to pause or finish
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	g.t.Fatalf("seat of %s was not released", player)
+}
 
 func (g *endingGame) waitFor(event string) {
 	g.t.Helper()
@@ -194,15 +228,19 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 	check("at the end")
 	turns := g.turns()
 
-	// Nothing brings it back: not a join, a reconnect or a restart.
-	g.join("stranger")
-	if err := g.uc.KickInactiveUser(ctx, g.id, "ann"); err != nil {
-		t.Fatal(err)
+	// Nothing brings it back: not a join, a lost connection or a restart.
+	for range 2 {
+		g.join("stranger")
+		g.connect("ann")
+		time.Sleep(50 * time.Millisecond) // long enough to lose a seat
+		g.join("ann")
+		select {
+		case e := <-g.events:
+			t.Errorf("event %q after the end", e)
+		default:
+		}
+		g.boot()
 	}
-	g.join("ann")
-	g.boot()
-	g.join("ann")
-	g.join("stranger")
 	check("after a restart")
 	if g.turns() != turns || g.loop.StartCalled {
 		t.Error("finished game was started again")
@@ -233,17 +271,10 @@ func TestGameEnds_WhenWordsRunOut(t *testing.T) {
 }
 
 func TestGameEnds_WhenOthersLeft(t *testing.T) {
-	leave := func(g *endingGame, who string) {
-		t.Helper()
-		if err := g.uc.KickInactiveUser(ctx, g.id, who); err != nil {
-			t.Fatal(err)
-		}
-	}
-
 	t.Run("waits while the one left still has to tell", func(t *testing.T) {
 		g := newEndingGame(t, 9, 2, "ann", "bob")
-		leave(g, "bob")
-		g.endTurn()
+		g.drop("bob")
+		g.waitFor("paused")
 		if g.state("ann").Finished || g.loop.Running(g.id) {
 			t.Fatal("game should pause")
 		}
@@ -255,8 +286,15 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 
 	t.Run("finishes when the one left is done", func(t *testing.T) {
 		g := newEndingGame(t, 9, 1, "ann", "bob")
-		leave(g, "bob")
-		g.endTurn()
+		word := g.pick("ann")
+		g.drop("bob")
+		g.waitFor("gameover")
+		if g.loop.Running(g.id) {
+			t.Error("loop still runs")
+		}
+		if _, err := g.uc.Guess(ctx, g.id, "ann", word); err == nil {
+			t.Error("guess after the end")
+		}
 		if s := g.state("ann"); !s.Finished || len(s.Standings) != 2 {
 			t.Errorf("finished=%v standings=%v, want the end with both ranked", s.Finished, s.Standings)
 		}
@@ -264,9 +302,8 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 
 	t.Run("an empty room is not over", func(t *testing.T) {
 		g := newEndingGame(t, 9, 1, "ann", "bob")
-		leave(g, "ann")
-		leave(g, "bob")
-		g.endTurn()
+		g.drop("ann") // bob has not told yet, so the game waits for her
+		g.drop("bob")
 		if n := g.count("SELECT COUNT(*) FROM games WHERE finished_at IS NOT NULL"); n != 0 {
 			t.Error("everyone reconnecting must not end the game")
 		}
@@ -274,40 +311,65 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 }
 
 func TestWordIsRevealedOnlyOnceTheTurnIsOver(t *testing.T) {
+	for name, end := range map[string]func(g *endingGame, word string){
+		"time is up":       func(g *endingGame, _ string) { g.exec("UPDATE game_turns SET started_at = started_at - 61000000") },
+		"everyone guessed": func(g *endingGame, word string) { g.guess("bob", word) },
+		"guesser left":     func(g *endingGame, _ string) { g.drop("bob") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+			word := g.pick("ann")
+			g.guess("cat", word)
+			if s := g.state("bob"); s.TurnEnded || s.Word == word {
+				t.Fatalf("running turn: ended=%v word=%q", s.TurnEnded, s.Word)
+			}
+			end(g, word)
+			g.join("stranger") // just in time to look at the word
+			if s := g.state("stranger"); !s.TurnEnded || s.Word != word {
+				t.Errorf("between turns: ended=%v word=%q, want %q", s.TurnEnded, s.Word, word)
+			}
+			if _, err := g.uc.Guess(ctx, g.id, "stranger", word); !errors.Is(err, usecase.ErrTurnOver) {
+				t.Errorf("guessing the shown word: %v, want ErrTurnOver", err)
+			}
+		})
+	}
+}
+
+func TestRestartInTheLastTurnFinishesTheGame(t *testing.T) {
+	g := newEndingGame(t, 9, 1, "ann", "bob")
+	g.endTurn()
+	word := g.pick("bob")
+	g.boot()
+	g.connect("ann")
+	g.waitFor("gameover")
+	if s := g.state("ann"); !s.Finished || g.loop.Running(g.id) {
+		t.Errorf("finished = %v running = %v", s.Finished, g.loop.Running(g.id))
+	}
+	if _, err := g.uc.Guess(ctx, g.id, "ann", word); !errors.Is(err, usecase.ErrTurnOver) {
+		t.Errorf("guess in the cut off turn: %v, want ErrTurnOver", err)
+	}
+}
+
+func TestChatStaysVisibleWithoutAWord(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
-	word := g.pick("ann")
-	g.guess("cat", word)
-
-	if s := g.state("bob"); s.TurnEnded || s.Word == word {
-		t.Fatalf("running turn: ended=%v word=%q", s.TurnEnded, s.Word)
+	if err := g.uc.Message(ctx, g.id, "bob", "hurry up"); err != nil {
+		t.Fatal(err)
 	}
-	// Look and guess in the pause between the turns.
-	done := make(chan struct{})
-	paused := make(chan struct{})
-	gapClock := servicetest.NewFakeClock()
-	notifier := &servicetest.MockGameNotifier{PubAllMock: func(_ string, n service.GameNotification) {
-		if n.GetType() == "turnended" {
-			close(paused)
+	check := func(when string) {
+		t.Helper()
+		if m := g.state("cat").Messages; len(m) != 1 || m[0].Content != "hurry up" || m[0].ID == "" {
+			t.Errorf("%s: messages = %+v", when, m)
 		}
-	}}
-	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), repository.NewGameRepository(g.db),
-		repository.NewWordRepository(g.db), repository.NewUnitOfWorkFactory(g.db), notifier, g.loop, gapClock)
-	go func() { defer close(done); g.endTurn() }()
-	<-paused
-	during := g.state("bob")
-	_, guessErr := g.uc.Guess(ctx, g.id, "bob", word)
-	for gapClock.PendingTimers() == 0 {
-		time.Sleep(time.Millisecond)
 	}
-	gapClock.Advance(usecase.DefaultTimings.Gap)
-	<-done
-
-	if !during.TurnEnded || during.Word != word {
-		t.Errorf("between turns: ended=%v word=%q, want %q", during.TurnEnded, during.Word, word)
+	check("picking")
+	g.exec("UPDATE game_turns SET created_at = created_at - 61000000")
+	check("nobody picked")
+	g.drop("ann")
+	g.drop("bob")
+	if !g.state("cat").WaitingForPlayers {
+		t.Error("game should wait for players")
 	}
-	if !errors.Is(guessErr, usecase.ErrTurnOver) {
-		t.Errorf("guessing the shown word: %v, want ErrTurnOver", guessErr)
-	}
+	check("waiting for players")
 }
 
 func TestLateGuessIsRejectedEvenBeforeTheLoopNoticed(t *testing.T) {

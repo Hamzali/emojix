@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -390,17 +389,11 @@ func (r *sqliteGameRepository) AddTurn(ctx context.Context, params AddTurnParams
 
 func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error {
 	now := time.Now().UnixMicro()
-	res, err := r.db.ExecContext(ctx,
-		`UPDATE game_turns SET word_id = ?, emoji_hint = ?, started_at = ? WHERE id = ? AND word_id IS NULL AND ended_at IS NULL`,
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE game_turns SET word_id = ?, emoji_hint = ?, started_at = ? WHERE id = ? AND word_id IS NULL`,
 		wordID, emojiHint, now, turnID,
 	)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return cmp.Or(err, sql.ErrNoRows)
-	}
-	return nil
+	return err
 }
 
 func (r *sqliteGameRepository) EndTurn(ctx context.Context, turnID string) error {

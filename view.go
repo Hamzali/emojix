@@ -31,6 +31,8 @@ var TellerEmojiKeyboard = []string{
 
 type GamePageViewParam struct {
 	GameID            string
+	Version           string // what the page shows; see stateVersion
+	TurnID            string
 	Leaderboard       []model.LeaderboardEntry
 	Messages          []model.GameStateMessage
 	MaskedWord        []string
@@ -56,6 +58,14 @@ type GamePageViewParam struct {
 	Standings  []model.Standing
 	Spectator  bool
 	NextGameID string
+}
+
+// LastMessageID is the newest chat line on the page, empty if there is none.
+func (p GamePageViewParam) LastMessageID() string {
+	if len(p.Messages) == 0 {
+		return ""
+	}
+	return p.Messages[len(p.Messages)-1].ID
 }
 
 type GameWordViewParam struct {

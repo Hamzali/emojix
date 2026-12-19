@@ -2,8 +2,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"testing"
 )
 
@@ -45,9 +43,6 @@ func TestGameEnding(t *testing.T) {
 	ended, _ := repo.GetLatestTurn(ctx, id)
 	if ended.EndedAt.IsZero() {
 		t.Error("EndTurn was not stored")
-	}
-	if err := repo.SetTurnWord(ctx, turn.ID, "w", ""); !errors.Is(err, sql.ErrNoRows) {
-		t.Errorf("picking in an ended turn: %v, want sql.ErrNoRows", err)
 	}
 
 	if game, _ := repo.FindByID(ctx, id); game.Rounds != 3 || !game.FinishedAt.IsZero() || game.NextGameID != "" {

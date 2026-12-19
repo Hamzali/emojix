@@ -17,10 +17,6 @@ import (
 type webServer struct {
 	view          View
 	emojixUsecase usecase.EmojixUsecase
-	// kickDelay is how long the Sse handler waits before kicking an
-	// inactive user. It is a field (rather than a package var) so server
-	// tests can inject a near-zero duration without touching global state.
-	kickDelay time.Duration
 
 	readTimeout time.Duration               // to receive a whole request; 0: no limit
 	healthCheck func(context.Context) error // nil: always healthy
@@ -31,7 +27,6 @@ func NewWebServer(emojixUsecase usecase.EmojixUsecase, view View, opts ...Option
 	e := &webServer{
 		view:          view,
 		emojixUsecase: emojixUsecase,
-		kickDelay:     defaultKickDelay,
 		readTimeout:   defaultReadTimeout,
 	}
 	for _, opt := range opts {
@@ -72,10 +67,6 @@ func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 const userIdCookieKey = "userid"
 
 const nicknameCookieKey = "nickname"
-
-// defaultKickDelay is how long the Sse handler waits before kicking an
-// inactive user in production.
-const defaultKickDelay = time.Second * 30
 
 type Session struct {
 	UserID   string
@@ -262,6 +253,8 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 
 	pageData := GamePageViewParam{
 		GameID:            gameState.GameID,
+		Version:           stateVersion(gameState),
+		TurnID:            gameState.TurnID,
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
 		MaskedWord:        strings.Split(gameState.Word, ""),
@@ -336,9 +329,9 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wordID := r.PostForm.Get("word-id")
-	if err := e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID); err != nil &&
-		// A double click already picked: show the running turn.
-		!errors.Is(err, usecase.ErrAlreadyPicked) {
+	err = e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID)
+	// Late or double clicks are no failure: just show how the game went on.
+	if err != nil && !errors.Is(err, usecase.ErrPickTooLate) && !errors.Is(err, usecase.ErrAlreadyPicked) {
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
@@ -446,8 +439,7 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	gameID := r.PathValue("id")
 	userID, err := e.checkSsePlayer(r, gameID)
 	if err != nil {
-		// No kick is scheduled here: an outsider must not affect the game. The
-		// page reacts to the refusal by rejoining, see game.gohtml.
+		// The page reacts to the refusal by rejoining, see game.gohtml.
 		status, msg := userError(err)
 		log.Printf("sse refused for game %s: %v", gameID, err)
 		http.Error(w, msg, status)
@@ -468,13 +460,23 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The connection may serve other requests after this one.
+	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	sendSseMsg := func(msgType string, content string) error {
-		safeContent := strings.ReplaceAll(content, "\n", "")
-		sseContent := fmt.Sprintf("event: %s\ndata: %s\n\n", msgType, safeContent)
-		io.WriteString(w, sseContent)
-		err := rc.Flush()
-		return err
+		// A client that stopped reading must not hold this handler forever.
+		_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+		if _, err := io.WriteString(w, formatSseMsg(msgType, content)); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
 
+	sendGameMsg := func(m model.GameStateMessage) error {
+		var html strings.Builder
+		if err := e.view.renderGameMsg(&html, m); err != nil {
+			return err
+		}
+		return sendSseMsg("msg", html.String())
 	}
 
 	err = sendSseMsg("init", "")
@@ -484,6 +486,18 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notifType string, data string) error {
+		if notifType == usecase.SyncEvent {
+			missed, stale := e.checkPage(r, gameID, userID)
+			if stale {
+				return sendSseMsg("resync", "")
+			}
+			for _, m := range missed {
+				if err := sendGameMsg(m); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		if notifType == "msg" {
 			msgNotif := usecase.GameMsgNotification{}
 
@@ -492,23 +506,13 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 
-			gameMsg := model.GameStateMessage{
+			return sendGameMsg(model.GameStateMessage{
+				ID:       msgNotif.ID,
 				Me:       userID == msgNotif.UserID,
 				Nickname: msgNotif.Nickname,
 				Content:  msgNotif.Content,
 				IsSystem: msgNotif.IsSystem,
-			}
-			var sseContent strings.Builder
-			err = e.view.renderGameMsg(&sseContent, gameMsg)
-			if err != nil {
-				return err
-			}
-
-			sseMsg := sseContent.String()
-
-			err = sendSseMsg(notifType, sseMsg)
-
-			return err
+			})
 		}
 
 		err := sendSseMsg(notifType, data)
@@ -519,16 +523,4 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("failed to send message: %v", err)
 	}
-
-	go func() {
-		// TODO: experiment and find a better wait amount
-		// NOTE: should be higher than the turn start wait time
-		time.Sleep(e.kickDelay)
-
-		ctx := context.Background()
-		err := e.emojixUsecase.KickInactiveUser(ctx, gameID, userID)
-		if err != nil {
-			log.Println("failed to kick inactive user", err)
-		}
-	}()
 }

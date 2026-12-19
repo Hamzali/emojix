@@ -62,6 +62,17 @@ func TestLateSeat_LeavingAndComingBack(t *testing.T) {
 			t.Errorf("tellers = %q, want %q", got, want)
 		}
 	})
+	t.Run("also when the seat was freed after a restart", func(t *testing.T) {
+		g := newEndingGame(t, 30, 5, "ann", "bob", "cat")
+		g.boot()
+		g.drop("cat") // resumes the game, so ann's first turn is gone
+		g.tellers(3)
+		g.boot()
+		g.join("cat") // resumes too, in round 3
+		if got, want := g.tellers(20), "bob cat ann bob cat ann bob cat"; got != want {
+			t.Errorf("tellers = %q, want %q", got, want)
+		}
+	})
 	t.Run("a short absence costs nothing", func(t *testing.T) {
 		g := newEndingGame(t, 30, 1, "ann", "bob")
 		g.leave("bob")

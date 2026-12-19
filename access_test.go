@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestInitSession_RedirectsToLocalPathsOnly(t *testing.T) {
@@ -85,7 +84,7 @@ func TestPickWord_DoubleClickReturnsToGame(t *testing.T) {
 	}
 }
 
-func TestSse_RefusalDoesNotSubscribeOrKick(t *testing.T) {
+func TestSse_RefusalDoesNotSubscribe(t *testing.T) {
 	for name, tc := range map[string]struct {
 		userErr, playerErr error
 		status             int
@@ -100,15 +99,14 @@ func TestSse_RefusalDoesNotSubscribeOrKick(t *testing.T) {
 			srv := newServer(uc, &MockView{})
 			w := httptest.NewRecorder()
 			srv.Sse(w, setGameID(withSession(newReq("GET", "/game/g1/sse", nil), "u1", "nick"), "g1"))
-			time.Sleep(5 * srv.kickDelay)
 
 			uc.mu.Lock()
 			defer uc.mu.Unlock()
 			if w.Code != tc.status {
 				t.Errorf("status = %d, want %d", w.Code, tc.status)
 			}
-			if uc.GameUpdatesCalls != 0 || uc.KickInactiveUserCalls != 0 {
-				t.Errorf("updates=%d kicks=%d, want none", uc.GameUpdatesCalls, uc.KickInactiveUserCalls)
+			if uc.GameUpdatesCalls != 0 {
+				t.Errorf("updates=%d, want none", uc.GameUpdatesCalls)
 			}
 		})
 	}

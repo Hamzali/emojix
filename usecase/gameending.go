@@ -2,9 +2,9 @@ package usecase
 
 import (
 	"context"
+	"database/sql"
 	"emojix/model"
 	"errors"
-	"log"
 	"slices"
 )
 
@@ -102,38 +102,44 @@ func currentRound(told map[string]int) int {
 	return round
 }
 
-func (e *emojixUsecase) endLatestTurn(ctx context.Context, gameID string) {
+// pauseOrFinish is for when too few players are left to go on. Waiting for
+// others makes no sense once those still here have told all their rounds.
+// An empty room only pauses: they may all be reconnecting. Callers hold startMu.
+func (e *emojixUsecase) pauseOrFinish(ctx context.Context, gameID string, active []model.Player) error {
+	game, err := e.gameRepo.FindByID(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	turns, err := e.gameRepo.CountTurnsByTeller(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	if _, more := nextTeller(active, roundsTold(active, turns), game.Rounds, ""); len(active) > 0 && !more {
+		return e.finishGame(ctx, gameID)
+	}
+	e.pauseGame(gameID)
+	return nil
+}
+
+// finishGame persists the end before stopping the loop; on error the loop still
+// runs. It also closes a turn cut off by a restart, so nobody scores on it later.
+// Callers hold startMu.
+func (e *emojixUsecase) finishGame(ctx context.Context, gameID string) error {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
-	if err == nil && turn.EndedAt.IsZero() {
-		err = e.gameRepo.EndTurn(ctx, turn.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
-	if err != nil {
-		log.Printf("failed to end turn: %v", err)
+	if err == nil && !e.turnOver(turn) {
+		if err := e.gameRepo.EndTurn(ctx, turn.ID); err != nil {
+			return err
+		}
 	}
-}
-
-// everyoneTold reports whether the players still here are done telling.
-// An empty room is not done: they may all be reconnecting.
-func (e *emojixUsecase) everyoneTold(ctx context.Context, game model.Game, active []model.Player) bool {
-	turns, err := e.gameRepo.CountTurnsByTeller(ctx, game.ID)
-	if err != nil {
-		log.Printf("everyoneTold: %v", err)
-		return false
+	if err := e.gameRepo.FinishGame(ctx, gameID); err != nil {
+		return err
 	}
-	_, more := nextTeller(active, roundsTold(active, turns), game.Rounds, "")
-	return len(active) > 0 && !more
-}
-
-// finishGame persists the end before stopping the loop, so nothing can start a
-// new turn in between.
-func (e *emojixUsecase) finishGame(ctx context.Context, gameID string) {
-	err := e.gameRepo.FinishGame(ctx, gameID)
 	e.gameLoop.StopGame(gameID)
-	if err != nil {
-		log.Printf("failed to finish game: %v", err)
-		return
-	}
-	go e.gameNotifier.PubAll(gameID, &GameOverNotification{})
+	e.gameNotifier.PubAll(gameID, &GameOverNotification{})
+	return nil
 }
 
 // isFinished is for callers that behave as before when the game can't be read.
@@ -181,6 +187,7 @@ func chatLines(messages []model.Message, scores []model.Score, players []model.P
 	lines := []model.GameStateMessage{}
 	for _, msg := range messages {
 		line := model.GameStateMessage{
+			ID:       msg.ID,
 			Me:       msg.PlayerID == currentUserID,
 			Content:  msg.Content,
 			Nickname: nicknames[msg.PlayerID],
@@ -255,6 +262,6 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	if err := uow.Commit(); err != nil {
 		return "", err
 	}
-	go e.gameNotifier.PubAll(gameID, &PlayAgainNotification{})
+	e.gameNotifier.PubAll(gameID, &PlayAgainNotification{})
 	return next.ID, nil
 }
