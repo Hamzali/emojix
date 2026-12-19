@@ -195,7 +195,7 @@ func TestE2EInitNewGameGuessFlow(t *testing.T) {
 		t.Fatalf("POST pick status = %d, want 303", resp.StatusCode)
 	}
 
-	// 7. Guesser sees masked word + hint, not the plain word.
+	// 7. Guesser sees the masked word and an empty board, not the prewritten hint.
 	resp = doWithCookies(t, client, "GET", ts.URL+gamePath, nil, guesserCookies)
 	body, err = io.ReadAll(resp.Body)
 	resp.Body.Close()
@@ -206,8 +206,8 @@ func TestE2EInitNewGameGuessFlow(t *testing.T) {
 		t.Fatalf("GET %s as guesser status = %d, want 200", gamePath, resp.StatusCode)
 	}
 	page = string(body)
-	if !strings.Contains(page, "fruit hint 🍎") {
-		t.Errorf("game page missing emoji hint")
+	if strings.Contains(page, "🍎") {
+		t.Errorf("game page shows the prewritten hint")
 	}
 	if strings.Contains(page, "Apple") {
 		t.Errorf("game page leaks the unmasked word")

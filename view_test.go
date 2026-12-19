@@ -58,7 +58,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 						{Me: false, Content: "guess-2", Nickname: "Other-nickname"},
 					},
 					MaskedWord:    []string{"_", "_", "_", "_"},
-					EmojiHint:     "🐝",
+					Hints:         []string{"🐝"},
 					TurnStartedAt: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
 					LetterCount:   4,
 					WordCount:     1,
@@ -76,7 +76,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 						{PlayerID: "p2", Nickname: "Announcer", Me: false, IsTeller: true, GuessedWord: true, Score: 2},
 					},
 					MaskedWord:    []string{"*", "*", "*", " ", "*", "*", "*", "*", "*"},
-					EmojiHint:     "🍨",
+					Hints:         []string{"🍨"},
 					TurnStartedAt: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
 					LetterCount:   8,
 					WordCount:     2,
@@ -116,13 +116,12 @@ func TestRenderEveryTemplate(t *testing.T) {
 			},
 		},
 		{
-			name:     "renderGamePageTellerEmojiKeyboard",
-			contains: `name="content"`,
+			name:     "renderGamePageTellerPicker",
+			contains: `data-hint-url="/game/game-1/hint"`,
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGamePage(buf, GamePageViewParam{
-					GameID:        "game-1",
-					IsTeller:      true,
-					EmojiKeyboard: TellerEmojiKeyboard,
+					GameID:   "game-1",
+					IsTeller: true,
 				})
 			},
 		},
@@ -131,6 +130,13 @@ func TestRenderEveryTemplate(t *testing.T) {
 			contains: "letter is-blank",
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGameWord(buf, GameWordViewParam{MaskedWord: []string{"_", "_", "_", "_"}})
+			},
+		},
+		{
+			name:     "renderGameHint",
+			contains: "<li>👨‍👩‍👧</li>",
+			render: func(buf *bytes.Buffer) error {
+				return view.renderGameHint(buf, GameHintViewParam{Hints: []string{"🍎", "👨‍👩‍👧"}})
 			},
 		},
 		{

@@ -25,9 +25,8 @@ type MockGameRepository struct {
 	GetLatestTurnMock    func(ctx context.Context, id string) (model.GameTurn, error)
 	AddTurnMock          func(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error)
 	AddTurnCalled        bool
-	SetTurnWordMock      func(ctx context.Context, turnID, wordID, emojiHint string) error
+	SetTurnWordMock      func(ctx context.Context, turnID, wordID string) error
 	SetTurnWordCalled    bool
-	SetTurnWordLastHint  string
 	CountTurnsMock       func(ctx context.Context, gameID string) (int, error)
 	SendMessageMock      func(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error)
 	SendMessageCalled    bool
@@ -64,11 +63,10 @@ func (m *MockGameRepository) AddTurn(ctx context.Context, params repository.AddT
 	m.AddTurnCalled = true
 	return m.AddTurnMock(ctx, params)
 }
-func (m *MockGameRepository) SetTurnWord(ctx context.Context, turnID, wordID, emojiHint string) error {
+func (m *MockGameRepository) SetTurnWord(ctx context.Context, turnID, wordID string) error {
 	m.SetTurnWordCalled = true
-	m.SetTurnWordLastHint = emojiHint
 	if m.SetTurnWordMock != nil {
-		return m.SetTurnWordMock(ctx, turnID, wordID, emojiHint)
+		return m.SetTurnWordMock(ctx, turnID, wordID)
 	}
 	return nil
 }

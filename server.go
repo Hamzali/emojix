@@ -45,6 +45,11 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
+	mux.HandleFunc("GET /game/{id}/hint", e.HintBoard)
+	mux.HandleFunc("POST /game/{id}/hint", e.AddHint)
+	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
+	mux.HandleFunc("POST /game/{id}/hint/clear", e.ClearHint)
+	mux.HandleFunc("GET /emoji.json", e.EmojiData)
 	mux.HandleFunc("GET /game/{id}/sse", e.Sse)
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("GET /", e.Index)
@@ -247,7 +252,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
 		MaskedWord:        strings.Split(gameState.Word, ""),
-		EmojiHint:         gameState.Hint,
+		Hints:             gameState.Hints,
 		TurnStartedAt:     gameState.TurnStartedAt,
 		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
@@ -258,7 +263,6 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		WordCount:         gameState.WordCount,
 		WordOptions:       gameState.WordOptions,
 		TurnEnded:         gameState.TurnEnded,
-		EmojiKeyboard:     TellerEmojiKeyboard,
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {

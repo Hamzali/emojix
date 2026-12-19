@@ -488,7 +488,7 @@ func TestGame_RendersGamePageWithMaskedWord(t *testing.T) {
 		return model.GameState{
 			GameID:         "g1",
 			Word:           "apple",
-			Hint:           "fruit",
+			Hints:          []string{"🍎"},
 			TurnEnded:      false,
 			TellerNickname: "Announcer",
 			LetterCount:    5,
@@ -520,8 +520,8 @@ func TestGame_RendersGamePageWithMaskedWord(t *testing.T) {
 	if want := strings.Split("apple", ""); !slices.Equal(got.MaskedWord, want) {
 		t.Errorf("MaskedWord = %v, want %v", got.MaskedWord, want)
 	}
-	if got.EmojiHint != "fruit" {
-		t.Errorf("EmojiHint = %q, want fruit", got.EmojiHint)
+	if !slices.Equal(got.Hints, []string{"🍎"}) {
+		t.Errorf("Hints = %q, want 🍎", got.Hints)
 	}
 	if len(got.Leaderboard) != 2 || got.Leaderboard[0].Me != true {
 		t.Errorf("Leaderboard = %+v", got.Leaderboard)

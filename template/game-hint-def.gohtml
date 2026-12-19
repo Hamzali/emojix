@@ -1,0 +1,11 @@
+{{ define "hint-board" }}
+  {{ if .Hints }}
+    <ol class="hint-list">
+      {{ range .Hints }}<li>{{ . }}</li>{{ end }}
+    </ol>
+  {{ else if .IsTeller }}
+    <p class="hint-empty">Tap an emoji to start</p>
+  {{ else }}
+    <p class="hint-empty">{{ or .TellerNickname "The teller" }} is thinking of a hint…</p>
+  {{ end }}
+{{ end }}

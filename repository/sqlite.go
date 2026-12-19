@@ -378,11 +378,11 @@ func (r *sqliteGameRepository) AddTurn(ctx context.Context, params AddTurnParams
 	return turn, nil
 }
 
-func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error {
+func (r *sqliteGameRepository) SetTurnWord(ctx context.Context, turnID string, wordID string) error {
 	now := time.Now().UnixMicro()
 	_, err := r.db.ExecContext(ctx,
-		`UPDATE game_turns SET word_id = ?, emoji_hint = ?, started_at = ? WHERE id = ? AND word_id IS NULL`,
-		wordID, emojiHint, now, turnID,
+		`UPDATE game_turns SET word_id = ?, started_at = ? WHERE id = ? AND word_id IS NULL`,
+		wordID, now, turnID,
 	)
 	return err
 }

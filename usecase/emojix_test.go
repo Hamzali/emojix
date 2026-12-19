@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 )
@@ -73,7 +74,9 @@ func assertGameState(t *testing.T, expectedGameState model.GameState, gameState 
 	assertValue(t, "TurnID", expectedGameState.TurnID, gameState.TurnID)
 	assertValue(t, "TurnEnded", expectedGameState.TurnEnded, gameState.TurnEnded)
 	assertValue(t, "Word", expectedGameState.Word, gameState.Word)
-	assertValue(t, "Hint", expectedGameState.Hint, gameState.Hint)
+	if !slices.Equal(expectedGameState.Hints, gameState.Hints) {
+		t.Errorf("Hints = %q, want %q", gameState.Hints, expectedGameState.Hints)
+	}
 	assertValue(t, "LetterCount", expectedGameState.LetterCount, gameState.LetterCount)
 	assertValue(t, "WordCount", expectedGameState.WordCount, gameState.WordCount)
 	assertValue(t, "TellerNickname", expectedGameState.TellerNickname, gameState.TellerNickname)
@@ -165,7 +168,6 @@ func TestGameState(t *testing.T) {
 			TurnID:        "some-turn-id",
 			TurnEnded:     false,
 			Word:          "**** ****",
-			Hint:          "Some Hint",
 			LetterCount:   8,
 			WordCount:     2,
 			Messages:      []model.GameStateMessage{},
@@ -231,7 +233,6 @@ func TestGameState(t *testing.T) {
 			TurnID:        "last-turn-id",
 			TurnEnded:     false,
 			Word:          "Some Word",
-			Hint:          "Some Hint",
 			LetterCount:   8,
 			WordCount:     2,
 			Messages: []model.GameStateMessage{
@@ -287,7 +288,6 @@ func TestGameState(t *testing.T) {
 			TurnID:        "last-turn-id",
 			TurnEnded:     false,
 			Word:          "**** ****",
-			Hint:          "Some Hint",
 			LetterCount:   8,
 			WordCount:     2,
 			Messages: []model.GameStateMessage{
@@ -1196,7 +1196,7 @@ func TestGuess(t *testing.T) {
 			return []model.Score{
 				{PlayerID: "p-2", TurnID: turnID, Score: 20},    // other guesser already correct
 				{PlayerID: tellerID, TurnID: turnID, Score: 5},  // teller bonus for that guess
-				{PlayerID: tellerID, TurnID: turnID, Score: -2}, // teller message penalty
+				{PlayerID: tellerID, TurnID: turnID, Score: -2}, // a negative teller row
 			}, nil
 		}
 		endGameTurnCalled := make(chan struct{}, 1)
@@ -1585,109 +1585,18 @@ func TestMessage(t *testing.T) {
 		}
 		uc := usecase.NewEmojixUsecase(murFor("Teller", nil), mgr, nil, nil, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, service.NewRealClock())
 		err := uc.Message(context.Background(), gameID, userID, "👍")
-		if !errors.Is(err, usecase.ErrPickFirst) {
-			t.Fatalf("err = %v, want ErrPickFirst", err)
+		if !errors.Is(err, usecase.ErrTellerNoChat) {
+			t.Fatalf("err = %v, want ErrTellerNoChat", err)
 		}
 	})
 
-	t.Run("teller emoji message takes penalty from current-turn points only", func(t *testing.T) {
-		var gotScore int
-		mgr := &repotest.MockGameRepository{
-			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
-				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
-			},
-			GetScoresMock: func(ctx context.Context, id string) ([]model.Score, error) {
-				return []model.Score{
-					{PlayerID: userID, TurnID: turnID, Score: 5},      // this turn
-					{PlayerID: userID, TurnID: "old-turn", Score: 50}, // banked, must not be touched
-				}, nil
-			},
-			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				assertCalledWith(t, "Content", "🔥🍎", content)
-				return model.Message{ID: "m-9"}, nil
-			},
-			AddScoreMock: func(ctx context.Context, g, u, messageID, tid string, score int) error {
-				assertCalledWith(t, "UserID", userID, u)
-				assertCalledWith(t, "MessageID", "m-9", messageID)
-				assertCalledWith(t, "TurnID", turnID, tid)
-				gotScore = score
-				return nil
-			},
-		}
-		pubCh := make(chan service.GameNotification, 1)
-		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
-		uc := usecase.NewEmojixUsecase(murFor("Teller", nil), mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
-
-		if err := uc.Message(context.Background(), gameID, userID, "🔥🍎"); err != nil {
-			t.Fatalf("Message: %v", err)
-		}
-		if !mgr.AddScoreCalled {
-			t.Fatal("expected AddScore penalty")
-		}
-		if gotScore != -2 {
-			t.Errorf("penalty = %d, want -2", gotScore)
-		}
-		_ = drainPub(t, pubCh, 1)
-	})
-
-	t.Run("teller emoji penalty clamps to remaining turn points", func(t *testing.T) {
-		var gotScore int
-		mgr := &repotest.MockGameRepository{
-			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
-				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
-			},
-			GetScoresMock: func(ctx context.Context, id string) ([]model.Score, error) {
-				return []model.Score{{PlayerID: userID, TurnID: turnID, Score: 1}}, nil
-			},
-			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				return model.Message{ID: "m-10"}, nil
-			},
-			AddScoreMock: func(ctx context.Context, g, u, messageID, tid string, score int) error {
-				gotScore = score
-				return nil
-			},
-		}
-		uc := usecase.NewEmojixUsecase(murFor("Teller", nil), mgr, nil, nil, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, service.NewRealClock())
-		if err := uc.Message(context.Background(), gameID, userID, "👍"); err != nil {
-			t.Fatalf("Message: %v", err)
-		}
-		if gotScore != -1 {
-			t.Errorf("penalty = %d, want -1 (clamp to turn pts)", gotScore)
-		}
-	})
-
-	t.Run("teller emoji with zero turn points applies no penalty", func(t *testing.T) {
-		mgr := &repotest.MockGameRepository{
-			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
-				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
-			},
-			GetScoresMock: func(ctx context.Context, id string) ([]model.Score, error) {
-				return []model.Score{{PlayerID: userID, TurnID: "old-turn", Score: 99}}, nil
-			},
-			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				return model.Message{ID: "m-11"}, nil
-			},
-			AddScoreMock: func(ctx context.Context, g, u, messageID, tid string, score int) error {
-				t.Error("AddScore must not run when turn points are 0")
-				return nil
-			},
-		}
-		uc := usecase.NewEmojixUsecase(murFor("Teller", nil), mgr, nil, nil, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, service.NewRealClock())
-		if err := uc.Message(context.Background(), gameID, userID, "👍"); err != nil {
-			t.Fatalf("Message: %v", err)
-		}
-		if mgr.AddScoreCalled {
-			t.Error("expected no penalty with zero turn points")
-		}
-	})
-
-	t.Run("teller text message rejected without send or score", func(t *testing.T) {
+	t.Run("teller chat rejected without send or score", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return model.GameTurn{TellerID: userID, StartedAt: time.Now().Add(-time.Second), ID: turnID, WordID: "w-1"}, nil
 			},
 			SendMessageMock: func(ctx context.Context, g, turn, u, content string) (model.Message, error) {
-				t.Error("SendMessage must not run for non-emoji teller chat")
+				t.Error("SendMessage must not run for teller chat")
 				return model.Message{}, nil
 			},
 			AddScoreMock: func(ctx context.Context, g, u, messageID, tid string, score int) error {
@@ -1699,9 +1608,9 @@ func TestMessage(t *testing.T) {
 		mgn := &servicetest.MockGameNotifier{PubMock: func(g, u string, n service.GameNotification) { pubCh <- n }}
 		uc := usecase.NewEmojixUsecase(murFor("Teller", nil), mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, service.NewRealClock())
 
-		err := uc.Message(context.Background(), gameID, userID, "the word is cat")
-		if !errors.Is(err, usecase.ErrTellerEmojiOnly) {
-			t.Fatalf("err = %v, want ErrTellerEmojiOnly", err)
+		err := uc.Message(context.Background(), gameID, userID, "🔥")
+		if !errors.Is(err, usecase.ErrTellerNoChat) {
+			t.Fatalf("err = %v, want ErrTellerNoChat", err)
 		}
 		assertNoPub(t, pubCh)
 	})
@@ -2303,22 +2212,15 @@ func TestPickWord(t *testing.T) {
 		OptionA: "w-opt-a", OptionB: wordID, OptionC: "w-opt-c",
 	}
 
-	t.Run("seeds emoji_hint from word.Hint and begins turn", func(t *testing.T) {
+	t.Run("sets the word and begins turn", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
 			GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 				return baseTurn, nil
 			},
-			SetTurnWordMock: func(ctx context.Context, tid, wid, hint string) error {
+			SetTurnWordMock: func(ctx context.Context, tid, wid string) error {
 				assertCalledWith(t, "TurnID", turnID, tid)
 				assertCalledWith(t, "WordID", wordID, wid)
-				assertCalledWith(t, "EmojiHint", "🍎🍌", hint)
 				return nil
-			},
-		}
-		mwr := &repotest.MockWordRepository{
-			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				assertCalledWith(t, "WordID", wordID, id)
-				return model.Word{ID: wordID, Word: "Apple", Hint: "🍎🍌"}, nil
 			},
 		}
 		beginCh := make(chan string, 1)
@@ -2332,16 +2234,13 @@ func TestPickWord(t *testing.T) {
 				pubAllCh <- n
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, mgn, gl, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, mgn, gl, service.NewRealClock())
 
 		if err := uc.PickWord(context.Background(), gameID, tellerID, wordID); err != nil {
 			t.Fatalf("PickWord: %v", err)
 		}
 		if !mgr.SetTurnWordCalled {
 			t.Error("expected SetTurnWord")
-		}
-		if mgr.SetTurnWordLastHint != "🍎🍌" {
-			t.Errorf("SetTurnWord hint = %q, want 🍎🍌", mgr.SetTurnWordLastHint)
 		}
 		select {
 		case g := <-beginCh:
@@ -2378,27 +2277,6 @@ func TestPickWord(t *testing.T) {
 	})
 }
 
-func TestIsEmojiOnly(t *testing.T) {
-	cases := []struct {
-		in   string
-		want bool
-	}{
-		{"🔥", true},
-		{"🍎🍌", true},
-		{"  🎉  ", true},
-		{"hello", false},
-		{"a🔥", false},
-		{"🔥2", false},
-		{"", false},
-		{"   ", false},
-	}
-	for _, tc := range cases {
-		if got := usecase.IsEmojiOnly(tc.in); got != tc.want {
-			t.Errorf("IsEmojiOnly(%q) = %v, want %v", tc.in, got, tc.want)
-		}
-	}
-}
-
 func TestGameState_UsesTurnEmojiHint(t *testing.T) {
 	mgr := &repotest.MockGameRepository{
 		GetPlayersMock: func(ctx context.Context, id string) ([]model.Player, error) {
@@ -2407,7 +2285,7 @@ func TestGameState_UsesTurnEmojiHint(t *testing.T) {
 		GetLatestTurnMock: func(ctx context.Context, id string) (model.GameTurn, error) {
 			return model.GameTurn{
 				ID: "t1", TellerID: "teller", WordID: "w1",
-				EmojiHint: "🔥🔥", StartedAt: time.Now().Add(-time.Second),
+				EmojiHint: "🔥 👨‍👩‍👧 ", StartedAt: time.Now().Add(-time.Second),
 			}, nil
 		},
 		GetMessagesMock: func(ctx context.Context, id string) ([]model.Message, error) {
@@ -2427,7 +2305,7 @@ func TestGameState_UsesTurnEmojiHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gs.Hint != "🔥🔥" {
-		t.Errorf("Hint = %q, want live turn emoji board", gs.Hint)
+	if !slices.Equal(gs.Hints, []string{"🔥", "👨‍👩‍👧"}) {
+		t.Errorf("Hints = %q, want live turn emoji board", gs.Hints)
 	}
 }

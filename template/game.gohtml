@@ -1,5 +1,6 @@
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/game.css" />
+  <script defer src="/static/script/emoji-picker.js"></script>
 {{ end }}
 
 {{ define "base" }}
@@ -8,7 +9,9 @@
     {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
   {{ end }}
 
-  <div class="root" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse">
+  {{ $telling := and .IsTeller (not .AwaitingPick) (not .TurnEnded) }}
+
+  <div class="root{{ if $telling }} is-telling{{ end }}" hx-ext="sse" sse-connect="/game/{{ .GameID }}/sse">
     <aside class="rail">
       <div class="actions">
         <a class="btn btn-ghost" href="/">Home</a>
@@ -62,8 +65,7 @@
                   <input type="hidden" name="word-id" value="{{ .ID }}" />
                   <button type="submit" class="word-option">
                     <span class="word-option-text">{{ .Word }}</span>
-                    <span class="word-option-hint">{{ .Hint }}</span>
-                  </button>
+                    </button>
                 </form>
               {{ end }}
             </div>
@@ -75,10 +77,16 @@
             {{ end }}
           {{ end }}
         {{ else }}
+          {{/* sse:init fires on every (re)connect, so a dropped line catches up. */}}
           <div
-            class="emoji-display"
-            aria-label="Emoji hint"
-          >{{ .EmojiHint }}</div>
+            class="hint-board"
+            role="status"
+            aria-label="Emoji hints"
+            hx-get="/game/{{ .GameID }}/hint"
+            hx-trigger="sse:hint,sse:init"
+          >
+            {{ template "hint-board" . }}
+          </div>
 
           <div class="turn-timer-row">
             <div
@@ -110,7 +118,6 @@
           {{ end }}
 
           {{ if .IsTeller }}
-            <p class="teller-note">You're the teller. Others are guessing.</p>
           {{ else if $hasGuessed }}
             <p class="guessed-note">You got it.</p>
           {{ else }}
@@ -139,6 +146,29 @@
       </section>
 
       <section class="chat">
+        {{ if $telling }}
+          {{/* Filled and driven by emoji-picker.js. */}}
+          <div class="picker" data-hint-url="/game/{{ .GameID }}/hint">
+            <div class="picker-bar">
+              <input
+                type="search"
+                class="picker-search"
+                placeholder="Search"
+                aria-label="Search emojis"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="send"
+              />
+              <button type="button" class="btn-ghost" data-tone aria-label="Change skin tone">✋</button>
+              <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
+              <button type="button" class="btn-ghost" data-edit="/clear" aria-label="Clear the board">Clear</button>
+            </div>
+            <div class="picker-tabs" role="group" aria-label="Emoji categories"></div>
+            <div class="picker-grid" role="group" aria-label="Emojis"></div>
+            <p class="picker-status" role="status"></p>
+          </div>
+        {{ end }}
         <div
           id="messages"
           class="messages"
@@ -149,29 +179,7 @@
             {{ template "game-msg" . }}
           {{ end }}
         </div>
-        {{ if and .IsTeller (not .AwaitingPick) }}
-          <div class="chat-compose">
-            {{/* Each key is a submit button: clicked value is the only content posted. No JS. */}}
-            <form
-              class="emoji-keyboard"
-              aria-label="Emoji keyboard"
-              hx-post="/game/{{ .GameID }}/message"
-              hx-target="#messages"
-              hx-swap="beforeend"
-            >
-              {{ range .EmojiKeyboard }}
-                <button
-                  type="submit"
-                  class="emoji-key"
-                  name="content"
-                  value="{{ . }}"
-                  aria-label="Send {{ . }}"
-                >{{ . }}</button>
-              {{ end }}
-            </form>
-            <p class="teller-chat-note">Tap an emoji to send a hint</p>
-          </div>
-        {{ else if not .IsTeller }}
+        {{ if not .IsTeller }}
           <div class="chat-compose">
             <form
               class="chat-form"

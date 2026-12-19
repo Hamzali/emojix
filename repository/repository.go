@@ -33,8 +33,14 @@ type GameRepository interface {
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
-	// SetTurnWord assigns the picked word and seeds emoji_hint (typically word.Hint).
-	SetTurnWord(ctx context.Context, turnID string, wordID string, emojiHint string) error
+	// SetTurnWord assigns the picked word and starts the turn.
+	SetTurnWord(ctx context.Context, turnID string, wordID string) error
+	// AppendTurnHint adds one emoji to the turn's board. It reports false when
+	// the board already holds max emoji or the turn is not the running one.
+	AppendTurnHint(ctx context.Context, turnID string, emoji string, max int) (bool, error)
+	// UndoTurnHint removes the last emoji from the turn's board.
+	UndoTurnHint(ctx context.Context, turnID string) error
+	ClearTurnHint(ctx context.Context, turnID string) error
 	CountTurns(ctx context.Context, gameID string) (int, error)
 
 	// Message/Content
