@@ -100,6 +100,10 @@ sudo -u emojix sqlite3 /var/lib/emojix/emojix.db "PRAGMA integrity_check"   # mu
 sudo systemctl start emojix
 ```
 
+Players who first came while the new version ran are not in the restored
+database. They get a new user on their next visit, without their name, avatar
+and games.
+
 ## Not tested
 
 There was no server to try this on. The binary, `/healthz`, shutdown and
