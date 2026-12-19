@@ -1,9 +1,13 @@
 package main
 
 import (
+	"database/sql"
 	"emojix/repository"
 	"flag"
 	"fmt"
+	"os"
+
+	_ "modernc.org/sqlite"
 )
 
 const migrationsDir = "./database/migrations"
@@ -33,11 +37,13 @@ func migrate(args []string) error {
 
 	switch action {
 	case "reset":
-		return repository.RemoveSqliteDB(*dbName)
-	case "fresh":
-		if err := repository.RemoveSqliteDB(*dbName); err != nil {
-			return err
+		err := os.Remove(*dbName)
+		if os.IsNotExist(err) {
+			return nil
 		}
+		return err
+	case "fresh":
+		_ = os.Remove(*dbName)
 		return withMigrator(*dbName, func(m *repository.Migrator) error {
 			if err := m.UpCmd(); err != nil {
 				return err
@@ -61,7 +67,7 @@ func migrate(args []string) error {
 }
 
 func withMigrator(dbName string, fn func(*repository.Migrator) error) error {
-	db, err := repository.InitSqliteDB(dbName)
+	db, err := sql.Open("sqlite", dbName)
 	if err != nil {
 		return err
 	}

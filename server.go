@@ -57,8 +57,9 @@ func (e *webServer) Start(addr string) error {
 
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 	log.Printf("%s: %v\n", msg, err)
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = e.view.renderErrorPage(w)
+	status, userMsg := userError(err)
+	w.WriteHeader(status)
+	_ = e.view.renderErrorPage(w, userMsg)
 }
 
 const userIdCookieKey = "userid"
@@ -113,7 +114,7 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 }
 
 func setCookie(key string, value string) string {
-	cookieOptions := []string{"Path=/", "HttpOnly"}
+	cookieOptions := []string{"Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=31536000"}
 
 	// TODO: setup a general config and consume here
 	if os.Getenv("ENV") == "prod" {
@@ -124,10 +125,7 @@ func setCookie(key string, value string) string {
 }
 
 func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
-	fromUrl := r.URL.Query().Get("from")
-	if fromUrl == "" {
-		fromUrl = "/"
-	}
+	fromUrl := localPath(r.URL.Query().Get("from"))
 
 	// Reuse a still-valid session instead of minting a new user every visit.
 	if userIDCookie, err := r.Cookie(userIdCookieKey); err == nil {
@@ -184,7 +182,8 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	err = e.emojixUsecase.JoinGame(ctx, gameID, session.UserID)
-	if err != nil {
+	// A player following the link again just wants to get back in.
+	if err != nil && !errors.Is(err, usecase.ErrJoinGameUserAlreadyJoined) {
 		e.handleError(w, err, "failed to join")
 		return
 	}
@@ -200,7 +199,7 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	if err := r.ParseForm(); err != nil {
+	if err := parseForm(w, r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
@@ -231,7 +230,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	gameState, err := e.emojixUsecase.GameState(ctx, gameID, session.UserID)
 	if err != nil {
 		if errors.Is(err, usecase.ErrUserNotInGame) {
-			if joinErr := e.emojixUsecase.JoinGame(ctx, gameID, session.UserID); joinErr != nil {
+			if joinErr := e.emojixUsecase.JoinGame(ctx, gameID, session.UserID); joinErr != nil && !errors.Is(joinErr, usecase.ErrJoinGameUserAlreadyJoined) {
 				e.handleError(w, joinErr, "failed to join")
 				return
 			}
@@ -277,9 +276,9 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = r.ParseForm()
+	err = parseForm(w, r)
 	if err != nil {
-		e.handleError(w, err, "failed to parse form")
+		e.rejectInput(w, err, "failed to parse form")
 		return
 	}
 
@@ -287,7 +286,7 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 
 	err = e.emojixUsecase.Message(ctx, gameID, session.UserID, content)
 	if err != nil {
-		e.handleError(w, err, "failed to send message")
+		e.rejectInput(w, err, "failed to send message")
 		return
 	}
 
@@ -305,12 +304,14 @@ func (e *webServer) PickWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gameID := r.PathValue("id")
-	if err := r.ParseForm(); err != nil {
+	if err := parseForm(w, r); err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
 	wordID := r.PostForm.Get("word-id")
-	if err := e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID); err != nil {
+	if err := e.emojixUsecase.PickWord(r.Context(), gameID, session.UserID, wordID); err != nil &&
+		// A double click already picked: show the running turn.
+		!errors.Is(err, usecase.ErrAlreadyPicked) {
 		e.handleError(w, err, "failed to pick word")
 		return
 	}
@@ -326,9 +327,9 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// get message content from form body content field
-	err = r.ParseForm()
+	err = parseForm(w, r)
 	if err != nil {
-		e.handleError(w, err, "failed to parse form")
+		e.rejectInput(w, err, "failed to parse form")
 		return
 	}
 
@@ -337,7 +338,7 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	// process message
 	correct, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
 	if err != nil {
-		e.handleError(w, err, "failed to process guess")
+		e.rejectInput(w, err, "failed to process guess")
 		return
 	}
 
@@ -402,17 +403,29 @@ func (e *webServer) GameWord(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
-	userIdCookie, err := r.Cookie(userIdCookieKey)
+// checkSsePlayer returns the session's user if they are playing the game.
+func (e *webServer) checkSsePlayer(r *http.Request, gameID string) (string, error) {
+	cookie, err := r.Cookie(userIdCookieKey)
 	if err != nil {
-		e.handleError(w, err, "no user id")
+		return "", usecase.ErrUserNotFound
+	}
+	if _, err := e.emojixUsecase.GetUser(r.Context(), cookie.Value); err != nil {
+		return "", err
+	}
+	return cookie.Value, e.emojixUsecase.CheckPlayer(r.Context(), gameID, cookie.Value)
+}
+
+func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
+	gameID := r.PathValue("id")
+	userID, err := e.checkSsePlayer(r, gameID)
+	if err != nil {
+		// No kick is scheduled here: an outsider must not affect the game. The
+		// page reacts to the refusal by rejoining, see game.gohtml.
+		status, msg := userError(err)
+		log.Printf("sse refused for game %s: %v", gameID, err)
+		http.Error(w, msg, status)
 		return
 	}
-	userID := userIdCookie.Value
-
-	gameID := r.PathValue("id")
-
-	// TODO: validate session id and game id
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")

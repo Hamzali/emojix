@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"database/sql"
 	"emojix/model"
 	"errors"
 	"fmt"
@@ -37,6 +38,15 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
 		return err
+	}
+
+	// Every game has its creator as a player, so no players: maybe no game.
+	if len(players) == 0 {
+		if _, err := e.gameRepo.FindByID(ctx, gameID); errors.Is(err, sql.ErrNoRows) {
+			return ErrGameNotFound
+		} else if err != nil {
+			return err
+		}
 	}
 
 	activePlayers := []model.Player{}

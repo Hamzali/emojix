@@ -74,6 +74,8 @@ type MockEmojixUsecase struct {
 	KickInactiveUserLastGameID string
 	KickInactiveUserLastUserID string
 
+	CheckPlayerFn func(ctx context.Context, gameID, userID string) error
+
 	LeaderboardFn         func(ctx context.Context, gameID, userID string) ([]model.LeaderboardEntry, error)
 	LeaderboardCalls      int
 	LeaderboardLastGameID string
@@ -229,6 +231,13 @@ func (m *MockEmojixUsecase) KickInactiveUser(ctx context.Context, gameID, userID
 	return m.KickInactiveUserFn(ctx, gameID, userID)
 }
 
+func (m *MockEmojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) error {
+	if m.CheckPlayerFn == nil {
+		return nil
+	}
+	return m.CheckPlayerFn(ctx, gameID, userID)
+}
+
 func (m *MockEmojixUsecase) Leaderboard(ctx context.Context, gameID, userID string) ([]model.LeaderboardEntry, error) {
 	m.mu.Lock()
 	m.LeaderboardCalls++
@@ -261,6 +270,7 @@ type MockView struct {
 	renderErrorPageFn     func(wr io.Writer) error
 	renderErrorPageCalls  int
 	renderErrorPageWriter io.Writer
+	renderErrorPageMsg    string
 
 	renderIndexPageFn        func(wr io.Writer, params IndexPageViewParam) error
 	renderIndexPageCalls     int
@@ -288,10 +298,11 @@ type MockView struct {
 	renderGameLeaderboardWriter    io.Writer
 }
 
-func (m *MockView) renderErrorPage(wr io.Writer) error {
+func (m *MockView) renderErrorPage(wr io.Writer, msg string) error {
 	m.mu.Lock()
 	m.renderErrorPageCalls++
 	m.renderErrorPageWriter = wr
+	m.renderErrorPageMsg = msg
 	m.mu.Unlock()
 	if m.renderErrorPageFn != nil {
 		return m.renderErrorPageFn(wr)
