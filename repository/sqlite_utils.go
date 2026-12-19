@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -156,12 +157,17 @@ func (m *Migrator) applyMigration(migrationName string) error {
 	}
 	migrationSql := string(content)
 
-	tx, err := m.db.Begin()
-	defer tx.Rollback()
-
+	conn, restore, err := foreignKeysOff(m.db)
 	if err != nil {
 		return err
 	}
+	defer restore()
+
+	tx, err := conn.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 
 	_, err = tx.Exec(migrationSql)
 
@@ -183,13 +189,7 @@ func (m *Migrator) applyMigration(migrationName string) error {
 }
 
 func (m *Migrator) ResetCmd() error {
-	err := os.Remove(m.dbname)
-
-	if os.IsNotExist(err) {
-		return nil
-	}
-
-	return err
+	return RemoveSqliteDB(m.dbname)
 }
 
 func (m *Migrator) SeedCmd() error {
