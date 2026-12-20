@@ -101,6 +101,40 @@ func (o *oracle) game(id string) (*truth, error) {
 	return t, nil
 }
 
+// stillPlayed is how long a game counts as being played after the last thing
+// that happened in it.
+const stillPlayed = 10 * time.Minute
+
+// othersPlay reports whether people are in a game on this server. Games with
+// nobody but bots are left over from earlier runs.
+func (o *oracle) othersPlay() (bool, error) {
+	var found bool
+	err := o.db.QueryRow(`
+		SELECT EXISTS (
+			SELECT 1 FROM games g
+			WHERE g.finished_at IS NULL
+			AND MAX(g.created_at,
+				COALESCE(g.started_at, 0),
+				COALESCE((SELECT MAX(joined_at) FROM players WHERE game_id = g.id), 0),
+				COALESCE((SELECT MAX(created_at) FROM messages WHERE game_id = g.id), 0),
+				COALESCE((SELECT MAX(MAX(created_at, COALESCE(started_at, 0), COALESCE(hinted_at, 0), COALESCE(ended_at, 0))) FROM game_turns WHERE game_id = g.id), 0)
+			) > ?
+			AND EXISTS (
+				SELECT 1 FROM players p JOIN users u ON u.id = p.player_id
+				WHERE p.game_id = g.id AND u.nickname NOT GLOB ?
+			)
+		)`, time.Now().Add(-stillPlayed).UnixMicro(), botNames).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("read the database: %w", err)
+	}
+	return found, nil
+}
+
+func (o *oracle) hasUser(id string) (found bool, err error) {
+	err = o.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)`, id).Scan(&found)
+	return found, err
+}
+
 func (o *oracle) read(id string) (*truth, error) {
 	tx, err := o.db.BeginTx(context.Background(), nil)
 	if err != nil {

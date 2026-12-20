@@ -51,8 +51,8 @@ type page struct {
 func newBot(r *run, n int) *bot {
 	b := &bot{r: r, rng: rand.New(rand.NewPCG(r.cfg.seed, uint64(n))), done: map[string]bool{}}
 	// Letters that form no word, so that no name contains an answer.
-	b.name = "Bot" + b.letters(5)
-	jar, _ := cookiejar.New(nil) // never fails without options
+	b.name = "Bot" + b.letters(5) // as in botNames
+	jar, _ := cookiejar.New(nil)  // never fails without options
 	b.client = &http.Client{
 		Jar:       jar,
 		Transport: &http.Transport{MaxIdleConnsPerHost: 8}, // no Proxy: straight to the server
@@ -79,10 +79,15 @@ func (b *bot) upTo(n int) int {
 	return b.rng.IntN(n + 1)
 }
 
+const botLetters = "bcdfghjkmpqvwxz"
+
+// botNames matches the names of all bots, in SQLite.
+var botNames = "Bot" + strings.Repeat("["+botLetters+"]", 5)
+
 func (b *bot) letters(n int) string {
 	var s strings.Builder
 	for range n {
-		s.WriteByte("bcdfghjkmpqvwxz"[b.upTo(14)])
+		s.WriteByte(botLetters[b.upTo(len(botLetters)-1)])
 	}
 	return s.String()
 }
@@ -177,6 +182,21 @@ func (b *bot) signUp() (*node, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, c := range b.client.Jar.Cookies(b.r.base) {
+		if c.Name == "userid" {
+			b.userID = c.Value
+		}
+	}
+	if b.userID == "" {
+		return nil, errors.New("got no userid cookie")
+	}
+	// Before anything else is done there: with the wrong -db this one user is all
+	// that stays behind.
+	if known, err := b.r.oracle.hasUser(b.userID); err != nil {
+		return nil, err
+	} else if !known {
+		return nil, fmt.Errorf("%s is not the database of %s", b.r.cfg.db, b.r.base)
+	}
 	root, err := parseHTML(lobby.body)
 	if err != nil {
 		return nil, fmt.Errorf("read the lobby: %w", err)
@@ -192,14 +212,6 @@ func (b *bot) signUp() (*node, error) {
 	}
 	if saved.status != http.StatusOK {
 		return nil, fmt.Errorf("could not save the name %q: status %d", b.name, saved.status)
-	}
-	for _, c := range b.client.Jar.Cookies(b.r.base) {
-		if c.Name == "userid" {
-			b.userID = c.Value
-		}
-	}
-	if b.userID == "" {
-		return nil, errors.New("got no userid cookie")
 	}
 	return root, nil
 }

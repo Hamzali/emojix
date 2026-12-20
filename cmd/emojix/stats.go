@@ -81,6 +81,11 @@ type statTurn struct {
 	chat                    int // surely chat
 }
 
+// told reports whether the others had a fair chance to get the word.
+func (t *statTurn) told() bool {
+	return t.endReason == "" && (!t.firstEmoji.IsZero() || strings.TrimSpace(t.board) != "")
+}
+
 type statGame struct {
 	id                string
 	created, finished time.Time
@@ -189,7 +194,7 @@ func (g *statGame) tally(now time.Time) tally {
 			t.solved++
 		case running:
 			t.open++
-		default:
+		case turn.told():
 			t.nobodyGot = append(t.nobodyGot, turn.word)
 		}
 	}

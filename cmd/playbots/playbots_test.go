@@ -306,6 +306,82 @@ func TestBotsStopWhenARuleIsBrokenEarly(t *testing.T) {
 	}
 }
 
+func count(t *testing.T, file, table string) (n int) {
+	t.Helper()
+	db, err := repository.OpenReadOnly(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestBotsStopAtAnotherDatabase(t *testing.T) {
+	t.Parallel()
+	nothing := func(*http.Response) error { return nil }
+	cfg, other := serveGame(t, nothing), serveGame(t, nothing)
+	played := cfg.db
+	cfg.db = other.db
+	err := play(t.Context(), cfg, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "not the database") {
+		t.Errorf("got %v", err)
+	}
+	if users, games := count(t, played, "users"), count(t, played, "games"); users > 1 || games > 0 {
+		t.Errorf("left %d users and %d games behind", users, games)
+	}
+}
+
+func TestBotsKeepOutOfRealGames(t *testing.T) {
+	t.Parallel()
+	cfg := serveGame(t, func(*http.Response) error { return nil })
+	db, err := repository.InitSqliteDB(cfg.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long, now := time.Now().Add(-time.Hour).UnixMicro(), time.Now().UnixMicro()
+	exec(`INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u', 'Grandma', ?, ?)`, long, long)
+	exec(`INSERT INTO games (id, list_id, rounds, created_at, updated_at) VALUES ('g', 'action', 1, ?, ?)`, long, long)
+	exec(`INSERT INTO players (game_id, player_id, state, joined_at) VALUES ('g', 'u', 'active', ?)`, long)
+	o, err := openOracle(cfg.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.db.Close()
+	check := func(when string, want bool) {
+		t.Helper()
+		if busy, err := o.othersPlay(); err != nil || busy != want {
+			t.Errorf("%s: others play %v, want %v (%v)", when, busy, want, err)
+		}
+	}
+	check("left an hour ago", false)
+	exec(`INSERT INTO messages (id, game_id, player_id, content, created_at) VALUES ('m', 'g', 'u', 'hi', ?)`, now)
+	check("chatting", true)
+
+	if err := play(t.Context(), cfg, io.Discard); err == nil || !strings.Contains(err.Error(), "-real-game") {
+		t.Errorf("got %v", err)
+	}
+	if n := count(t, cfg.db, "users"); n != 1 {
+		t.Errorf("the bots left %d users behind", n-1)
+	}
+
+	exec(`UPDATE users SET nickname = 'Botqwxzv'`)
+	check("left over from bots", false)
+	exec(`UPDATE users SET nickname = 'Bottom'`)
+	check("a name that starts like one of a bot", true)
+	exec(`UPDATE games SET finished_at = ?`, now)
+	check("finished", false)
+}
+
 func TestEveryoneGetsTheSameLetters(t *testing.T) {
 	r := &run{}
 	for _, tc := range []struct {

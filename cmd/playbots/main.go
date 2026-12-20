@@ -38,7 +38,7 @@ type config struct {
 	players, games, rounds int
 	seed                   uint64
 	chaos, keepGoing       bool
-	ownWords               bool
+	ownWords, realGame     bool
 	pace                   string // empty: any
 	maxLatency, think      time.Duration
 	ignore                 *regexp.Regexp // nil: nothing
@@ -67,6 +67,7 @@ func mainWith(ctx context.Context, args []string, out io.Writer) error {
 	fs.BoolVar(&cfg.chaos, "chaos", false, "also lose connections, reload, tap twice and join late")
 	fs.BoolVar(&cfg.ownWords, "own-words", false, "play with words the host types, instead of a random list")
 	fs.StringVar(&cfg.pace, "pace", "", "relaxed, normal or fast (default: random)")
+	fs.BoolVar(&cfg.realGame, "real-game", false, "play although people are in a game on this server")
 	fs.BoolVar(&cfg.keepGoing, "keep-going", false, "play on after a broken rule and list them all at the end")
 	fs.Func("ignore", "only count problems that match this `regexp`, for a bug that is known already", func(s string) (err error) {
 		cfg.ignore, err = regexp.Compile(s)
@@ -126,6 +127,11 @@ func play(ctx context.Context, cfg config, out io.Writer) error {
 		return err
 	}
 	defer db.db.Close()
+	if busy, err := db.othersPlay(); err != nil {
+		return err
+	} else if busy && !cfg.realGame {
+		return errors.New("people are in a game on this server; use one for the bots alone, or -real-game if you mean it")
+	}
 	r := &run{cfg: cfg, out: out, base: base, oracle: db, in: make(chan struct{}), counts: map[string]int{}, latencies: map[string][]time.Duration{}}
 	if r.fixedText, err = fixedText(); err != nil {
 		return err

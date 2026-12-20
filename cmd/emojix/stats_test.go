@@ -115,8 +115,10 @@ func TestStatsShowWherePlayersGotStuck(t *testing.T) {
 		"time to a right guess median 18.0s, slowest 26.0s",
 		"right guesses 2 (1.0 per picked turn)",
 		"guesses or chat 2 (1.0 per picked turn)",
-		"chat lines 2",
-		"nobody got The Matrix")
+		"chat lines 2")
+	if strings.Contains(out, "nobody got") {
+		t.Errorf("a word that was never told is called too hard:\n%s", out)
+	}
 	wantLines(t, left, "abandoned", "players 2 (1 left)", "never picked 1 (100%): 1 game stopped while waiting for the pick")
 	wantLines(t, total, "turns 4", "never picked 2 (50%)", "abandoned 1 of 2")
 }
@@ -137,7 +139,7 @@ func TestStatsHideWordsTypedByPlayers(t *testing.T) {
 	path := statsDB(t, time.Now())
 	change(t, path, `INSERT INTO word_lists (id, title, private) VALUES ('mine', 'Own words', 1)`,
 		`INSERT INTO words (id, list_id, word, hint) VALUES ('m-1', 'mine', 'Our cat', '')`,
-		`UPDATE game_turns SET word_id = 'm-1' WHERE id = 't3'`)
+		`UPDATE game_turns SET word_id = 'm-1', emoji_hint = '🐈 ' WHERE id = 't3'`)
 	wantLines(t, statsOutput(t, "-db", path), "nobody got (own word)")
 	wantLines(t, statsOutput(t, "-db", path, "-names"), "nobody got Our cat")
 }
@@ -171,6 +173,17 @@ func change(t *testing.T, path string, queries ...string) {
 		if _, err := db.Exec(query); err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
+	}
+}
+
+func TestStatsShowWordsThatWereTooHard(t *testing.T) {
+	path := statsDB(t, time.Now())
+	tellMatrix := `UPDATE game_turns SET hinted_at = started_at + 1000000 WHERE id = 't3'`
+	change(t, path, tellMatrix) // the board was cleared later
+	wantLines(t, statsOutput(t, "-db", path), "nobody got The Matrix")
+	change(t, path, `UPDATE game_turns SET end_reason = 'skipped' WHERE id = 't3'`)
+	if out := statsOutput(t, "-db", path); strings.Contains(out, "nobody got") {
+		t.Errorf("a skipped word is called too hard:\n%s", out)
 	}
 }
 
