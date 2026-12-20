@@ -8,9 +8,7 @@ import (
 
 type testNotif string
 
-func (t testNotif) GetType() string { return string(t) }
-
-func (t testNotif) GetData() string { return "" }
+func (t testNotif) EventName() string { return string(t) }
 
 func TestGameNotifier_ReachesTheOthersInTheSameGame(t *testing.T) {
 	gn := service.NewGameNotifier()
@@ -31,7 +29,7 @@ func TestGameNotifier_ReachesTheOthersInTheSameGame(t *testing.T) {
 	} {
 		got := []string{}
 		for len(subs[who]) > 0 {
-			got = append(got, (<-subs[who]).GetType())
+			got = append(got, (<-subs[who]).EventName())
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s got %v, want %v", who, got, want)

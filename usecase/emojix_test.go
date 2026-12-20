@@ -32,16 +32,18 @@ func TestGameUpdates(t *testing.T) {
 			uc := usecase.NewEmojixUsecase(nil, games, nil, nil, notifier, &servicetest.MockGameLoop{}, service.NewRealClock())
 
 			var got []string
-			err := uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error {
+			err := uc.GameUpdates(ctx, "g", "bob", func(n service.GameNotification) error {
+				typ := n.EventName()
+
 				got = append(got, typ)
-				if typ == usecase.SyncEvent {
-					notifier.PubAll("g", &usecase.GameJoinNotification{})
+				if typ == string(usecase.Sync) {
+					notifier.PubAll("g", usecase.Joined)
 					return nil
 				}
 				cancel()
 				return tc.handlerErr
 			})
-			if !errors.Is(err, tc.wantErr) || !slices.Equal(got, []string{usecase.SyncEvent, "join"}) {
+			if !errors.Is(err, tc.wantErr) || !slices.Equal(got, []string{string(usecase.Sync), "join"}) {
 				t.Errorf("events = %v, err = %v, want %v", got, err, tc.wantErr)
 			}
 			if subs := notifier.Subs("g"); len(subs) != 0 {
@@ -203,7 +205,7 @@ func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 				return []model.Word{{ID: "w"}}, nil
 			}}
 			var events []string
-			notifier := &servicetest.MockGameNotifier{PubAllMock: func(_ string, n service.GameNotification) { events = append(events, n.GetType()) }}
+			notifier := &servicetest.MockGameNotifier{PubAllMock: func(_ string, n service.GameNotification) { events = append(events, n.EventName()) }}
 			loop, clock := &servicetest.MockGameLoop{}, servicetest.NewFakeClock()
 			usecase.NewEmojixUsecase(nil, games, words, nil, notifier, loop, clock)
 

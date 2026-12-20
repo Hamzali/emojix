@@ -95,8 +95,10 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 	guessing, cemSynced := make(chan []string, 1), make(chan struct{})
 	go func() {
 		var seen []string
-		uc.GameUpdates(watch, tb.gameID, "cem", func(typ, _ string) error {
-			if typ == usecase.SyncEvent {
+		uc.GameUpdates(watch, tb.gameID, "cem", func(n service.GameNotification) error {
+			typ := n.EventName()
+
+			if typ == string(usecase.Sync) {
 				close(cemSynced)
 				return nil
 			}
@@ -110,8 +112,10 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 	<-cemSynced
 
 	got := ""
-	err := uc.GameUpdates(watch, tb.gameID, "ann", func(typ, _ string) error {
-		if typ == usecase.SyncEvent {
+	err := uc.GameUpdates(watch, tb.gameID, "ann", func(n service.GameNotification) error {
+		typ := n.EventName()
+
+		if typ == string(usecase.Sync) {
 			if _, err := uc.Guess(ctx, tb.gameID, "bob", "heat"); err != nil {
 				return err
 			}
@@ -123,7 +127,7 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 		}
 		if typ == "reaction" {
 			got = typ
-			notifier.PubAll(tb.gameID, &usecase.GameJoinNotification{})
+			notifier.PubAll(tb.gameID, usecase.Joined)
 			cancel()
 		}
 		return nil

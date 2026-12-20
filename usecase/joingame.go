@@ -14,11 +14,6 @@ const maxRoomCapacity = 10
 var ErrJoinGameUserAlreadyJoined = errors.New("already joined")
 var ErrJoinGameRoomFull = errors.New("room is full")
 
-type GameJoinNotification struct{}
-
-func (gmn *GameJoinNotification) GetType() string { return "join" }
-func (gmn *GameJoinNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID string) error {
 	ctx = context.WithoutCancel(ctx)
 	user, err := e.userRepo.FindByID(ctx, userID)
@@ -86,7 +81,7 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 
 	e.tryStartGame(gameID)
 
-	e.gameNotifier.Pub(gameID, userID, &GameJoinNotification{})
+	e.gameNotifier.Pub(gameID, userID, Joined)
 
 	return nil
 }

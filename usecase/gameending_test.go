@@ -99,7 +99,7 @@ func (g *endingGame) boot() {
 		RunningMock:  func(id string) bool { mu.Lock(); defer mu.Unlock(); return running[id] },
 	}
 	notifier := &servicetest.MockGameNotifier{
-		PubAllMock: func(_ string, n service.GameNotification) { events <- n.GetType() },
+		PubAllMock: func(_ string, n service.GameNotification) { events <- n.EventName() },
 		SubMock: func(string, string) (chan service.GameNotification, func()) {
 			if g.staysOpen != nil {
 				return g.staysOpen, func() {}
@@ -136,14 +136,16 @@ func (g *endingGame) open(player string) {
 	g.staysOpen = held
 	go func() {
 		defer close(done)
-		_ = g.uc.GameUpdates(streamCtx, g.id, player, func(typ, _ string) error {
-			if typ != usecase.SyncEvent {
+		_ = g.uc.GameUpdates(streamCtx, g.id, player, func(n service.GameNotification) error {
+			typ := n.EventName()
+
+			if typ != string(usecase.Sync) {
 				close(settled)
 			}
 			return nil
 		})
 	}()
-	held <- &usecase.ResyncNotification{}
+	held <- usecase.Resync
 	<-settled
 	g.staysOpen = nil
 	g.pages[player] = func() { cancel(); <-done }
@@ -201,7 +203,7 @@ func (g *endingGame) letTimeRunOut() {
 
 func (g *endingGame) connect(player string) {
 	g.t.Helper()
-	err := g.uc.GameUpdates(ctx, g.id, player, func(string, string) error { return nil })
+	err := g.uc.GameUpdates(ctx, g.id, player, func(service.GameNotification) error { return nil })
 	if !errors.Is(err, usecase.ErrFellBehind) {
 		g.t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package emojix
 import (
 	"crypto/sha256"
 	"emojix/model"
+	"emojix/service"
 	"emojix/usecase"
 	"fmt"
 	"io"
@@ -59,8 +60,8 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		log.Printf("failed to open the stream: %v", err)
 		return
 	}
-	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(typ, data string) error {
-		events, err := e.eventsFor(r, gameID, userID, typ, data)
+	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(notif service.GameNotification) error {
+		events, err := e.eventsFor(r, gameID, userID, notif)
 		if err != nil {
 			return err
 		}
@@ -76,15 +77,14 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *webServer) eventsFor(r *http.Request, gameID, userID, typ, data string) ([]sseEvent, error) {
-	switch typ {
-	case usecase.SyncEvent:
-		return e.missedEvents(r, gameID, userID)
-	case "msg":
-		notif := usecase.GameMsgNotification{}
-		if err := notif.ParseData(data); err != nil {
-			return nil, err
+func (e *webServer) eventsFor(r *http.Request, gameID, userID string, n service.GameNotification) ([]sseEvent, error) {
+	switch notif := n.(type) {
+	case usecase.Signal:
+		if notif == usecase.Sync {
+			return e.missedEvents(r, gameID, userID)
 		}
+		return []sseEvent{{typ: notif.EventName()}}, nil
+	case *usecase.GameMsgNotification:
 		msg := model.GameStateMessage{
 			ID:       notif.ID,
 			Me:       userID == notif.UserID,
@@ -94,15 +94,11 @@ func (e *webServer) eventsFor(r *http.Request, gameID, userID, typ, data string)
 			IsClose:  notif.IsClose,
 		}
 		e.signMessage(r, gameID, notif.UserID, &msg)
-		return e.fragmentEvent(typ, "game-msg", msg)
-	case "reaction":
-		reaction := usecase.ReactionNotification{}
-		if err := reaction.ParseData(data); err != nil {
-			return nil, err
-		}
-		return e.fragmentEvent(typ, "reaction", reaction)
+		return e.fragmentEvent(notif.EventName(), "game-msg", msg)
+	case *usecase.ReactionNotification:
+		return e.fragmentEvent(notif.EventName(), "reaction", notif)
 	}
-	return []sseEvent{{typ, data}}, nil
+	return nil, fmt.Errorf("no event for %T", n)
 }
 
 func (e *webServer) fragmentEvent(typ, fragment string, data any) ([]sseEvent, error) {

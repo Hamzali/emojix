@@ -19,16 +19,6 @@ var (
 	errGameOver = errors.New("no turns left to play")
 )
 
-type GameOverNotification struct{}
-
-func (n *GameOverNotification) GetType() string { return "gameover" }
-func (n *GameOverNotification) GetData() string { return "" }
-
-type PlayAgainNotification struct{}
-
-func (n *PlayAgainNotification) GetType() string { return "playagain" }
-func (n *PlayAgainNotification) GetData() string { return "" }
-
 func byJoinOrder(players []model.Player) []model.Player {
 	sorted := slices.Clone(players)
 	slices.SortStableFunc(sorted, func(a, b model.Player) int {
@@ -110,7 +100,7 @@ func (e *emojixUsecase) finishGameLocked(ctx context.Context, gameID string) err
 		return err
 	}
 	e.gameLoop.StopGame(gameID)
-	e.gameNotifier.PubAll(gameID, &GameOverNotification{})
+	e.gameNotifier.PubAll(gameID, GameOver)
 	return nil
 }
 
@@ -250,6 +240,6 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 		return "", err
 	}
 	e.seatAbsent(seat{next.ID, userID})
-	e.gameNotifier.PubAll(gameID, &PlayAgainNotification{})
+	e.gameNotifier.PubAll(gameID, PlayingAgain)
 	return next.ID, nil
 }

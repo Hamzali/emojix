@@ -78,6 +78,6 @@ func (e *emojixUsecase) beginTurn(gameID string, turn model.GameTurn, pick func(
 		return err
 	}
 	e.watchIdleTeller(gameID, turn)
-	e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
+	e.gameNotifier.PubAll(gameID, WordPicked)
 	return nil
 }

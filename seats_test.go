@@ -89,8 +89,10 @@ func (g *seatGame) open(player string) {
 	first := player == g.players[0]
 	go func() {
 		defer close(done)
-		_ = g.uc.GameUpdates(ctx, g.id, player, func(typ, _ string) error {
-			if typ == usecase.SyncEvent {
+		_ = g.uc.GameUpdates(ctx, g.id, player, func(n service.GameNotification) error {
+			typ := n.EventName()
+
+			if typ == string(usecase.Sync) {
 				close(synced)
 			} else if first {
 				g.firstPlayerGets <- typ

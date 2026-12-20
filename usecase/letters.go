@@ -8,11 +8,6 @@ import (
 	"time"
 )
 
-type LettersNotification struct{}
-
-func (n *LettersNotification) GetType() string { return "letters" }
-func (n *LettersNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) letterSteps(turn model.GameTurn) [2]time.Duration {
 	length := e.paced(turn.Pace).Turn
 	return [2]time.Duration{length * 4 / 10, length * 7 / 10}
