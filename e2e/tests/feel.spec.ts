@@ -1,6 +1,6 @@
 import { devices, expect, type Page } from '@playwright/test';
 import { pace } from '../playwright.config';
-import { findTeller, guess, guessInput, hints, hostGame, joinByLink, pickWord, sendHint, standings, startButton, startGame, test, wordOptions } from './helpers';
+import { findTeller, guess, guessInput, hints, hostGame, joinByLink, pickWord, rename, sendHint, standings, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -204,4 +204,51 @@ test('a note about a chat line does not look like an error', async ({ newPlayer 
   await expect(note).toBeVisible();
   const colour = await note.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.body).color]);
   expect(colour[0]).toBe(colour[1]);
+});
+
+test('the widest names stay inside their cards on every screen of a small phone', async ({ newPlayer }, info) => {
+  test.slow();
+  // Elements that stick out of their card. A cut-off name counts by its box, not its text.
+  const check = async (screen: string, page: Page) => {
+    await page.screenshot({ path: info.outputPath(`${screen}.png`), fullPage: true });
+    const out = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.stage, .rail, .chat')].flatMap((card) => {
+        const { left, right } = card.getBoundingClientRect();
+        return [...card.querySelectorAll<HTMLElement>('*')]
+          .filter((el) => el.checkVisibility() && !el.closest('.confetti, .sr-only, .my-turn') && !el.matches('bdi'))
+          .filter((el) => el.getBoundingClientRect().right > right + 1 || el.getBoundingClientRect().left < left - 1)
+          .map((el) => `${el.tagName}.${el.className}`);
+      }),
+    );
+    expect.soft(out, screen).toEqual([]);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), screen).toBeLessThanOrEqual(360);
+  };
+
+  const pages = [await newPlayer(smallPhone), await newPlayer(smallPhone)];
+  await hostGame(pages[0], 1);
+  await joinByLink(pages[1], pages[0].url());
+  await rename(pages[0], 'W'.repeat(20));
+  await rename(pages[1], 'M'.repeat(20));
+  await expect(pages[0].getByText('M'.repeat(20)).first()).toBeVisible();
+  await check('waiting-room', pages[0]);
+  await startButton(pages[0]).click();
+
+  for (const turn of [1, 2]) {
+    const { teller, guessers } = await findTeller(pages);
+    await check(`choosing-${turn}`, guessers[0]);
+    const word = await pickWord(teller, guessers);
+    await check(`no-hint-${turn}`, guessers[0]);
+    for (let i = 0; i < turn; i++) await sendHint(teller, 'pizza'); // different, so there is an award
+    await guess(guessers[0], 'nonsense');
+    const line = await teller.locator('.messages').boundingBox();
+    const text = await teller.getByText('nonsense').boundingBox();
+    expect.soft(text!.x + text!.width, 'the guess next to the name').toBeLessThanOrEqual(line!.x + line!.width);
+    await check(`telling-${turn}`, teller);
+    await guess(guessers[0], word);
+    await expect(teller.locator('#recap .solver')).toBeVisible();
+    await check(`recap-${turn}`, teller);
+  }
+  await expect(pages[0].locator('#final .gallery')).toBeVisible();
+  await expect(pages[0].locator('#final .award')).not.toHaveCount(0);
+  await check('final', pages[0]);
 });

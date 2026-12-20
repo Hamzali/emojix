@@ -147,6 +147,10 @@ html:not(.is-muted) .mute-off {
   margin: 0;
 }
 
+.recap > * {
+  max-width: 100%;
+}
+
 .recap-label,
 .recap-teller {
   font-weight: 700;

@@ -376,6 +376,11 @@
 }
 
 /* ── stage ────────────────────────────────────────────── */
+/* Lines with a name in them: the widest one is wider than a small phone. */
+.stage p {
+  overflow-wrap: anywhere;
+}
+
 .hint-board {
   display: grid;
   place-items: center;
@@ -983,6 +988,15 @@
     line-height: 1.25rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Leaves room for the guess, the part the teller needs. */
+  .is-telling .msg-name {
+    display: inline-block;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
   }
 
   /* The on-screen keyboard covers half the page: give results the room. */
