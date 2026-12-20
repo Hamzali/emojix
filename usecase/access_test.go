@@ -428,6 +428,9 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 	if err := tb.uc.PickWord(gone, tb.gameID, "ann", "w"); err != nil {
 		t.Errorf("pick: %v", err)
 	}
+	if err := tb.uc.AddHint(gone, tb.gameID, "ann", "🔥"); err != nil {
+		t.Errorf("hint: %v", err)
+	}
 	if err := tb.uc.Message(gone, tb.gameID, "bob", "hello"); err != nil {
 		t.Errorf("message: %v", err)
 	}
