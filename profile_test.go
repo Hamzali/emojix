@@ -155,6 +155,7 @@ func TestE2EProfile(t *testing.T) {
 		t.Errorf("leaderboard is stale:\n%s", lb)
 	}
 
+	do("POST", game+"/start", nil, host)
 	// Chat carries the current name and avatar; a comma in the name is harmless.
 	do("POST", game+"/pick", url.Values{"word-id": {"w1"}}, host)
 	do("POST", game+"/message", url.Values{"content": {"1"}}, guest)

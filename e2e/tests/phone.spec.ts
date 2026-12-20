@@ -1,5 +1,17 @@
 import { devices, expect, type Locator, type Page } from '@playwright/test';
-import { chatInput, findTeller, guessInput, pickWord, startGame, test, wordOptions } from './helpers';
+import {
+  chatInput,
+  findTeller,
+  gathered,
+  guessInput,
+  hostGame,
+  joinByLink,
+  pickWord,
+  startButton,
+  startGame,
+  test,
+  wordOptions,
+} from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 740 } };
@@ -15,6 +27,20 @@ async function expectReachable(...controls: Locator[]): Promise<void> {
     await expect(control).toBeInViewport({ ratio: 0.95 }); // scrolling rounds to whole pixels
   }
 }
+
+test('the waiting room fits a small phone', async ({ newPlayer, baseURL }) => {
+  const atHome = { ...smallPhone, baseURL: baseURL!.replace('127.0.0.1', 'emojix.local') };
+  const host = await newPlayer(atHome);
+  await hostGame(host);
+  const friend = await newPlayer(atHome);
+  await joinByLink(friend, host.url());
+  await expect(gathered(host)).toHaveCount(2);
+
+  await expectFits(host);
+  // Both without scrolling: one is held out to the others, the other ends the wait.
+  await expect(host.getByRole('img', { name: 'QR code' })).toBeInViewport({ ratio: 1 });
+  await expect(startButton(host)).toBeInViewport({ ratio: 1 });
+});
 
 test('a whole turn is playable on a phone', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));

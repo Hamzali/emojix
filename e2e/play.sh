@@ -78,6 +78,9 @@ start() {
       game=$(cli "$session" --raw eval "location.href" | tr -d '"')
     fi
   done
+  if [ "$players" -gt 1 ]; then
+    cli "emojix-$port-p1" click "getByRole('button', { name: 'Start game' })" >/dev/null
+  fi
   ours "$(cat "$state/pid")" || { echo "stopped while starting" >&2; exit 1; }
   trap - EXIT INT TERM HUP
 

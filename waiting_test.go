@@ -8,17 +8,16 @@ import (
 )
 
 func TestWaitingScreen_saysWhoLeft(t *testing.T) {
-	page := func(g *seatGame) string {
+	page := func(left []string) string {
 		w := httptest.NewRecorder()
-		gs := g.state(g.players[0])
-		if err := NewHTMLView().renderGamePage(w, GamePageViewParam{WaitingForPlayers: gs.WaitingForPlayers, LeftPlayers: gs.LeftPlayers}); err != nil {
+		if err := NewHTMLView().renderGamePage(w, GamePageViewParam{WaitingForPlayers: true, LeftPlayers: left}); err != nil {
 			t.Fatal(err)
 		}
 		return strings.Join(strings.Fields(w.Body.String()), " ")
 	}
-	alone := page(newSeatGame(t, 1))
+	alone := page(nil) // the first to arrive in a rematch
 	if !strings.Contains(alone, "Share the link") || strings.Contains(alone, "left.") {
-		t.Error("a new game must ask to share the link")
+		t.Error("a rematch must ask to share the link")
 	}
 
 	for players, want := range map[int]string{2: "<bdi>Ann</bdi> left.", 3: "<bdi>Ann</bdi> and <bdi>Bob</bdi> left.", 4: "Everyone else left."} {
@@ -31,7 +30,7 @@ func TestWaitingScreen_saysWhoLeft(t *testing.T) {
 		}
 		g.advance(grace)
 		g.waitPaused(g.players[0])
-		if got := page(g); !strings.Contains(got, want) || !strings.Contains(got, "goes on when they return or someone else joins") {
+		if got := page(g.state(g.players[0]).LeftPlayers); !strings.Contains(got, want) || !strings.Contains(got, "goes on when they return or someone else joins") {
 			t.Errorf("%d players: no %q on the page", players, want)
 		}
 	}
