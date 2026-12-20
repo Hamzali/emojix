@@ -549,7 +549,11 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		return sendSseMsg("msg", html.String())
 	}
 
-	err = sendSseMsg("init", "")
+	// With an ID, a browser that loses the stream sends it when it reconnects.
+	_, err = io.WriteString(w, "id: open\n")
+	if err == nil {
+		err = sendSseMsg("init", "")
+	}
 	if err != nil {
 		log.Printf("failed to flush with err: %v", err)
 		return
