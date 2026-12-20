@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"emojix/model"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -24,8 +25,22 @@ func nearMiss(guess, word string) bool {
 // told. Allowing more would reward listing many titles in one line.
 const maxWordsAround = 3
 
-// judgeWrongGuess decides what the author of a wrong guess gets to know.
-func judgeWrongGuess(guess, word string) GuessResult {
+// judgeWrongGuess decides what the author of a wrong guess gets to know: the
+// best it is for any name of the word.
+func judgeWrongGuess(guess string, word model.Word) GuessResult {
+	var results []GuessResult
+	for _, name := range word.Answers() {
+		results = append(results, judgeWrongName(guess, name))
+	}
+	for _, best := range []GuessResult{GuessWordy, GuessClose, GuessWrong} {
+		if slices.Contains(results, best) {
+			return best
+		}
+	}
+	return GuessAsChat
+}
+
+func judgeWrongName(guess, word string) GuessResult {
 	around := -len(withoutArticle(answerWords(word)))
 	// "it's the" is one word here: no apostrophes, no articles.
 	for _, w := range answerWords(strings.NewReplacer("'", "", "’", "").Replace(guess)) {

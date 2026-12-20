@@ -16,6 +16,9 @@ const (
 	healthTimeout      = 2 * time.Second
 	defaultReadTimeout = 15 * time.Second
 	maxBody            = 64 << 10
+	// maxNewGameBody fits a lobby form with maxOwnText characters, which take up
+	// to 9 bytes each when sent.
+	maxNewGameBody = 256 << 10
 )
 
 type Option func(*webServer)
@@ -26,9 +29,17 @@ func WithHealthCheck(check func(context.Context) error) Option {
 }
 
 // handler is the router with a cap on request bodies: the game only takes
-// short forms.
+// short forms, except for the words a player can type for a new game.
 func (e *webServer) handler() http.Handler {
-	return http.MaxBytesHandler(e.mux(), maxBody)
+	mux := e.mux()
+	short, newGame := http.MaxBytesHandler(mux, maxBody), http.MaxBytesHandler(mux, maxNewGameBody)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/game/new" {
+			newGame.ServeHTTP(w, r)
+			return
+		}
+		short.ServeHTTP(w, r)
+	})
 }
 
 // Serve handles requests on ln until ctx is done, then shuts down cleanly.

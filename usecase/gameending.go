@@ -103,13 +103,9 @@ func currentRound(told map[string]int) int {
 }
 
 // noTurnsLeft reports whether the game is over for these players: each of them
-// told all rounds, the words ran out, or the turn cap is reached.
+// told all rounds, or the turn cap is reached.
 func (e *emojixUsecase) noTurnsLeft(ctx context.Context, gameID string, players []model.Player) (bool, error) {
 	game, err := e.gameRepo.FindByID(ctx, gameID)
-	if err != nil {
-		return false, err
-	}
-	unused, err := e.wordRepo.GetUnusedByList(ctx, game.ListID, gameID)
 	if err != nil {
 		return false, err
 	}
@@ -118,7 +114,7 @@ func (e *emojixUsecase) noTurnsLeft(ctx context.Context, gameID string, players 
 		return false, err
 	}
 	_, more := nextTeller(players, roundsTold(players, turns), game.Rounds, "")
-	return !more || len(unused) == 0 || tooManyTurns(turns, game.Rounds), nil
+	return !more || tooManyTurns(turns, game.Rounds), nil
 }
 
 // finishGame persists the end before stopping the loop; on error the loop still
