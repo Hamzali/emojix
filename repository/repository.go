@@ -51,6 +51,8 @@ type GameRepository interface {
 	EndTurn(ctx context.Context, turnID string) error
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
+	// StartGame marks the waiting room as left. No-op if it was already.
+	StartGame(ctx context.Context, gameID string) error
 	FinishGame(ctx context.Context, gameID string) error
 	SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error)
 

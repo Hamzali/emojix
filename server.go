@@ -48,6 +48,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("GET /game/{id}", e.Game)
 	mux.HandleFunc("GET /game/{id}/leaderboard", e.Leaderboard)
 	mux.HandleFunc("GET /game/{id}/word", e.GameWord)
+	mux.HandleFunc("POST /game/{id}/start", e.StartGame)
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
@@ -275,6 +276,8 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		TurnStartedAt:     gameState.TurnStartedAt,
 		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
+		WaitingRoom:       gameState.WaitingRoom,
+		CanStart:          gameState.CanStart,
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		LeftPlayers:       gameState.LeftPlayers,
 		IsTeller:          gameState.IsTeller,
@@ -293,6 +296,9 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Spectator:         gameState.Spectator,
 		NextGameID:        gameState.NextGameID,
 		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
+	}
+	if pageData.WaitingRoom {
+		pageData.Invite = newInvite(r, gameID)
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {

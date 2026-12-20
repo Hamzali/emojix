@@ -31,6 +31,7 @@ func TestE2EHintBoard(t *testing.T) {
 	_, _, header := do("POST", "/game/new", url.Values{"list-id": {"l1"}}, teller)
 	game := header.Get("Location")
 	do("GET", game+"/join", nil, guesser)
+	do("POST", game+"/start", nil, guesser)
 
 	// steps run in order against the same turn
 	post := func(name, path, emoji string, cookies []*http.Cookie, wantStatus int, want, notWant string) {

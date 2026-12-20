@@ -12,12 +12,12 @@ import (
 	"testing/fstest"
 )
 
-// TestUpgradeExistingDatabase boots on a database made before WAL, ended_at and
-// the corrected words, with a game in it.
+// TestUpgradeExistingDatabase boots on a database made before WAL, ended_at, the
+// corrected words and the waiting room, with games in it.
 func TestUpgradeExistingDatabase(t *testing.T) {
 	old := fstest.MapFS{}
 	err := fs.WalkDir(emojix.DatabaseFS(), "migrations", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.Contains(path, "1767100000_") {
+		if err != nil || d.IsDir() || strings.Contains(path, "1767100000_") || strings.Contains(path, "1768000000_") {
 			return err
 		}
 		content, err := fs.ReadFile(emojix.DatabaseFS(), path)
@@ -45,7 +45,7 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		INSERT INTO words (id, list_id, word, hint) VALUES
 			('h42', 'hp', 'Philosopher Stone', ''), ('h46', 'hp', 'Azakaban', ''), ('g44', 'got', 'My Own Word', '');
 		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'Ada', 1, 1);
-		INSERT INTO games (id, list_id, created_at, updated_at) VALUES ('g1', 'hp', 1, 1);
+		INSERT INTO games (id, list_id, created_at, updated_at) VALUES ('g1', 'hp', 1, 1), ('g2', 'hp', 1, 1);
 		INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at, started_at)
 			VALUES ('t1', 'g1', 'h46', 'u1', 'h46', 'h46', 'h46', 1, 1);
 		INSERT INTO messages VALUES ('m1', 'g1', 'u1', 't1', 'hi', 1);`)
@@ -76,6 +76,11 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		}
 		if _, err := games.SendMessage(t.Context(), "g1", "t1", "u1", "still works"); err != nil {
 			t.Error(err)
+		}
+		for id, started := range map[string]bool{"g1": true, "g2": false} { // only g1 has a turn
+			if game, err := games.FindByID(t.Context(), id); err != nil || game.StartedAt.IsZero() == started {
+				t.Errorf("game %s: started at %v, %v", id, game.StartedAt, err)
+			}
 		}
 		for id, want := range map[string]string{"h42": "Philosopher's Stone", "h46": "Azkaban", "g44": "My Own Word"} {
 			var got string

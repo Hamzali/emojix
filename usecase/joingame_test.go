@@ -72,7 +72,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -117,7 +117,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "other-player-id")
@@ -164,7 +164,7 @@ func TestJoinGame(t *testing.T) {
 				pubCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "kicked-player-id")
@@ -227,7 +227,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -266,7 +266,7 @@ func TestJoinGame(t *testing.T) {
 			},
 			AddPlayerMock: func(ctx context.Context, id, playerID string) error { return nil },
 			FindByIDMock: func(ctx context.Context, id string) (model.Game, error) {
-				return model.Game{ID: id, ListID: "list-1", Rounds: 2}, nil
+				return model.Game{ID: id, ListID: "list-1", Rounds: 2, StartedAt: time.Now()}, nil
 			},
 			AddTurnMock: func(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
 				return model.GameTurn{ID: "turn-1", GameID: params.GameID, TellerID: params.TellerID}, nil
@@ -296,7 +296,7 @@ func TestJoinGame(t *testing.T) {
 				pubAllCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, servicetest.NewFakeClock())
 		err := emojiUsecase.JoinGame(context.Background(), "some-game-id", "new-player-id")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

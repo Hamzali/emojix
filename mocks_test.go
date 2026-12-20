@@ -64,6 +64,8 @@ type MockEmojixUsecase struct {
 	MessageLastUserID string
 	MessageLastWord   string
 
+	StartGameFn func(ctx context.Context, gameID, userID string) error
+
 	AddHintFn   func(ctx context.Context, gameID, userID, emoji string) error
 	UndoHintFn  func(ctx context.Context, gameID, userID string) error
 	ClearHintFn func(ctx context.Context, gameID, userID string) error
@@ -122,6 +124,7 @@ func newMockUsecase() *MockEmojixUsecase {
 	m.MessageFn = func(ctx context.Context, gameID, userID, word string) error {
 		return nil
 	}
+	m.StartGameFn = func(context.Context, string, string) error { return nil }
 	m.AddHintFn = func(ctx context.Context, gameID, userID, emoji string) error {
 		return nil
 	}
@@ -149,6 +152,10 @@ func newMockUsecase() *MockEmojixUsecase {
 		return model.Player{}, usecase.ErrUserNotInGame
 	}
 	return m
+}
+
+func (m *MockEmojixUsecase) StartGame(ctx context.Context, gameID, userID string) error {
+	return m.StartGameFn(ctx, gameID, userID)
 }
 
 func (m *MockEmojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
