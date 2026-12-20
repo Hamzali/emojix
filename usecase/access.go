@@ -6,7 +6,6 @@ import (
 	"emojix/model"
 	"emojix/repository"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -29,25 +28,11 @@ var (
 // is gone by then. Stopping halfway could store a message nobody is told about,
 // or a pick that never starts the turn. Waiting is bounded by the busy timeout.
 
-// TooManyWordsError refuses a guess that can't be the answer by its length. The
-// word count is already on the page, so this tells the player nothing new.
-type TooManyWordsError struct{ Want int }
-
-func (e TooManyWordsError) Error() string {
-	return fmt.Sprintf("guess has more than %d words", e.Want)
-}
-
-// checkGuessLength counts words like the page does, ignoring a leading article.
-func checkGuessLength(guess string, word model.Word) error {
-	fits := func(guess, answer string) bool {
-		_, want := wordShape(answer)
-		return len(withoutArticle(strings.Fields(strings.ToLower(guess)))) <= want
-	}
-	if !anyAnswer(word, guess, fits) {
-		_, want := wordShape(word.Word)
-		return TooManyWordsError{want}
-	}
-	return nil
+// tooManyWords reports whether a guess can't be the answer by its length. It
+// counts words like the page does, ignoring a leading article.
+func tooManyWords(guess, word string) bool {
+	_, want := wordShape(word)
+	return len(withoutArticle(strings.Fields(strings.ToLower(guess)))) > want
 }
 
 // CheckPlayer returns ErrUserNotInGame unless userID is an active player of gameID.

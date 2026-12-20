@@ -52,7 +52,7 @@ type MockEmojixUsecase struct {
 	JoinGameLastGameID string
 	JoinGameLastUserID string
 
-	GuessFn         func(ctx context.Context, gameID string, userID string, word string) (bool, error)
+	GuessFn         func(ctx context.Context, gameID string, userID string, word string) (usecase.GuessResult, error)
 	GuessCalls      int
 	GuessLastGameID string
 	GuessLastUserID string
@@ -118,8 +118,8 @@ func newMockUsecase() *MockEmojixUsecase {
 	m.JoinGameFn = func(ctx context.Context, gameID, userID string) error {
 		return nil
 	}
-	m.GuessFn = func(ctx context.Context, gameID, userID, word string) (bool, error) {
-		return true, nil
+	m.GuessFn = func(ctx context.Context, gameID, userID, word string) (usecase.GuessResult, error) {
+		return usecase.GuessCorrect, nil
 	}
 	m.MessageFn = func(ctx context.Context, gameID, userID, word string) error {
 		return nil
@@ -226,7 +226,7 @@ func (m *MockEmojixUsecase) JoinGame(ctx context.Context, gameID string, userID 
 	return m.JoinGameFn(ctx, gameID, userID)
 }
 
-func (m *MockEmojixUsecase) Guess(ctx context.Context, gameID string, userID string, word string) (bool, error) {
+func (m *MockEmojixUsecase) Guess(ctx context.Context, gameID string, userID string, word string) (usecase.GuessResult, error) {
 	m.mu.Lock()
 	m.GuessCalls++
 	m.GuessLastGameID = gameID

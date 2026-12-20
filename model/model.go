@@ -117,6 +117,7 @@ type GameStateMessage struct {
 	Avatar   string
 	IsSystem bool // correct-guess announcement, not a chat line
 	IsGuess  bool // wrong-guess line (live response; optional style)
+	IsClose  bool // near miss; only its author and the teller get the line
 }
 
 type GameState struct {

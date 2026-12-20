@@ -194,8 +194,8 @@ func (g *endingGame) pick(teller string) string {
 
 func (g *endingGame) guess(player, word string) {
 	g.t.Helper()
-	if ok, err := g.uc.Guess(ctx, g.id, player, word); err != nil || !ok {
-		g.t.Fatalf("guess: correct=%v err=%v", ok, err)
+	if result, err := g.uc.Guess(ctx, g.id, player, word); err != nil || result != usecase.GuessCorrect {
+		g.t.Fatalf("guess: result=%v err=%v", result, err)
 	}
 }
 

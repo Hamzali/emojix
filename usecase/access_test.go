@@ -48,6 +48,8 @@ type table struct {
 	gameID string
 	// published counts chat lines sent to the other players
 	published atomic.Int32
+	// toTeller counts those sent to the teller only
+	toTeller atomic.Int32
 }
 
 func newTable(t *testing.T, word string) *table {
@@ -83,8 +85,13 @@ func newTable(t *testing.T, word string) *table {
 	tb.uc = usecase.NewEmojixUsecase(users, tb.games, repository.NewWordRepository(db),
 		repository.NewUnitOfWorkFactory(db), &servicetest.MockGameNotifier{
 			PubMock: func(_, _ string, n service.GameNotification) {
-				if n.GetType() == "msg" {
-					tb.published.Add(1)
+				if m, ok := n.(*usecase.GameMsgNotification); ok {
+					switch m.OnlyFor {
+					case "":
+						tb.published.Add(1)
+					case "ann":
+						tb.toTeller.Add(1)
+					}
 				}
 			},
 		}, &servicetest.MockGameLoop{
@@ -114,7 +121,7 @@ func (tb *table) pick(t *testing.T) {
 	}
 }
 
-func (tb *table) guess(user, content string) (bool, error) {
+func (tb *table) guess(user, content string) (usecase.GuessResult, error) {
 	return tb.uc.Guess(context.Background(), tb.gameID, user, content)
 }
 
@@ -182,9 +189,9 @@ func TestJoinGame_UnknownGame(t *testing.T) {
 func TestGuess_VariantSpellingScoresWithoutLeaking(t *testing.T) {
 	tb := newTable(t, "The Amélie-Story")
 	tb.pick(t)
-	correct, err := tb.guess("bob", " amelie   STORY ")
-	if err != nil || !correct {
-		t.Fatalf("correct=%v err=%v", correct, err)
+	result, err := tb.guess("bob", " amelie   STORY ")
+	if err != nil || result != usecase.GuessCorrect {
+		t.Fatalf("result=%v err=%v", result, err)
 	}
 	s, err := tb.uc.GameState(context.Background(), tb.gameID, "cem")
 	if err != nil {
@@ -401,8 +408,8 @@ func TestGuess_SolverWhoLeftDoesNotEndTheTurn(t *testing.T) {
 	if _, err := tb.guess("cem", "heat"); err != nil {
 		t.Fatal(err)
 	}
-	if correct, err := tb.guess("dan", "heat"); err != nil || !correct {
-		t.Errorf("last guesser: correct=%v err=%v", correct, err)
+	if result, err := tb.guess("dan", "heat"); err != nil || result != usecase.GuessCorrect {
+		t.Errorf("last guesser: result=%v err=%v", result, err)
 	}
 	if _, err := tb.guess("dan", "x"); !errors.Is(err, usecase.ErrTurnOver) {
 		t.Errorf("all active guessers are done: err = %v, want ErrTurnOver", err)
@@ -424,8 +431,8 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 	if err := tb.uc.Message(gone, tb.gameID, "bob", "hello"); err != nil {
 		t.Errorf("message: %v", err)
 	}
-	if correct, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); err != nil || !correct {
-		t.Errorf("guess: correct=%v err=%v", correct, err)
+	if result, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); err != nil || result != usecase.GuessCorrect {
+		t.Errorf("guess: result=%v err=%v", result, err)
 	}
 	if _, err := tb.uc.InitGame(gone, "eve", "l", 2); err != nil {
 		t.Errorf("new game: %v", err)
@@ -528,35 +535,71 @@ func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
 	}
 }
 
-func TestGuess_LongerThanTheAnswer(t *testing.T) {
-	for _, tc := range []struct {
-		word, guess string
-		want        int // words in the refusal, 0: not refused
-		correct     bool
-	}{
-		{"Blade Runner", "is it blade runner?", 2, false},
-		{"Blade Runner", "alien heat taken speed", 2, false},
-		{"Blade Runner", "the running man", 0, false},
-		{"Blade Runner", "the blade runner", 0, true},
-		{"The Matrix", "the matrix reloaded now", 2, false},
-		{"The Matrix", "matrix reloaded", 0, false},
-		{"Spiderman", "spider man", 0, true},
-		{"Spider-Man", "spider man", 0, true},
-		{"Con Air", "con-air", 0, true},
-		{"Heat", "is it alien", 1, false},
+// A typo does not make the answer fit to be read by those still guessing.
+func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ word, line string }{
+		{"Skyfall", "skyfal"},
+		{"Skyfall", "it was skyfal, easy"},
+		{"Skyfall", "yes-skyfal"},
+		{"The Dark Knight Rises", "dark knight"},
+		{"Skyfall", "skyfall"},
 	} {
 		tb := newTable(t, tc.word)
 		tb.pick(t)
-		correct, err := tb.guess("bob", tc.guess)
-		var tooMany usecase.TooManyWordsError
-		errors.As(err, &tooMany)
-		if correct != tc.correct || tooMany.Want != tc.want || (err != nil && tc.want == 0) {
-			t.Errorf("guess %q for %q: correct=%v err=%v", tc.guess, tc.word, correct, err)
+		if _, err := tb.guess("bob", tc.word); err != nil {
+			t.Fatal(err)
 		}
-		if tc.want > 0 || tc.guess == "matrix reloaded" {
-			if n := tb.count(t, "messages"); n != 0 {
-				t.Errorf("guess %q for %q was stored", tc.guess, tc.word)
-			}
+		stored := tb.count(t, "messages")
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", tc.line); !errors.Is(err, usecase.ErrSpoiler) {
+			t.Errorf("%q by a solver: err = %v, want ErrSpoiler", tc.line, err)
 		}
+		if err := tb.uc.Message(ctx, tb.gameID, "cem", tc.line); err != nil {
+			t.Errorf("%q by a guesser: err = %v, want none", tc.line, err)
+		}
+		if n := tb.count(t, "messages"); n != stored {
+			t.Errorf("%q was stored %d times", tc.line, n-stored)
+		}
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", "that was a nice one"); err != nil {
+			t.Errorf("harmless chat: %v", err)
+		}
+	}
+}
+
+// While telling, older lines would pass for guesses of the new word.
+func TestGameState_TellerSeesOnlyTheRunningTurn(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Skyfall")
+	if err := tb.uc.Message(ctx, tb.gameID, "bob", "before"); err != nil {
+		t.Fatal(err)
+	}
+	tb.pick(t)
+	lines := func(player string) string {
+		t.Helper()
+		s, err := tb.uc.GameState(ctx, tb.gameID, player)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, m := range s.Messages {
+			all = append(all, m.Content)
+		}
+		return strings.Join(all, ", ")
+	}
+	if got := lines("ann"); got != "" {
+		t.Errorf("teller starts with %q", got)
+	}
+	if _, err := tb.guess("bob", "alien"); err != nil {
+		t.Fatal(err)
+	}
+	if got := lines("ann"); got != "alien" {
+		t.Errorf("teller sees %q, want the guess", got)
+	}
+	if got := lines("cem"); got != "before, alien" {
+		t.Errorf("guesser sees %q, want everything", got)
+	}
+	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
+	if got := lines("ann"); got != "before, alien" {
+		t.Errorf("after the turn the teller sees %q, want everything", got)
 	}
 }

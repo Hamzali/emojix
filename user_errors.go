@@ -56,14 +56,6 @@ var userErrors = []struct {
 // userError returns the status and message for an expected failure. Anything
 // else is a 500 without a message.
 func userError(err error) (status int, msg string) {
-	var tooMany usecase.TooManyWordsError
-	if errors.As(err, &tooMany) {
-		plural := "s"
-		if tooMany.Want == 1 {
-			plural = ""
-		}
-		return http.StatusUnprocessableEntity, fmt.Sprintf("Just the answer: %d word%s", tooMany.Want, plural)
-	}
 	for _, ue := range userErrors {
 		if errors.Is(err, ue.err) {
 			return ue.status, ue.msg
