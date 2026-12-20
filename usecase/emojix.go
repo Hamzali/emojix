@@ -422,6 +422,7 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	if err = uow.Commit(); err != nil {
 		return model.Game{}, err
 	}
+	e.seatAbsent(seat{game.ID, userID})
 	return game, nil
 }
 

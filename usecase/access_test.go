@@ -33,10 +33,10 @@ func seated(ids ...string) func(context.Context, string) ([]model.Player, error)
 // shiftedClock is the real clock moved forward by offset.
 type shiftedClock struct {
 	service.RealClock
-	offset time.Duration
+	offset atomic.Int64 // a time.Duration
 }
 
-func (c *shiftedClock) Now() time.Time { return time.Now().Add(c.offset) }
+func (c *shiftedClock) Now() time.Time { return time.Now().Add(time.Duration(c.offset.Load())) }
 
 // table is a game on a real database: ann tells, bob and cem guess, and eve has
 // a session but never joined.
@@ -223,7 +223,7 @@ func TestGuess_AfterTurnIsOver(t *testing.T) {
 	t.Run("time is up", func(t *testing.T) {
 		tb := newTable(t, "Heat")
 		tb.pick(t)
-		tb.clock.offset = usecase.DefaultTimings.Turn + time.Second
+		tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
 		for _, content := range []string{"heat", "wrong"} {
 			if _, err := tb.guess("bob", content); !errors.Is(err, usecase.ErrTurnOver) {
 				t.Errorf("guess %q: err = %v, want ErrTurnOver", content, err)
@@ -323,7 +323,7 @@ func TestMessage_Spoilers(t *testing.T) {
 	if err := send("bob", strings.Repeat("x", 201)); !errors.Is(err, usecase.ErrMessageTooLong) {
 		t.Errorf("long chat: err = %v", err)
 	}
-	tb.clock.offset = usecase.DefaultTimings.Turn + time.Second
+	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
 	if err := send("bob", "ah, die hard"); err != nil {
 		t.Errorf("after the turn: %v", err)
 	}
