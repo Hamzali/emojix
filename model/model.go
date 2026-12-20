@@ -108,11 +108,13 @@ type LeaderboardEntry struct {
 	Score       int
 	TurnPoints  int
 }
+
 type Standing struct {
 	LeaderboardEntry
 	Rank   int
 	Winner bool
 }
+
 type TurnRecap struct {
 	TurnID       string
 	Word         string
@@ -122,6 +124,7 @@ type TurnRecap struct {
 	Solvers      []Solver
 	Loved        int
 }
+
 type Solver struct {
 	Player
 	Me     bool
@@ -129,12 +132,14 @@ type Solver struct {
 	Points int
 	Extra  int
 }
+
 type Award struct {
 	Icon    string
 	Title   string
 	Winners []Player
 	Detail  string
 }
+
 type PlayedTurn struct {
 	GameTurn
 	Word string

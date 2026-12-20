@@ -107,6 +107,7 @@ func TestConcurrentWriters(t *testing.T) {
 		t.Errorf("stored %d messages, want %d", len(msgs), senders*each*2)
 	}
 }
+
 func TestWritesWorkAfterCancelledRequests(t *testing.T) {
 	db := newFileDB(t, "cancel.db")
 	db.SetMaxOpenConns(1)
