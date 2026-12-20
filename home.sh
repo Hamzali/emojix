@@ -13,7 +13,9 @@ backups_to_keep=10
 
 if [ -n "$(ss -tlnH "( sport = :$port )")" ]; then
   if curl -sf -m 3 -o /dev/null "http://127.0.0.1:$port/healthz"; then
-    echo "already running on port $port"; exit 0
+    echo "already running on port $port"
+    [ $# = 0 ] || { echo "$* not applied: stop it first to change the settings" >&2; exit 1; }
+    exit 0
   fi
   echo "port $port is used by another program" >&2; exit 1
 fi
