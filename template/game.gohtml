@@ -387,10 +387,12 @@
           // A refusal of the guess before this one is still to be read.
           if (e.target.querySelector(".guess-flash")?.hidden) showFlash(e.target, "Nope", 1200);
         });
-        document.body.addEventListener("closeguess", (e) => {
-          showFlash(e.target, "So close!", 4000);
-          e.target.querySelector(".guess-flash").classList.add("is-close");
-        });
+        const cheer = (text) => (e) => {
+          showFlash(e.target, text, 4000);
+          e.target.querySelector(".guess-flash")?.classList.add("is-close");
+        };
+        document.body.addEventListener("closeguess", cheer("So close!"));
+        document.body.addEventListener("wordyguess", cheer("So close! Type only the answer."));
         document.body.addEventListener("notaguess", (e) => {
           const n = e.target.dataset.words;
           showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000);

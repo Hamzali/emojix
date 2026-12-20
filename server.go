@@ -400,6 +400,9 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	case usecase.GuessClose:
 		w.Header().Set("Hx-Trigger", "closeguess")
 		msg.IsGuess, msg.IsClose = true, true
+	case usecase.GuessWordy:
+		w.Header().Set("Hx-Trigger", "wordyguess")
+		msg.IsGuess, msg.IsClose = true, true
 	case usecase.GuessAsChat:
 		w.Header().Set("Hx-Trigger", "notaguess")
 	default:

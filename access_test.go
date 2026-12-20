@@ -181,8 +181,8 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 	post(game+"/pick", "-", host)
 
 	for _, box := range []string{"/message", "/guess"} {
-		spoiler, spoilerHeader := post(game+box, "is it apple", guest)
-		normal, normalHeader := post(game+box, "is it peach", guest)
+		spoiler, spoilerHeader := post(game+box, "kiwi plum pear fig apple", guest)
+		normal, normalHeader := post(game+box, "kiwi plum pear fig peach", guest)
 		if spoiler != normal || !reflect.DeepEqual(spoilerHeader, normalHeader) {
 			t.Errorf("%s differs:\n%s %v\n%s %v", box, spoiler, spoilerHeader, normal, normalHeader)
 		}

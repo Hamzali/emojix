@@ -47,3 +47,28 @@ func TestRealtime_NearMiss(t *testing.T) {
 		t.Error("the other guesser's page gives the word away")
 	}
 }
+
+// A word picked for an undecided teller is played like any other.
+func TestRealtime_AutomaticPickGivesLettersAndNearMisses(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: 2 * time.Second, Pick: 400 * time.Millisecond, Gap: time.Minute, Rejoin: time.Minute})
+	if _, err := w.db.Exec(`UPDATE words SET word = 'Skyfall'`); err != nil {
+		t.Fatal(err)
+	}
+	teller, guesser := w.player(), w.player()
+	guesser.join(teller.newGame())
+	tellerEvents, guesserEvents := teller.connect(teller.page()), guesser.connect(guesser.page())
+	guesserEvents.next("wordpicked")
+
+	guesser.do("POST", guesser.game+"/guess", url.Values{"content": {"is it skyfall?"}})
+	if line := tellerEvents.next("msg").data; !strings.Contains(line, "so close") {
+		t.Errorf("teller got %q", line)
+	}
+	for _, blanks := range []int{6, 5} {
+		guesserEvents.next("letters")
+		_, _, word := guesser.do("GET", guesser.game+"/word", nil)
+		if n := strings.Count(word, "is-blank"); n != blanks {
+			t.Errorf("%d blanks, want %d", n, blanks)
+		}
+	}
+	guesserEvents.next("turnended")
+}
