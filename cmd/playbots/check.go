@@ -18,8 +18,13 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 		return
 	}
 	b.r.count("leak checks")
-	if s.phase == phasePlaying && strings.ContainsFunc(s.mask, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
-		b.r.fail(b, "%s uncovers %q of the word %q", where, s.mask, secrets)
+	if u := t.latest(); s.mask != "" && u.wordID != "" {
+		n, right := uncovered(s.mask, u.word)
+		if allowed := u.lettersAllowed(turnTime, time.Now()); n > allowed {
+			b.r.fail(b, "%s uncovers %q of the word %q, %d letters are allowed by now", where, s.mask, u.word, allowed)
+		} else if n > 0 && !right {
+			b.r.fail(b, "%s shows %q for the word %q", where, s.mask, u.word)
+		}
 	}
 	all := plain(body)
 	for _, secret := range secrets {
@@ -126,7 +131,7 @@ func (a *auditor) tick() {
 				return ""
 			}
 			if onlineSince.After(old) { // may still be catching up, but nothing can be there twice
-				return b.checkLines(p.lines, t, time.Time{})
+				return b.checkLines(p.lines, t.seenBy(p), time.Time{})
 			}
 			if known && since.Before(old) && p.phase != phase {
 				return fmt.Sprintf("still shows the phase %q, it is %q since %v", p.phase, phase, now.Sub(since).Round(10*time.Millisecond))
@@ -139,8 +144,13 @@ func (a *auditor) tick() {
 			if a.hintsSince.Before(old) && known && phase == phasePlaying && p.phase == phasePlaying && !slices.Equal(p.hints, t.latest().hints) {
 				return fmt.Sprintf("the screen is out of date: it shows the emojis %v, sent were %v", p.hints, t.latest().hints)
 			}
+			if u := t.latest(); known && phase == phasePlaying && p.guessing && p.turnID == u.id {
+				if n, _ := uncovered(p.mask, u.word); n < u.lettersAllowed(turnTime, old) {
+					return fmt.Sprintf("the screen is out of date: it shows %q of the word %q, too few letters after %v", p.mask, u.word, now.Sub(u.started).Round(10*time.Millisecond))
+				}
+			}
 			r.count("screens compared")
-			return b.checkLines(p.lines, t, old)
+			return b.checkLines(p.lines, t.seenBy(p), old)
 		})
 	}
 }
@@ -191,6 +201,17 @@ func (b *bot) checkLines(lines []chatLine, t *truth, old time.Time) string {
 		}
 	}
 	return ""
+}
+
+// seenBy leaves out the chat that p does not show: while telling, the teller
+// sees only what came since the word was picked.
+func (t *truth) seenBy(p *page) *truth {
+	if p.hintURL == "" {
+		return t
+	}
+	seen := *t
+	seen.messages = slices.DeleteFunc(slices.Clone(t.messages), func(m message) bool { return m.created.Before(t.latest().started) })
+	return &seen
 }
 
 func (t *truth) solvedWith(messageID, playerID string) bool {

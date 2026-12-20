@@ -240,6 +240,25 @@ func (w *withoutChat) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func TestLettersAllowed(t *testing.T) {
+	start := time.Now()
+	for _, tc := range []struct {
+		word string
+		sec  int
+		want int
+	}{{"Skyfall", 4, 0}, {"Skyfall", 5, 1}, {"Skyfall", 8, 2}, {"Up!", 9, 0}, {"Heat", 5, 1}, {"The Dark Knight", 6, 2}, {"The Dark Knight", 8, 4}} {
+		u := turn{word: tc.word, started: start}
+		if got := u.lettersAllowed(10*time.Second, start.Add(time.Duration(tc.sec)*time.Second)); got != tc.want {
+			t.Errorf("%q after %d of 10 s: %d letters, want %d", tc.word, tc.sec, got, tc.want)
+		}
+	}
+	for mask, want := range map[string]bool{"*ea*": true, "****": true, "e***": false, "***": false} {
+		if _, right := uncovered(mask, "Heat"); right != want {
+			t.Errorf("mask %q of Heat: right %v", mask, right)
+		}
+	}
+}
+
 func TestLeaksAreFound(t *testing.T) {
 	fixed, err := fixedText()
 	if err != nil {

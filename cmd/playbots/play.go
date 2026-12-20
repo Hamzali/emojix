@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // This file is what a person does with the page in front of them.
@@ -34,16 +35,18 @@ func (b *bot) act(p *page) {
 		}
 	case p.phase == phasePicking && len(p.picks) > 0:
 		b.r.wg.Go(func() { b.pick(p) })
-	case p.phase == phasePicking && p.chat != "" && b.chance(0.2):
+	case p.phase == phasePicking && p.say != "" && b.chance(0.2):
 		b.r.wg.Go(func() {
 			if b.think() {
-				b.say(p, "before "+b.letters(8))
+				b.say(p, "zy "+b.letters(8))
 			}
 		})
 	case p.phase == phasePlaying && p.hintURL != "":
 		once("tell "+p.turnID, func() { b.tell(p.turnID) })
-	case p.phase == phasePlaying && p.guess != "":
-		once("guess "+p.turnID, func() { b.guessAlong(p.turnID) })
+	case p.phase == phasePlaying && p.say != "":
+		if p.guessing {
+			once("guess "+p.turnID, func() { b.guessAlong(p.turnID) })
+		}
 		once("chat "+p.turnID, func() { b.chatAlong(p.turnID) })
 	}
 }
@@ -71,9 +74,9 @@ func (b *bot) press(p *page, f *form, htmx bool) {
 }
 
 // startGame lets everyone reach for the button once all are there; the fastest
-// wins.
+// wins. Not at once: the auditor has to see that everyone is on every screen.
 func (b *bot) startGame(p *page, start *form) {
-	if b.r.waitAllIn() && b.think() && b.isOn(p) {
+	if b.r.waitAllIn() && b.wait(b.r.cfg.maxLatency+3*auditEvery) && b.think() && b.isOn(p) {
 		b.r.count("starts pressed")
 		b.press(p, start, false)
 	}
@@ -150,10 +153,10 @@ func (b *bot) chatAlong(turnID string) {
 		if gone {
 			return
 		}
-		if p == nil || p.chat == "" {
+		if p == nil || p.say == "" {
 			continue
 		}
-		text := "chat " + b.letters(8)
+		text := "zx " + b.letters(8) // no words, they could be near the answer
 		t, err := b.r.truth(p.gameID)
 		if err != nil {
 			return
@@ -161,7 +164,7 @@ func (b *bot) chatAlong(turnID string) {
 		if b.chance(0.2) && t.latest().word != "" && !t.solved(turnID, b.userID) {
 			b.r.count("answers blurted out in the chat")
 			text += " " + t.latest().word // the server must keep this from the others
-			_, _ = b.post(p, "chat", p.chat, text)
+			_, _ = b.post(p, "chat", p.say, text)
 			continue
 		}
 		b.say(p, text)
@@ -176,9 +179,13 @@ func (b *bot) guessAlong(turnID string) {
 		case gone:
 			b.guessLate(turnID)
 			return
-		case p == nil || p.guess == "":
+		case p == nil || !p.guessing:
 		case wrong > 0:
-			b.guessWrong(p)
+			if b.chance(0.3) {
+				b.guessClose(p, turnID)
+			} else {
+				b.guessWrong(p)
+			}
 			wrong--
 		case !tooSlow: // else waits for the turn to be over
 			b.guessRight(p, turnID)
@@ -209,7 +216,7 @@ func (b *bot) say(p *page, text string) {
 	if err != nil {
 		return
 	}
-	got, err := b.post(p, "chat", p.chat, text)
+	got, err := b.post(p, "chat", p.say, text)
 	if err != nil {
 		return
 	}
@@ -219,14 +226,15 @@ func (b *bot) say(p *page, text string) {
 	}
 	if got.status == http.StatusOK {
 		b.checkStored(after, text)
-	} else if before.canChat(b.userID) && after.canChat(b.userID) {
+	} else if turnTime, _ := b.r.times(); !p.guessing && before.canChat(b.userID) && after.canChat(b.userID) ||
+		p.guessing && before.canGuess(p.turnID, b.userID, turnTime) && after.canGuess(p.turnID, b.userID, turnTime) {
 		b.r.fail(b, "a chat line was refused with %d: %s", got.status, strings.TrimSpace(got.body))
 	}
 }
 
 func (b *bot) guessWrong(p *page) {
-	text := "no" + b.letters(8)
-	got, err := b.post(p, "guess", p.guess, text)
+	text := "zq" + b.letters(8)
+	got, err := b.post(p, "guess", p.say, text)
 	if err != nil || got.status != http.StatusOK {
 		return
 	}
@@ -235,6 +243,37 @@ func (b *bot) guessWrong(p *page) {
 	}
 	if after, err := b.r.truth(p.gameID); err == nil {
 		b.checkStored(after, text)
+	}
+}
+
+// guessClose makes a typo. The player and the teller get to know that it was
+// close, nobody else sees it.
+func (b *bot) guessClose(p *page, turnID string) {
+	before, err := b.r.truth(p.gameID)
+	if err != nil {
+		return
+	}
+	text := []rune(before.latest().word)
+	if before.latest().id != turnID || len(text) < 9 || !unicode.IsLetter(text[len(text)-1]) {
+		return // short words are a letter away from too many others
+	}
+	text[len(text)-1] = 'ж'
+	got, err := b.post(p, "guess", p.say, string(text))
+	if err != nil {
+		return
+	}
+	after, err := b.r.truth(p.gameID)
+	if err != nil {
+		return
+	}
+	turnTime, _ := b.r.times()
+	if trigger := got.header.Get("Hx-Trigger"); trigger == "closeguess" {
+		b.r.count("near misses")
+	} else if before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime) {
+		b.r.fail(b, "the near miss %q was answered with %q (status %d)", string(text), trigger, got.status)
+	}
+	if slices.ContainsFunc(after.messages, func(m message) bool { return m.text == string(text) }) {
+		b.r.fail(b, "the near miss %q is in the chat for everyone", string(text))
 	}
 }
 
@@ -263,7 +302,7 @@ func (b *bot) guessRight(p *page, turnID string) {
 	results := []reply{}
 	for range b.taps() {
 		taps.Go(func() {
-			if got, err := b.post(p, "guess", p.guess, text); err == nil {
+			if got, err := b.post(p, "guess", p.say, text); err == nil {
 				mu.Lock()
 				results = append(results, got)
 				mu.Unlock()
@@ -290,8 +329,8 @@ func (b *bot) guessRight(p *page, turnID string) {
 		if !after.solved(turnID, b.userID) {
 			b.r.fail(b, "the right guess %q got no points", text)
 		}
-		if i := slices.IndexFunc(p.regions, func(r region) bool { return strings.HasSuffix(r.url, "/leaderboard") }); i >= 0 {
-			b.refresh(p, p.regions[i])
+		if i := slices.IndexFunc(p.regions, func(r region) bool { return r.whole }); i >= 0 {
+			b.redraw(p, p.regions[i].url) // from now on the box is for chat
 		}
 		b.checkWord(p.gameID, turnID, answer)
 	case before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime):

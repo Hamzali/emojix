@@ -170,7 +170,7 @@ type screen struct {
 	phase    string
 	sse      string // empty for a spectator
 	regions  []region
-	turnID   string // only while someone guesses or tells
+	turnID   string // only while the turn is played
 	duration time.Duration
 	places   []place // leaderboard, or the final standings
 	lines    []chatLine
@@ -179,11 +179,10 @@ type screen struct {
 	start    *form // waiting room
 	again    *form
 	next     string // link to the rematch
-	guess    string // where to post
-	chat     string
+	say      string // where to post what is typed
+	guessing bool   // and whether that is a guess
 	hintURL  string // where the teller posts emojis
-	mask     string
-	solved   bool
+	mask     string // the word with "*" for hidden letters
 }
 
 func readScreen(root *node, gameID string) (screen, error) {
@@ -213,18 +212,15 @@ func readScreen(root *node, gameID string) (screen, error) {
 			s.picks = append(s.picks, f)
 		case "/game/" + gameID + "/again":
 			s.again = f
-		case "/game/" + gameID + "/guess":
-			s.guess = f.action
-		case "/game/" + gameID + "/message":
-			s.chat = f.action
+		case "/game/" + gameID + "/guess", "/game/" + gameID + "/message":
+			s.say, s.guessing = f.action, strings.HasSuffix(f.action, "/guess")
+			s.turnID = n.attr["data-turn"]
 		}
 	}
 	picker := first(board.class("picker"))
-	s.hintURL, s.turnID = picker.attr["data-hint-url"], picker.attr["data-turn"]
-	if field := first(board.class("guess-field")); field.tag != "" {
-		s.turnID = strings.TrimPrefix(field.attr["id"], "guess-field-")
+	if picker.tag != "" {
+		s.hintURL, s.turnID = picker.attr["data-hint-url"], picker.attr["data-turn"]
 	}
-	s.solved = len(board.class("guessed-note")) > 0
 	if ms, err := strconv.Atoi(first(board.class("turn-timer-bar")).attr["data-duration"]); err == nil {
 		s.duration = time.Duration(ms) * time.Millisecond
 	}

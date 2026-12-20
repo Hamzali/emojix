@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode"
 
 	"emojix/usecase"
 )
@@ -139,6 +140,41 @@ func (t *truth) secrets(playerID string, turnTime time.Duration, now time.Time) 
 	default:
 		return []string{u.word}
 	}
+}
+
+// lettersAllowed is how many letters of the word the guessers see by now: none
+// in the first half of the turn, a third from three quarters on, half of that in
+// between. Words below 4 letters stay hidden. See usecase/letters.go.
+func (u turn) lettersAllowed(turnTime time.Duration, now time.Time) int {
+	letters := 0
+	for _, r := range u.word {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			letters++
+		}
+	}
+	elapsed := now.Sub(u.started)
+	switch {
+	case letters < 4 || u.started.IsZero() || elapsed < turnTime/2:
+		return 0
+	case elapsed < turnTime*3/4:
+		return max(1, letters/3/2)
+	default:
+		return max(1, letters/3)
+	}
+}
+
+// uncovered counts the letters that mask shows, and whether they are the ones
+// of the word at that place.
+func uncovered(mask, word string) (n int, right bool) {
+	shown, all := []rune(mask), []rune(word)
+	right = len(shown) == len(all)
+	for i, r := range shown {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			n++
+			right = right && r == all[i]
+		}
+	}
+	return n, right
 }
 
 // phase is what a page should show, and since when. ok is false if that can't

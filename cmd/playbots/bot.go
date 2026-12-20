@@ -381,7 +381,13 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 		b.checkLeak("a live chat line", data, screen{lines: lines}, t)
 		for _, l := range lines {
 			b.addLine(p, l)
-			if i := slices.IndexFunc(t.messages, func(m message) bool { return m.id == l.id }); i >= 0 {
+			if l.id == "" {
+				// Nearly the answer, or a line with it: only the teller may know.
+				b.r.count("near misses shown to the teller")
+				if p.hintURL == "" && t.latest().teller != b.userID {
+					b.r.fail(b, "got the line %q, which is only for the teller", l.text)
+				}
+			} else if i := slices.IndexFunc(t.messages, func(m message) bool { return m.id == l.id }); i >= 0 {
 				happened = t.messages[i].created
 			} else {
 				b.r.fail(b, "a live chat line nobody sent: %q", l.text)
@@ -460,8 +466,8 @@ func (b *bot) redraw(p *page, path string) {
 // refresh loads a part of the board again, once more if asked to meanwhile.
 func (b *bot) refresh(p *page, part region) {
 	path := part.url
-	board, hints := strings.HasSuffix(path, "/leaderboard"), strings.HasSuffix(path, "/hint")
-	if !board && !hints && !part.gather {
+	board, word := strings.HasSuffix(path, "/leaderboard"), strings.HasSuffix(path, "/word")
+	if !board && !word && !part.gather && !strings.HasSuffix(path, "/hint") {
 		return // only names, which never change here
 	}
 	b.mu.Lock()
@@ -477,7 +483,7 @@ func (b *bot) refresh(p *page, part region) {
 			if part.gather {
 				b.refreshGathered(p, path)
 			} else {
-				b.refreshOnce(p, path, board)
+				b.refreshOnce(p, path, board, word)
 			}
 			b.mu.Lock()
 			again = p.reload[path] && b.page == p && b.r.ctx.Err() == nil
@@ -503,7 +509,7 @@ func (b *bot) refreshGathered(p *page, path string) {
 	}
 }
 
-func (b *bot) refreshOnce(p *page, path string, board bool) {
+func (b *bot) refreshOnce(p *page, path string, board, word bool) {
 	before, err := b.r.truth(p.gameID)
 	if err != nil {
 		return
@@ -524,16 +530,19 @@ func (b *bot) refreshOnce(p *page, path string, board bool) {
 		b.r.fail(b, "%s is broken HTML: %v", path, err)
 		return
 	}
-	s := screen{hints: readHints(root), places: readLeaderboard(root)}
+	s := screen{hints: readHints(root), places: readLeaderboard(root), mask: readMask(root)}
 	b.checkLeak(path, got.body, s, after)
 	if board {
 		b.checkPlaces(false, s.places, before, after)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if board {
+	switch {
+	case board:
 		p.places = s.places
-	} else {
+	case word:
+		p.mask = s.mask
+	default:
 		p.hints = s.hints
 	}
 }

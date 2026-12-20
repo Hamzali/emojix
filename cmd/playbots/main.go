@@ -137,6 +137,9 @@ func play(ctx context.Context, cfg config, out io.Writer) error {
 	if err == nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
+	if err == nil && r.counts["turns"] >= 8 && (r.counts["right guesses"] == 0 || len(r.latencies["hint"]) == 0) {
+		err = errors.New("nobody guessed a word or nobody sent an emoji: do the bots still know the page?")
+	}
 	if err == nil && (r.counts["leak checks"] == 0 || r.counts["ranking checks"] == 0 || r.counts["screens compared"] == 0) {
 		err = errors.New("the games were too short to check anything, use longer turns")
 	}
@@ -317,7 +320,7 @@ func (r *run) finish(n int) error {
 	for _, b := range r.bots {
 		for {
 			if p := b.current(); p != nil && p.phase == phaseFinished && p.gameID == id {
-				if p.chat != "" && p.sse != "" {
+				if p.say != "" && p.sse != "" {
 					b.say(p, "gg "+b.letters(8))
 				}
 				break
