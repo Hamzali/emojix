@@ -84,7 +84,7 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 
 	e.seatAbsent(seat{gameID, userID})
 
-	e.tryStartGame(ctx, gameID)
+	e.tryStartGame(gameID)
 
 	e.gameNotifier.Pub(gameID, userID, &GameJoinNotification{})
 

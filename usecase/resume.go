@@ -47,16 +47,14 @@ func (e *emojixUsecase) playerConnected(ctx context.Context, gameID string) {
 		}
 	}
 	if present >= minPlayersToStart && !e.gameLoop.Running(gameID) {
-		e.tryStartGame(ctx, gameID)
+		e.tryStartGame(gameID)
 	}
 }
 
-func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
-	ctx = context.WithoutCancel(ctx)
-
+func (e *emojixUsecase) tryStartGame(gameID string) {
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
-	if err := e.startLoopLocked(ctx, gameID); err != nil {
+	if err := e.startLoopLocked(context.Background(), gameID); err != nil {
 		log.Printf("tryStartGame: %v", err)
 	}
 }
