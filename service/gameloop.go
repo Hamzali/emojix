@@ -8,83 +8,38 @@ import (
 	"time"
 )
 
-// OnTurnEndHandler is the callback type for when a turn ends.
-// It runs synchronously in the GameLoop's goroutine. ctx is done once that loop
-// is stopped, also while the handler runs.
 type OnTurnEndHandler func(ctx context.Context, gameID string)
 
-// OnPickTimeoutHandler is called in the GameLoop's goroutine when turnID was not
-// picked in time. The turn still waits: the handler may call BeginTurn, and if
-// nobody has by the time it returns, the turn is over.
 type OnPickTimeoutHandler func(ctx context.Context, gameID, turnID string)
 
-// Clock interface for time-based operations. Allows deterministic testing.
 type Clock interface {
 	After(d time.Duration) <-chan time.Time
 	Now() time.Time
 }
 
-// RealClock is the default clock implementation using real time.
 type RealClock struct{}
 
-func (RealClock) After(d time.Duration) <-chan time.Time {
-	return time.After(d)
-}
+func (RealClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
-func (RealClock) Now() time.Time {
-	return time.Now()
-}
+func (RealClock) Now() time.Time { return time.Now() }
 
-// ErrTurnOver is returned by BeginTurn when turnID can no longer be picked:
-// the pick timed out, the word was already picked, or the loop is not running.
+func NewRealClock() Clock { return RealClock{} }
+
 var ErrTurnOver = errors.New("turn is no longer waiting for a pick")
 
-// GameLoop paces games: each turn waits for a pick, then plays, then calls the
-// OnTurnEnd handler, which must either seat the NextTurn or StopGame.
-// Signals name the turn they are meant for, so a late one never affects
-// another turn.
 type GameLoop interface {
-	// Start begins the game loop for a game, which then waits for NextTurn.
-	// pickDuration bounds the wait for BeginTurn; on expiry OnPickTimeout may still
-	// begin the turn, else OnTurnEnd runs so the next teller can be seated.
-	// turnDuration bounds play after BeginTurn.
-	// Logs a warning and returns early if gameID already has an active loop.
-	Start(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration)
-
-	// Running reports whether gameID has an active loop.
-	Running(gameID string) bool
-
-	// NextTurn seats turnID and starts its pick timer. Call it once after Start
-	// and once per OnTurnEnd. No-op if the loop is not running.
-	NextTurn(gameID, turnID string)
-
-	// BeginTurn runs pick (which stores the word) and starts the turn timer,
-	// atomically with respect to the pick timeout. Returns ErrTurnOver without
-	// calling pick if turnID is not waiting for a pick. If pick fails its error
-	// is returned and the turn keeps waiting.
-	BeginTurn(gameID, turnID string, pick func() error) error
-
-	// SkipPick ends turnID without a pick. It runs store (which stores that) under
-	// the same rules as BeginTurn runs pick, so only one of the two happens.
-	SkipPick(gameID, turnID string, store func() error) error
-
-	// EndGameTurn signals that turnID is over before its time, e.g. all have guessed. No-op unless
-	// that turn is being played.
-	EndGameTurn(gameID, turnID string)
-
-	// SetOnTurnEndHandler sets the handler called when a turn ends.
-	// Must be called before Start.
 	SetOnTurnEndHandler(handler OnTurnEndHandler)
-
-	// SetOnPickTimeoutHandler sets the optional handler called when a pick is due.
-	// Must be called before Start.
 	SetOnPickTimeoutHandler(handler OnPickTimeoutHandler)
 
-	// StopGame cancels a specific game's loop (e.g., game ended, all players left).
+	Start(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration)
+	Running(gameID string) bool
 	StopGame(gameID string)
-
-	// Stop cancels ALL game loops (e.g., server shutdown).
 	Stop()
+
+	NextTurn(gameID, turnID string)
+	BeginTurn(gameID, turnID string, storePick func() error) error
+	SkipPick(gameID, turnID string, storeSkip func() error) error
+	EndGameTurn(gameID, turnID string)
 }
 
 type turnPhase int
@@ -98,12 +53,30 @@ const (
 type loopTurn struct {
 	id        string
 	pickTimer <-chan time.Time
+	decided   chan struct{}
+	ended     chan struct{}
 
-	mu        sync.Mutex // held while the pick is stored; guards phase
+	mu        sync.Mutex
 	phase     turnPhase
-	playTimer <-chan time.Time // set before decided is closed
-	decided   chan struct{}    // closed once the turn began or was skipped
-	ended     chan struct{}    // buffered; over before its time
+	playTimer <-chan time.Time
+}
+
+func (t *loopTurn) endIfNotPlaying() (playing bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.phase != turnPlaying {
+		t.phase = turnOver
+	}
+	return t.phase == turnPlaying
+}
+
+func (t *loopTurn) end() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.phase == turnPlaying {
+		t.phase = turnOver
+		close(t.ended)
+	}
 }
 
 type runningGame struct {
@@ -111,7 +84,7 @@ type runningGame struct {
 	turnDuration time.Duration
 	pickDuration time.Duration
 	turns        chan *loopTurn
-	current      *loopTurn // guarded by gameLoop.mu
+	current      *loopTurn
 }
 
 type gameLoop struct {
@@ -122,13 +95,13 @@ type gameLoop struct {
 	onPickTimeout OnPickTimeoutHandler
 }
 
-// NewRealClock creates a new RealClock that uses real time.
-func NewRealClock() Clock {
-	return RealClock{}
-}
-
 func NewGameLoop(clock Clock) GameLoop {
-	return &gameLoop{games: make(map[string]*runningGame), clock: clock}
+	return &gameLoop{
+		games:         map[string]*runningGame{},
+		clock:         clock,
+		onTurnEnd:     func(context.Context, string) {},
+		onPickTimeout: func(context.Context, string, string) {},
+	}
 }
 
 func (l *gameLoop) SetOnTurnEndHandler(handler OnTurnEndHandler) {
@@ -161,7 +134,7 @@ func (l *gameLoop) Start(ctx context.Context, gameID string, turnDuration, pickD
 		turns:        make(chan *loopTurn, 1),
 	}
 	l.games[gameID] = g
-	go l.run(ctx, gameID, g)
+	go l.run(ctx, gameID, g.turns)
 }
 
 func (l *gameLoop) NextTurn(gameID, turnID string) {
@@ -175,7 +148,7 @@ func (l *gameLoop) NextTurn(gameID, turnID string) {
 		id:        turnID,
 		pickTimer: l.clock.After(g.pickDuration),
 		decided:   make(chan struct{}),
-		ended:     make(chan struct{}, 1),
+		ended:     make(chan struct{}),
 	}
 	select {
 	case g.turns <- t:
@@ -185,8 +158,7 @@ func (l *gameLoop) NextTurn(gameID, turnID string) {
 	}
 }
 
-// turn returns the seated turn and its play time, or nil if it isn't turnID.
-func (l *gameLoop) turn(gameID, turnID string) (*loopTurn, time.Duration) {
+func (l *gameLoop) seatedTurn(gameID, turnID string) (t *loopTurn, turnDuration time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	g, ok := l.games[gameID]
@@ -196,27 +168,16 @@ func (l *gameLoop) turn(gameID, turnID string) (*loopTurn, time.Duration) {
 	return g.current, g.turnDuration
 }
 
-func (l *gameLoop) BeginTurn(gameID, turnID string, pick func() error) error {
-	t, turnDuration := l.turn(gameID, turnID)
-	if t == nil {
-		return ErrTurnOver
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.phase != turnPicking {
-		return ErrTurnOver
-	}
-	if err := pick(); err != nil {
-		return err
-	}
-	t.phase = turnPlaying
-	t.playTimer = l.clock.After(turnDuration)
-	close(t.decided)
-	return nil
+func (l *gameLoop) BeginTurn(gameID, turnID string, storePick func() error) error {
+	return l.decide(gameID, turnID, turnPlaying, storePick)
 }
 
-func (l *gameLoop) SkipPick(gameID, turnID string, store func() error) error {
-	t, _ := l.turn(gameID, turnID)
+func (l *gameLoop) SkipPick(gameID, turnID string, storeSkip func() error) error {
+	return l.decide(gameID, turnID, turnOver, storeSkip)
+}
+
+func (l *gameLoop) decide(gameID, turnID string, next turnPhase, store func() error) error {
+	t, turnDuration := l.seatedTurn(gameID, turnID)
 	if t == nil {
 		return ErrTurnOver
 	}
@@ -228,24 +189,17 @@ func (l *gameLoop) SkipPick(gameID, turnID string, store func() error) error {
 	if err := store(); err != nil {
 		return err
 	}
-	t.phase = turnOver
+	if next == turnPlaying {
+		t.playTimer = l.clock.After(turnDuration)
+	}
+	t.phase = next
 	close(t.decided)
 	return nil
 }
 
 func (l *gameLoop) EndGameTurn(gameID, turnID string) {
-	t, _ := l.turn(gameID, turnID)
-	if t == nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.phase != turnPlaying {
-		return
-	}
-	select {
-	case t.ended <- struct{}{}:
-	default: // already signaled
+	if t, _ := l.seatedTurn(gameID, turnID); t != nil {
+		t.end()
 	}
 }
 
@@ -264,51 +218,39 @@ func (l *gameLoop) Stop() {
 	for _, g := range l.games {
 		g.cancel()
 	}
-	l.games = make(map[string]*runningGame)
+	clear(l.games)
 }
 
-func (l *gameLoop) run(ctx context.Context, gameID string, g *runningGame) {
+func (l *gameLoop) run(ctx context.Context, gameID string, turns <-chan *loopTurn) {
 	for {
 		var t *loopTurn
 		select {
 		case <-ctx.Done():
 			return
-		case t = <-g.turns:
+		case t = <-turns:
 		}
 
 		select {
 		case <-ctx.Done():
 		case <-t.decided:
 		case <-t.pickTimer:
-			if l.onPickTimeout != nil && ctx.Err() == nil {
+			if ctx.Err() == nil {
 				l.onPickTimeout(ctx, gameID, t.id)
 			}
 		}
 
-		// A pick that got in before this point wins; a later one is rejected.
-		t.mu.Lock()
-		playing := t.phase == turnPlaying
-		if !playing {
-			t.phase = turnOver
-		}
-		t.mu.Unlock()
-
-		if playing {
+		if t.endIfNotPlaying() {
 			select {
 			case <-ctx.Done():
 			case <-t.ended:
 			case <-t.playTimer:
 			}
-			t.mu.Lock()
-			t.phase = turnOver
-			t.mu.Unlock()
+			t.end()
 		}
 
 		if ctx.Err() != nil {
 			return
 		}
-		if l.onTurnEnd != nil {
-			l.onTurnEnd(ctx, gameID)
-		}
+		l.onTurnEnd(ctx, gameID)
 	}
 }
