@@ -2,7 +2,7 @@
 # Run the game at home for phones on the same Wi-Fi. Ctrl-C stops it.
 # usage: ./home.sh   (HOME_PORT=9000, HOME_DATA=~/.local/share/emojix)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$(realpath "$0")")"
 
 port=${HOME_PORT:-9000}
 [[ $port =~ ^[0-9]+$ ]] || { echo "HOME_PORT must be a number, got '$port'" >&2; exit 2; }
@@ -19,10 +19,15 @@ fi
 
 umask 077 # names and own words are private
 mkdir -p "$data/backups"
+exec 9>"$data/lock" # held until the server stops
+flock -n 9 || { echo "already running with this database, on another port" >&2; exit 1; }
 go build -o "$data/emojix" ./cmd/emojix
 
 # The new version may change the database, so keep the last 10 from before.
 if [ -s "$db" ]; then
+  if [ "$(sqlite3 "$db" 'PRAGMA quick_check' 2>&1)" != ok ]; then
+    echo "$db is damaged. Nothing was changed; good copies are in $data/backups" >&2; exit 1
+  fi
   backup=$data/backups/family-$(date +%F-%H%M%S).db
   sqlite3 "$db" ".backup '$backup'"
   echo "backup: $backup"

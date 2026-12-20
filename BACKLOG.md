@@ -173,9 +173,10 @@ Home and Turkish (#42, #43)
 | Data in `~/.local/share/emojix` | inside the repo | worktrees get deleted |
 | One Turkish list with a bit of everything | seven lists like in English | one choice for a whole evening; split it when it runs out |
 | Turkish is not in the Family mix | mix the languages | half the room may not know the word |
+| A typo inside a chat line counts from 7 letters on | 5 letters | "is it a place" vanished while the answer was Palace, "hazır mısın" while it was Mısır |
 | Words are shown as they are written | in capitals | English capitals turn i into I, another letter in Turkish |
 | Buttons and texts stay in English | translate everything | only words were asked for |
-| `tools/check.sh` runs all checks side by side | a line per check by hand | one minute for the Go part, and nothing is forgotten |
+| `tools/check.sh` runs all checks side by side | a line per check by hand | under 4 minutes instead of 6, and nothing is forgotten |
 
 ### How it was checked
 
