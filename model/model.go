@@ -5,12 +5,12 @@ import "time"
 type Game struct {
 	ID     string
 	ListID string
-	Rounds int    // how many times everyone gets to tell
-	Pace   string // see usecase.Paces
+	Rounds int
+	Pace   string
 
-	StartedAt  time.Time // zero while players gather in the waiting room
-	FinishedAt time.Time // zero while the game is on
-	NextGameID string    // rematch, set once someone presses "Play again"
+	StartedAt  time.Time
+	FinishedAt time.Time
+	NextGameID string
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -27,10 +27,9 @@ type Word struct {
 	Word   string
 	Hint   string
 
-	Alternatives []string // other names that are right answers too
+	Alternatives []string
 }
 
-// Answers returns everything that names the word, the word itself first.
 func (w Word) Answers() []string {
 	return append([]string{w.Word}, w.Alternatives...)
 }
@@ -38,20 +37,20 @@ func (w Word) Answers() []string {
 type GameTurn struct {
 	ID        string
 	GameID    string
-	Pace      string // that of the game
-	WordID    string // empty until teller picks
+	Pace      string
+	WordID    string
 	TellerID  string
 	OptionA   string
 	OptionB   string
 	OptionC   string
-	EmojiHint string // live emoji board; each emoji is followed by a space
+	EmojiHint string
 	CreatedAt time.Time
-	StartedAt time.Time // zero until teller picks
-	EndedAt   time.Time // set only when the turn was cut short: all guessed, players left, or EndReason
+	StartedAt time.Time
+	EndedAt   time.Time
 
-	HintedAt   time.Time // when the first emoji came, also if the board was cleared since
-	EndReason  string    // usecase.EndedIdle, EndedSkipped or empty
-	AutoPicked bool      // the teller did not choose the word themselves
+	HintedAt   time.Time
+	EndReason  string
+	AutoPicked bool
 }
 
 type Score struct {
@@ -65,8 +64,10 @@ type Score struct {
 
 type PlayerState = string
 
-var ActivePlayerState PlayerState = "active"
-var InactivePlayerState PlayerState = "inactive"
+const (
+	ActivePlayerState   PlayerState = "active"
+	InactivePlayerState PlayerState = "inactive"
+)
 
 type Player struct {
 	ID       string
@@ -75,7 +76,7 @@ type Player struct {
 
 	State string
 
-	RoundsMissed int // rounds over before they sat down, counted as told
+	RoundsMissed int
 
 	JoinedAt time.Time
 }
@@ -105,59 +106,49 @@ type LeaderboardEntry struct {
 	GuessedWord bool
 	IsTeller    bool
 	Score       int
-	TurnPoints  int // part of Score gained in the latest turn
+	TurnPoints  int
 }
-
-// Standing is a line of the final ranking. Equal scores share a rank.
 type Standing struct {
 	LeaderboardEntry
 	Rank   int
 	Winner bool
 }
-
-// TurnRecap tells how a turn went. It holds the answer.
 type TurnRecap struct {
 	TurnID       string
-	Word         string // empty if none was picked
+	Word         string
 	Hints        []string
 	Teller       Player
 	TellerPoints int
-	Solvers      []Solver // fastest first
-	Loved        int      // how many players reacted, only when Finished
+	Solvers      []Solver
+	Loved        int
 }
-
-// Solver is a player who guessed the word of a turn.
 type Solver struct {
 	Player
 	Me     bool
 	Took   time.Duration
 	Points int
-	Extra  int // on top of Points, for the first right guess
+	Extra  int
 }
-
-// Award is a friendly mention on the final screen. Those who tie share it.
 type Award struct {
 	Icon    string
 	Title   string
 	Winners []Player
 	Detail  string
 }
-
-// PlayedTurn is a turn together with the word that was told.
 type PlayedTurn struct {
 	GameTurn
 	Word string
 }
 
 type GameStateMessage struct {
-	ID       string // empty if unknown
+	ID       string
 	Me       bool
 	Content  string
 	Nickname string
 	Avatar   string
-	IsSystem bool // correct-guess announcement, not a chat line
-	IsGuess  bool // wrong-guess line (live response; optional style)
-	IsClose  bool // near miss; only its author and the teller get the line
+	IsSystem bool
+	IsGuess  bool
+	IsClose  bool
 }
 
 type GameState struct {
@@ -165,41 +156,41 @@ type GameState struct {
 	CurrentUserID     string
 	TurnID            string
 	TurnStartedAt     time.Time
-	TurnDuration      time.Duration // length of the running countdown (pick or guess phase)
+	TurnDuration      time.Duration
 	TurnEnded         bool
 	AwaitingPick      bool
-	WaitingRoom       bool     // nobody pressed Start yet
-	CanStart          bool     // enough players are in the waiting room
-	WaitingForPlayers bool     // a started game has too few players to go on
-	LeftPlayers       []string // names of those who left, only while waiting
-	EndReason         string   // why the turn was cut short; see GameTurn
+	WaitingRoom       bool
+	CanStart          bool
+	WaitingForPlayers bool
+	LeftPlayers       []string
+	EndReason         string
 	IsTeller          bool
 	TellerNickname    string
 	TellerAvatar      string
-	AutoPicked        bool      // teller-only: the word was picked for them
-	CanSkip           bool      // teller-only, while playing
-	IdleWarnAt        time.Time // teller-only, until the first emoji or right guess: when to warn them
-	IdleAt            time.Time // and when the turn ends without one
-	WordOptions       []Word    // teller-only, while AwaitingPick
+	AutoPicked        bool
+	CanSkip           bool
+	IdleWarnAt        time.Time
+	IdleAt            time.Time
+	WordOptions       []Word
 	Word              string
-	Hints             []string // emoji the teller has sent this turn, in order
-	LetterCount       int      // letters in the secret word (spaces excluded)
-	WordCount         int      // whitespace-separated words in the secret
+	Hints             []string
+	LetterCount       int
+	WordCount         int
 	Messages          []GameStateMessage
 	Leaderboard       []LeaderboardEntry
 
-	Round    int    // round being played, 0 before the first turn
-	Rounds   int    // rounds in the whole game
-	Pace     string // only in the waiting room
-	LastTurn bool   // nobody is left to tell after this turn
+	Round    int
+	Rounds   int
+	Pace     string
+	LastTurn bool
 
-	Recap      TurnRecap // only when TurnEnded
-	NextTeller Player    // only when TurnEnded and another turn follows
+	Recap      TurnRecap
+	NextTeller Player
 
 	Finished   bool
-	Standings  []Standing // final ranking, only when Finished
-	Spectator  bool       // looks at a finished game they never played in
+	Standings  []Standing
+	Spectator  bool
 	NextGameID string
-	Gallery    []TurnRecap // every word of the game, only when Finished
+	Gallery    []TurnRecap
 	Awards     []Award
 }
