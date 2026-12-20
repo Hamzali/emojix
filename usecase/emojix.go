@@ -665,7 +665,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		// Wrong guesses are shown to everyone, except what would give the answer
 		// away. That is not stored either: every player can load the chat.
 		result = judgeWrongGuess(content, word)
-		if anyAnswer(word, content, givesAway) {
+		if anyAnswer(word, content, GivesAway) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 				ID: unstoredLineID(ctx, turnID, userID, content), UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
@@ -931,7 +931,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		if err != nil {
 			return err
 		}
-		if anyAnswer(word, content, givesAway) {
+		if anyAnswer(word, content, GivesAway) {
 			scores, err := e.gameRepo.GetScores(ctx, gameID)
 			if err != nil {
 				return err

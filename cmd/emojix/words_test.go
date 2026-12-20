@@ -121,16 +121,16 @@ func TestNoWordBlocksSmallTalk(t *testing.T) {
 		"bir hayvan mı, yemek mi, yer mi, kişi mi, film mi", "iki kelime, ilki kolay", "aferin anne, bravo baba", "saat kaç oldu, süre bitiyor",
 		"çay isteyen var mı? su da var", "bekle telefonum dondu", "yarın okul var, iyi geceler", "aynı şeyi yazdım, yine olmadı", "hemen geliyorum, kapı çaldı",
 		"çok güzel oldu, eline sağlık", "ben de aynısını diyecektim haha", "sıra kimde, sen mi anlatıyorsun",
+		"hazır mısın", "iyi misin dede", "hala bilemedim", "beraber oynayalım", "biraz düşün", "durun bi dakika", "yalan söyleme",
+		"asla bulamam", "bunu daha önce yaptık", "sahip çık ona",
 		"two words, first one is easy", "good morning my dear, how is the weather", "the baby is crying, be right back",
 	}
 	for list, ws := range words {
 		for _, w := range ws {
 			for _, line := range lines {
-				for _, said := range strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == ',' || r == '?' }) {
-					for _, name := range w.Answers() {
-						if usecase.AnswerMatches(said, name) {
-							t.Errorf("%s: %q is in %q", list, name, line)
-						}
+				for _, name := range w.Answers() {
+					if usecase.GivesAway(line, name) {
+						t.Errorf("%s: %q holds back %q", list, name, line)
 					}
 				}
 			}
