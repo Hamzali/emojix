@@ -65,7 +65,6 @@ func TestFamilyLists(t *testing.T) {
 				}
 			}
 		}
-		// What a player types on a phone.
 		typed := strings.NewReplacer("'", "", "-", " ", "The ", "", "the ", "").Replace(w.Word)
 		for _, guess := range []string{strings.ToLower(typed), strings.ToUpper(typed) + " ", strings.ReplaceAll(typed, " ", "")} {
 			if !usecase.AnswerMatches(guess, w.Word) {
@@ -78,7 +77,6 @@ func TestFamilyLists(t *testing.T) {
 	}
 }
 
-// One list with a bit of everything, for a whole evening in Turkish.
 func TestTurkishList(t *testing.T) {
 	words := seededWords(t)["turkish"]
 	if len(words) < 120 {
@@ -97,7 +95,7 @@ func TestTurkishList(t *testing.T) {
 			lower := strings.ToLowerSpecial(unicode.TurkishCase, name)
 			for _, guess := range []string{
 				lower, strings.ToUpperSpecial(unicode.TurkishCase, name),
-				noTurkishKeys.Replace(lower), strings.ToUpper(noTurkishKeys.Replace(lower)), // an English keyboard
+				noTurkishKeys.Replace(lower), strings.ToUpper(noTurkishKeys.Replace(lower)),
 				strings.ReplaceAll(lower, " ", ""),
 			} {
 				if !usecase.AnswerMatches(guess, name) {
@@ -108,8 +106,7 @@ func TestTurkishList(t *testing.T) {
 	}
 }
 
-// A line with the answer in it is held back, so no answer may be small talk.
-func TestNoWordBlocksSmallTalk(t *testing.T) {
+func TestNoAnswerHoldsBackSmallTalk(t *testing.T) {
 	words := seededWords(t)
 	lines := []string{
 		"hi everyone, are you ready? ok let's go", "nobody knows this one lol", "ask her, she is good at this",
@@ -138,8 +135,7 @@ func TestNoWordBlocksSmallTalk(t *testing.T) {
 	}
 }
 
-// An old game can still be in the middle of telling one of the retired words.
-func TestRetiredWordsAreKeptButNotOffered(t *testing.T) {
+func TestRetiredWordsAreKeptForOldGamesButNotOffered(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	if err := withMigrator(path, func(m *repository.Migrator) error { return m.UpCmd() }); err != nil {
 		t.Fatal(err)
@@ -161,7 +157,7 @@ func TestRetiredWordsAreKeptButNotOffered(t *testing.T) {
 		ALTER TABLE word_lists DROP COLUMN position;`); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 { // every boot
+	for range 2 {
 		if err := withMigrator(path, upAndSeed); err != nil {
 			t.Fatal(err)
 		}

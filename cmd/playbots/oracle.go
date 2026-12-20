@@ -13,12 +13,10 @@ import (
 	"emojix/repository"
 )
 
-// oracle reads the database of the server: what really happened, to compare
-// with what players see, and the answers.
 type oracle struct {
 	mu      sync.Mutex
 	db      *sql.DB
-	version int64 // changes whenever the server commits something
+	version int64
 	cache   map[string]*truth
 }
 
@@ -30,13 +28,13 @@ type player struct {
 
 type turn struct {
 	id, teller, wordID, word string
-	names                    []string // of the word: every right answer
-	options, optionIDs       []string // the words on offer
+	names                    []string
+	options, optionIDs       []string
 	hints                    []string
 	created, started, ended  time.Time
 
-	hinted    time.Time // first emoji
-	endReason string    // "idle", "skipped" or empty
+	hinted    time.Time
+	endReason string
 }
 
 type message struct {
@@ -52,19 +50,18 @@ type score struct {
 	created               time.Time
 }
 
-// truth is a game as stored at one moment. It is never changed.
 type truth struct {
 	rounds     int
 	finished   time.Time
 	next       string
-	players    []player // in the order they joined
+	players    []player
 	turns      []turn
 	messages   []message
 	reactions  []reaction
 	scores     []score
-	words      []string        // IDs of what can be played
-	played     map[string]bool // IDs of the words of the games this one is a rematch of
-	boardState string          // equal for equal players and scores
+	words      []string
+	played     map[string]bool
+	boardState string
 }
 
 func openOracle(file string) (*oracle, error) {
@@ -72,13 +69,13 @@ func openOracle(file string) (*oracle, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // data_version only means something within one connection
+	const dataVersionIsPerConnection = 1
+	db.SetMaxOpenConns(dataVersionIsPerConnection)
 	return &oracle{db: db, cache: map[string]*truth{}}, nil
 }
 
 var errNoSuchGame = errors.New("the game is not in this database: is -db the file the server uses?")
 
-// game returns the stored state, at least as new as the moment of the call.
 func (o *oracle) game(id string) (*truth, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -101,12 +98,8 @@ func (o *oracle) game(id string) (*truth, error) {
 	return t, nil
 }
 
-// stillPlayed is how long a game counts as being played after the last thing
-// that happened in it.
 const stillPlayed = 10 * time.Minute
 
-// othersPlay reports whether people are in a game on this server. Games with
-// nobody but bots are left over from earlier runs.
 func (o *oracle) othersPlay() (bool, error) {
 	var found bool
 	err := o.db.QueryRow(`
@@ -143,16 +136,14 @@ func (o *oracle) read(id string) (*truth, error) {
 	defer tx.Rollback()
 	t := &truth{played: map[string]bool{}}
 	var listID string
-	var finished sql.NullInt64
 	err = tx.QueryRow(`SELECT list_id, rounds, finished_at, COALESCE(next_game_id, '') FROM games WHERE id = ?`, id).
-		Scan(&listID, &t.rounds, &finished, &t.next)
+		Scan(&listID, &t.rounds, repository.TimeColumn(&t.finished), &t.next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNoSuchGame
 	}
 	if err != nil {
 		return nil, err
 	}
-	t.finished = storedTime(finished)
 
 	each := func(query string, scan func(*sql.Rows) error, args ...any) {
 		if err != nil {
@@ -183,21 +174,17 @@ func (o *oracle) read(id string) (*truth, error) {
 		WHERE t.game_id = ? ORDER BY t.created_at, t.rowid`, func(rows *sql.Rows) error {
 		u := turn{options: make([]string, 3), optionIDs: make([]string, 3)}
 		var hints, alternatives string
-		var created, started, ended, hinted sql.NullInt64
 		err := rows.Scan(&u.id, &u.teller, &u.wordID, &u.word, &alternatives, &u.options[0], &u.options[1], &u.options[2],
-			&u.optionIDs[0], &u.optionIDs[1], &u.optionIDs[2], &hints, &created, &started, &ended, &hinted, &u.endReason)
+			&u.optionIDs[0], &u.optionIDs[1], &u.optionIDs[2], &hints, repository.TimeColumn(&u.created), repository.TimeColumn(&u.started),
+			repository.TimeColumn(&u.ended), repository.TimeColumn(&u.hinted), &u.endReason)
 		u.names = append([]string{u.word}, strings.FieldsFunc(alternatives, func(r rune) bool { return r == '|' })...)
-		u.hinted = storedTime(hinted)
 		u.hints = strings.Fields(hints)
-		u.created, u.started, u.ended = storedTime(created), storedTime(started), storedTime(ended)
 		t.turns = append(t.turns, u)
 		return err
 	}, id)
 	each(`SELECT id, COALESCE(turn_id, ''), player_id, content, created_at FROM messages WHERE game_id = ? ORDER BY created_at, rowid`, func(rows *sql.Rows) error {
 		var m message
-		var created sql.NullInt64
-		err := rows.Scan(&m.id, &m.turn, &m.player, &m.text, &created)
-		m.created = storedTime(created)
+		err := rows.Scan(&m.id, &m.turn, &m.player, &m.text, repository.TimeColumn(&m.created))
 		t.messages = append(t.messages, m)
 		return err
 	}, id)
@@ -209,9 +196,7 @@ func (o *oracle) read(id string) (*truth, error) {
 	}, id)
 	each(`SELECT message_id, turn_id, player_id, score, created_at FROM game_scores WHERE game_id = ? ORDER BY created_at, rowid`, func(rows *sql.Rows) error {
 		var s score
-		var created sql.NullInt64
-		err := rows.Scan(&s.message, &s.turn, &s.player, &s.points, &created)
-		s.created = storedTime(created)
+		err := rows.Scan(&s.message, &s.turn, &s.player, &s.points, repository.TimeColumn(&s.created))
 		t.scores = append(t.scores, s)
 		return err
 	}, id)
@@ -233,14 +218,6 @@ func (o *oracle) read(id string) (*truth, error) {
 	return t, err
 }
 
-func storedTime(us sql.NullInt64) time.Time {
-	if !us.Valid {
-		return time.Time{}
-	}
-	return time.UnixMicro(us.Int64)
-}
-
-// latest is the current turn, or an empty one.
 func (t *truth) latest() turn {
 	if len(t.turns) == 0 {
 		return turn{}
@@ -270,8 +247,6 @@ func (t *truth) solved(turnID, playerID string) bool {
 	return slices.ContainsFunc(t.scores, func(s score) bool { return s.turn == turnID && s.player == playerID })
 }
 
-// ranking is the order and the points everyone should see, with the places only
-// a finished game has.
 func (t *truth) ranking(withGone bool) []place {
 	points := map[string]int{}
 	for _, s := range t.scores {

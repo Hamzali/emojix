@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# Play emojix by hand: one server, one real browser session per player.
-# usage: play.sh start [players=2] [extra serve flags] | play.sh stop
 set -euo pipefail
 
-# playwright-cli finds its config and its sessions through the current folder.
 cd "$(dirname "$0")"
 port=${PLAY_PORT:-9114}
 [[ $port =~ ^[0-9]+$ ]] || { echo "PLAY_PORT must be a number, got '$port'" >&2; exit 2; }
 url="http://127.0.0.1:$port"
-state=".tmp/play-$port" # server pid + sessions opened, so stop closes only those
+state=".tmp/play-$port"
 
 cli() { playwright-cli -s="$1" "${@:2}"; }
 
-# A recycled pid could be anything: ours is this folder's serve.sh, which turns
-# into the server once it is built.
 ours() {
   case $(ps -o args= -p "$1" 2>/dev/null) in
     "bash $PWD/serve.sh $port "* | "$PWD/.tmp/$port/emojix serve "*) ;;
@@ -24,22 +19,19 @@ ours() {
 stop() {
   [ -d "$state" ] || { echo "nothing to stop on port $port"; return; }
   local pid
-  for _ in $(seq 10); do # a server started this instant needs a moment to show up
+  for _ in $(seq 10); do
     pid=$(cat "$state/pid" 2>/dev/null || true)
     if [ -z "$pid" ] || ! ours "$pid"; then sleep 0.1; continue; fi
-    kill -- "-$pid" || true # the group: the compiler runs next to serve.sh
+    kill -- "-$pid" || true
     for _ in $(seq 100); do ours "$pid" || break 2; sleep 0.1; done
     echo "server $pid does not stop, try again" >&2
     return 1
   done
-  # After the server: start relies on this order to notice it is being stopped.
   while read -r session; do cli "$session" close || true; done <"$state/sessions"
   rm -rf "$state"
   echo "stopped"
 }
 
-# The end of a start that did not make it. A stop from another terminal may have
-# missed a browser that was just opening.
 opened=()
 abort() {
   stop
@@ -55,10 +47,9 @@ start() {
 
   mkdir -p "$state"
   touch "$state/sessions"
-  trap abort EXIT # do not leave half a game behind
+  trap abort EXIT
   trap 'exit 130' INT TERM HUP
-  # Slower than the test suite: a person has to pick and type.
-  set -m # its own process group, see stop
+  set -m
   "$PWD/serve.sh" "$port" -turn 120s -pick 60s -gap 3s "$@" >"$state/start.log" 2>&1 &
   echo $! >"$state/pid"
   set +m
@@ -94,11 +85,11 @@ The browsers run without a window. This opens one that lists the players, click 
 
 To play, run these from the same folder (the first player tells first):
   s=emojix-$port-p1
-  playwright-cli -s=\$s snapshot                              # what the player sees, with element refs
+  playwright-cli -s=\$s snapshot
   playwright-cli -s=\$s click "form[action\$='/pick'] button >> nth=0"
-  playwright-cli -s=emojix-$port-p2 fill "#say-input" "cat" --submit
+  playwright-cli -s=emojix-$port-p2 fill "getByLabel('Your guess')" "cat" --submit
   playwright-cli -s=\$s screenshot
-  playwright-cli -s=\$s resize 390 844                        # phone size
+  playwright-cli -s=\$s resize 390 844
   ./play.sh stop
 EOF
 }
@@ -106,5 +97,5 @@ EOF
 case ${1:-} in
   start) start "${@:2}" ;;
   stop) stop ;;
-  *) sed -n '2,3s/^# //p' "$0" >&2; exit 2 ;;
+  *) echo "usage: play.sh start [players=2] [extra serve flags] | play.sh stop" >&2; exit 2 ;;
 esac

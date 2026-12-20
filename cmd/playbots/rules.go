@@ -10,14 +10,11 @@ import (
 	"emojix/usecase"
 )
 
-// The points of usecase/scoring.go, written down a second time on purpose: the
-// bots should notice when the rules change by accident. Changing them for real
-// means changing both.
 func guessPoints(left, turn time.Duration) int {
 	left = min(max(left, 0), turn)
 	points := 5
 	for bonus := time.Duration(1); bonus <= 10; bonus++ {
-		if left*10 > (bonus-1)*turn { // one point per started tenth of the time left
+		if left*10 > (bonus-1)*turn {
 			points++
 		}
 	}
@@ -26,25 +23,18 @@ func guessPoints(left, turn time.Duration) int {
 
 const (
 	pointsForTeller = 5
-	pointsForFirst  = 3 // on top, for the first right guess of a turn
+	pointsForFirst  = 3
 )
 
-// When things happen in a turn, in percent of its length. The length itself is
-// read from the page, so it may differ from game to game.
 const (
 	firstLetters = 40
 	moreLetters  = 70
 )
 
-// idleAfter is how long the teller may take for the first emoji.
 func idleAfter(turnTime time.Duration) time.Duration { return turnTime * 3 / 8 }
 
-// lateGuess allows for the moment between the server looking at the clock and
-// storing the guess.
 const lateGuess = 200 * time.Millisecond
 
-// checkRules looks for broken rules in a stored game. turnTime is how long a
-// turn lasts; 0 skips what depends on it.
 func checkRules(t *truth, turnTime time.Duration) error {
 	turns, played := map[string]turn{}, maps.Clone(t.played)
 	if played == nil {
@@ -57,7 +47,6 @@ func checkRules(t *truth, turnTime time.Duration) error {
 		if _, ok := t.player(u.teller); !ok {
 			return fmt.Errorf("turn %d has a teller who is not in the game", i+1)
 		}
-		// Words come around again, but only once all the others were played.
 		if slices.ContainsFunc(u.optionIDs, func(id string) bool { return played[id] }) {
 			for _, word := range t.words {
 				if !played[word] && !slices.Contains(u.optionIDs, word) {
@@ -65,7 +54,6 @@ func checkRules(t *truth, turnTime time.Duration) error {
 				}
 			}
 		}
-		// After clearing the board a teller may still skip, but is not idle.
 		if u.endReason != "" && (len(u.hints) > 0 || t.solvedByAny(u.id) || u.endReason == "idle" && !u.hinted.IsZero()) {
 			return fmt.Errorf("turn %d was ended as %q, but there was an emoji or a right guess", i+1, u.endReason)
 		}
@@ -116,10 +104,9 @@ func checkRules(t *truth, turnTime time.Duration) error {
 			return fmt.Errorf("%s got %d points for %q after the turn was over", who.name, s.points, u.word)
 		}
 		if turnTime > 0 {
-			// The server took the time somewhere between storing the two rows.
 			most := guessPoints(u.started.Add(turnTime).Sub(m.created), turnTime)
 			least := guessPoints(u.started.Add(turnTime).Sub(s.created), turnTime)
-			if !solved[s.turn] { // scores come in the order they were stored
+			if !solved[s.turn] {
 				most += pointsForFirst
 				least += pointsForFirst
 			}
@@ -152,7 +139,6 @@ func checkRules(t *truth, turnTime time.Duration) error {
 		if told[p.id] > t.rounds {
 			return fmt.Errorf("%s told %d times in a game of %d rounds", p.name, told[p.id], t.rounds)
 		}
-		// 10 seats: a game where players come and go ends after that many turns a round.
 		if p.active && told[p.id]+p.missed < t.rounds && len(t.turns) < 10*t.rounds {
 			return fmt.Errorf("the game ended after %d turns, but %s told only %d times in %d rounds (joined after %d)", len(t.turns), p.name, told[p.id], t.rounds, p.missed)
 		}
@@ -160,7 +146,6 @@ func checkRules(t *truth, turnTime time.Duration) error {
 	return nil
 }
 
-// checkFullGame is for a game everyone played from start to end.
 func checkFullGame(t *truth) error {
 	if want := len(t.players) * t.rounds; len(t.turns) != want {
 		return fmt.Errorf("the game had %d turns, expected %d (%d players, %d rounds)", len(t.turns), want, len(t.players), t.rounds)
@@ -168,14 +153,13 @@ func checkFullGame(t *truth) error {
 	return nil
 }
 
-// secrets are the words a player must not know yet.
 func (t *truth) secrets(playerID string, turnTime time.Duration, now time.Time) []string {
 	u := t.latest()
 	switch {
 	case u.id == "" || u.teller == playerID || !t.finished.IsZero() || !u.ended.IsZero():
 		return nil
 	case u.wordID == "":
-		return u.options // whoever sees them could guess before the pick is even known
+		return u.options
 	case t.solved(u.id, playerID) || turnTime == 0 || now.After(u.started.Add(turnTime)):
 		return nil
 	default:
@@ -183,8 +167,6 @@ func (t *truth) secrets(playerID string, turnTime time.Duration, now time.Time) 
 	}
 }
 
-// lettersAllowed is how many letters of the word the guessers see by now: none
-// before firstLetters, a third from moreLetters on, half of that in between. Words below 4 letters stay hidden. See usecase/letters.go.
 func (u turn) lettersAllowed(turnTime time.Duration, now time.Time) int {
 	letters := 0
 	for _, r := range u.word {
@@ -203,8 +185,6 @@ func (u turn) lettersAllowed(turnTime time.Duration, now time.Time) int {
 	}
 }
 
-// uncovered counts the letters that mask shows, and whether they are the ones
-// of the word at that place.
 func uncovered(mask, word string) (n int, right bool) {
 	shown, all := []rune(mask), []rune(word)
 	right = len(shown) == len(all)
@@ -217,8 +197,6 @@ func uncovered(mask, word string) (n int, right bool) {
 	return n, right
 }
 
-// phase is what a page should show, and since when. ok is false if that can't
-// be told from the stored state.
 func (t *truth) phase(pickTime, turnTime time.Duration, now time.Time) (phase string, since time.Time, ok bool) {
 	u := t.latest()
 	var over time.Time

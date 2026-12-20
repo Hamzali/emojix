@@ -1,6 +1,3 @@
--- Runs on every boot: only add missing rows, never change existing ones.
--- To take a word out, remove it here and set words.retired in a migration: old games still need it.
--- Family mix has no words of its own: it draws from every list with its mix_id.
 INSERT INTO word_lists (id, title, position, mix_id) VALUES
   ('family', 'Family mix', 1, NULL),
   ('animals', 'Animals', 2, 'family'),
@@ -21,7 +18,6 @@ INSERT INTO word_lists (id, title) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO words (id, list_id, word, hint) VALUES
-  -- Action Movies (movie titles)
   ('a01', 'action', 'Die Hard', '🎄🔫🏢'),
   ('a02', 'action', 'Mad Max Fury Road', '🚗💨🏜️'),
   ('a03', 'action', 'The Matrix', '💊🕶️🟢'),
@@ -73,7 +69,6 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('a51', 'action', 'Furiosa', '🚗🏜️👧'),
   ('a52', 'action', 'Mission Impossible Fallout', '🚁🪂💣'),
 
-  -- Sci-Fi Movies (movie titles)
   ('s01', 'scifi', 'Blade Runner', '🌧️🤖🏙️'),
   ('s02', 'scifi', 'Blade Runner 2049', '🐝🤖💛'),
   ('s03', 'scifi', 'Star Wars A New Hope', '⭐⚔️🤖'),
@@ -126,7 +121,6 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('s51', 'scifi', 'Pacific Rim', '🤖🌊👹'),
   ('s52', 'scifi', 'Oblivion', '🏚️🤖📚'),
 
-  -- Harry Potter (lore mix)
   ('h01', 'hp', 'Harry Potter', '⚡👓🧙'),
   ('h02', 'hp', 'Hermione Granger', '📚🦷🪄'),
   ('h03', 'hp', 'Ron Weasley', '🧡🐭♟️'),
@@ -180,7 +174,6 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('h51', 'hp', 'Room of Requirement', '🚪✨📦'),
   ('h52', 'hp', 'Chamber of Secrets', '🐍🚽🔑'),
 
-  -- Game of Thrones (lore mix)
   ('g01', 'got', 'Jon Snow', '❄️🐺🗡️'),
   ('g02', 'got', 'Daenerys Targaryen', '🐉🔥👩'),
   ('g03', 'got', 'Tyrion Lannister', '🍷📚🦁'),
@@ -234,12 +227,7 @@ INSERT INTO words (id, list_id, word, hint) VALUES
   ('g52', 'got', 'Valar Morghulis', '💀🙏🎭')
 ON CONFLICT (id) DO NOTHING;
 
--- Family words: plain, no film or book knowledge needed (except the tales), and
--- nothing people say in chat all the time, as a line with the answer is held back.
--- The last column has other names that are right answers too, split by |. The board
--- shows the word itself. Adding one to a word that has shipped takes a migration.
 INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
-  -- Animals
   ('an01', 'animals', 'Elephant', '', ''),
   ('an02', 'animals', 'Penguin', '', ''),
   ('an03', 'animals', 'Giraffe', '', ''),
@@ -302,7 +290,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('an60', 'animals', 'Spider web', '', 'Spider''s web|Cobweb'),
   ('an61', 'animals', 'Deer', '', 'Stag'),
 
-  -- Food and Drink
   ('fd01', 'food', 'Pizza', '', ''),
   ('fd02', 'food', 'Hamburger', '', 'Burger|Cheeseburger'),
   ('fd03', 'food', 'Hot dog', '', ''),
@@ -368,7 +355,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('fd63', 'food', 'Banana bread', '', ''),
   ('fd64', 'food', 'Chocolate milk', '', ''),
 
-  -- Around the House
   ('ho01', 'house', 'Armchair', '', 'Chair'),
   ('ho02', 'house', 'Sofa', '', 'Couch|Settee'),
   ('ho03', 'house', 'Bathtub', '', 'Bath|Tub'),
@@ -430,7 +416,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('ho59', 'house', 'Piggy bank', '', 'Money box'),
   ('ho60', 'house', 'Magnifying glass', '', 'Magnifier'),
 
-  -- Jobs
   ('jo01', 'jobs', 'Doctor', '', 'Physician'),
   ('jo02', 'jobs', 'Dentist', '', ''),
   ('jo03', 'jobs', 'Nurse', '', ''),
@@ -487,7 +472,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('jo54', 'jobs', 'Pizza delivery', '', 'Pizza delivery man|Pizza man|Pizza guy|Delivery man'),
   ('jo55', 'jobs', 'Dog trainer', '', ''),
 
-  -- Things People Do
   ('do01', 'doing', 'Brushing teeth', '', 'Brush teeth|Tooth brushing'),
   ('do02', 'doing', 'Taking a shower', '', 'Take a shower|Having a shower|Showering|Shower'),
   ('do03', 'doing', 'Washing the dishes', '', 'Wash the dishes|Washing up|Doing the dishes'),
@@ -547,7 +531,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('do57', 'doing', 'Telling a secret', '', 'Tell a secret'),
   ('do58', 'doing', 'Ironing a shirt', '', 'Iron a shirt|Ironing|Ironing clothes'),
 
-  -- Places and Travel
   ('pl01', 'places', 'Airport', '', ''),
   ('pl02', 'places', 'Airplane', '', 'Aeroplane|Plane'),
   ('pl03', 'places', 'Window seat', '', ''),
@@ -612,7 +595,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('pl62', 'places', 'Trip around the world', '', 'Around the world|World tour|World trip'),
   ('pl63', 'places', 'Haunted house', '', 'Ghost house'),
 
-  -- Fairy Tales and Family Films
   ('ft01', 'tales', 'Cinderella', '', ''),
   ('ft02', 'tales', 'Snow White', '', 'Snow White and the Seven Dwarfs|Snow White and the Seven Dwarves|Seven Dwarfs|Seven Dwarves'),
   ('ft03', 'tales', 'Sleeping Beauty', '', ''),
@@ -668,10 +650,7 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('ft53', 'tales', 'The Grinch', '', 'How the Grinch Stole Christmas')
 ON CONFLICT (id) DO NOTHING;
 
--- Turkish: the same rules, a bit of everything in one list. Actions also have the other
--- forms people type ("yüzme", "yüzüyor"). Not part of the Family mix: half the room may not know the language.
 INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
-  -- Hayvanlar (animals)
   ('tr001', 'turkish', 'Fil', '', ''),
   ('tr002', 'turkish', 'Zürafa', '', ''),
   ('tr003', 'turkish', 'Timsah', '', ''),
@@ -698,7 +677,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr024', 'turkish', 'Aslan', '', ''),
   ('tr025', 'turkish', 'Örümcek', '', ''),
   ('tr026', 'turkish', 'Salyangoz', '', ''),
-  -- Yiyecek ve içecek (food and drink)
   ('tr027', 'turkish', 'Karpuz', '', ''),
   ('tr028', 'turkish', 'Simit', '', ''),
   ('tr029', 'turkish', 'Baklava', '', ''),
@@ -722,7 +700,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr047', 'turkish', 'Lokum', '', 'Türk lokumu'),
   ('tr048', 'turkish', 'Ayran', '', ''),
   ('tr049', 'turkish', 'Patlamış mısır', '', 'Popcorn|Mısır patlağı'),
-  -- Evde (around the house)
   ('tr050', 'turkish', 'Buzdolabı', '', ''),
   ('tr051', 'turkish', 'Çamaşır makinesi', '', 'Çamaşır makinası'),
   ('tr052', 'turkish', 'Elektrikli süpürge', '', 'Elektrik süpürgesi|Süpürge'),
@@ -743,7 +720,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr067', 'turkish', 'Uçurtma', '', ''),
   ('tr068', 'turkish', 'Televizyon', '', 'TV'),
   ('tr069', 'turkish', 'Cüzdan', '', ''),
-  -- Meslekler (jobs)
   ('tr070', 'turkish', 'İtfaiyeci', '', 'İtfaiye'),
   ('tr071', 'turkish', 'Doktor', '', 'Hekim'),
   ('tr072', 'turkish', 'Öğretmen', '', ''),
@@ -762,7 +738,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr085', 'turkish', 'Dedektif', '', ''),
   ('tr086', 'turkish', 'Kasap', '', ''),
   ('tr087', 'turkish', 'Korsan', '', ''),
-  -- Yaptıklarımız (things people do)
   ('tr088', 'turkish', 'Diş fırçalamak', '', 'Diş fırçalama|Dişlerini fırçalamak|Dişini fırçalamak|Diş fırçalıyor'),
   ('tr089', 'turkish', 'Bulaşık yıkamak', '', 'Bulaşık yıkama|Bulaşık yıkıyor'),
   ('tr090', 'turkish', 'Araba yıkamak', '', 'Araba yıkama|Araba yıkıyor'),
@@ -785,7 +760,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr107', 'turkish', 'Alışveriş', '', 'Alışveriş yapmak'),
   ('tr108', 'turkish', 'Düğün', '', ''),
   ('tr109', 'turkish', 'Doğum günü', '', 'Doğum günü partisi|Yaş günü'),
-  -- Yerler (places)
   ('tr110', 'turkish', 'İstanbul', '', ''),
   ('tr111', 'turkish', 'Kapadokya', '', 'Peri bacaları'),
   ('tr112', 'turkish', 'Kız Kulesi', '', ''),
@@ -808,7 +782,6 @@ INSERT INTO words (id, list_id, word, hint, alternatives) VALUES
   ('tr129', 'turkish', 'Kütüphane', '', ''),
   ('tr130', 'turkish', 'Uzay', '', ''),
   ('tr131', 'turkish', 'Cami', '', ''),
-  -- Masallar ve filmler (tales and films)
   ('tr132', 'turkish', 'Keloğlan', '', ''),
   ('tr133', 'turkish', 'Nasreddin Hoca', '', 'Nasrettin Hoca|Nasreddin|Nasrettin'),
   ('tr134', 'turkish', 'Kırmızı Başlıklı Kız', '', ''),

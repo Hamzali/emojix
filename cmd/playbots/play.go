@@ -12,9 +12,6 @@ import (
 	"emojix/usecase"
 )
 
-// This file is what a person does with the page in front of them.
-
-// act starts what the page on the screen asks for.
 func (b *bot) act(p *page) {
 	once := func(what string, do func()) {
 		b.mu.Lock()
@@ -58,7 +55,6 @@ func (b *bot) act(p *page) {
 	}
 }
 
-// taps is how often an impatient player hits a button.
 func (b *bot) taps() int {
 	if b.r.cfg.chaos && b.chance(0.3) {
 		return 2
@@ -66,7 +62,6 @@ func (b *bot) taps() int {
 	return 1
 }
 
-// press submits a form that leads to a game page, perhaps twice at once.
 func (b *bot) press(p *page, f *form, htmx bool) {
 	var taps sync.WaitGroup
 	for range b.taps() {
@@ -80,8 +75,6 @@ func (b *bot) press(p *page, f *form, htmx bool) {
 	taps.Wait()
 }
 
-// startGame lets everyone reach for the button once all are there; the fastest
-// wins. Not at once: the auditor has to see that everyone is on every screen.
 func (b *bot) startGame(p *page, start *form) {
 	if b.r.waitAllIn() && b.wait(b.r.cfg.maxLatency+3*auditEvery) && b.think() && b.isOn(p) {
 		b.r.count("starts pressed")
@@ -101,7 +94,7 @@ func (b *bot) pick(p *page) {
 	}
 	if _, pickTime := b.r.times(); pickTime < 15*time.Second && b.chance(0.08) {
 		b.r.count("picks left out")
-		return // looks away: the time runs out
+		return
 	}
 	if p.skip != nil && b.chance(0.08) {
 		b.skip(p)
@@ -110,7 +103,6 @@ func (b *bot) pick(p *page) {
 	b.press(p, p.picks[b.upTo(len(p.picks)-1)], true)
 }
 
-// skip gives up the turn.
 func (b *bot) skip(p *page) {
 	b.r.count("turns skipped")
 	turnID := p.skip.values.Get("turn-id")
@@ -136,7 +128,7 @@ func (b *bot) tell(turnID string) {
 			return
 		case b.chance(0.08):
 			b.r.count("idle tellers")
-			return // the turn has to end by itself
+			return
 		}
 	}
 	for range 1 + b.upTo(5) {
@@ -170,7 +162,6 @@ func (b *bot) tell(turnID string) {
 	}
 }
 
-// reactAlong taps a reaction now and then, sometimes a few.
 func (b *bot) reactAlong(p *page) {
 	if !b.chance(0.5) {
 		return
@@ -195,18 +186,10 @@ func (b *bot) react(gameID, turnID string) (reply, error) {
 	return b.request("reaction", "/game/"+gameID+"/react", url.Values{"turn-id": {turnID}, "emoji": {emoji}}, true)
 }
 
-// reactTooEarly tries to react without being allowed to, which the page does
-// not offer: a guesser does not know the word yet, a teller has told it.
 func (b *bot) reactTooEarly(gameID, turnID string, want int, may func(t *truth) bool) {
-	before, err := b.r.truth(gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.react(gameID, turnID)
-	if err != nil {
-		return
-	}
-	if after, err := b.r.truth(gameID); err == nil && may(before) && may(after) {
+	var got reply
+	before, after, ok := b.around(gameID, func() (err error) { got, err = b.react(gameID, turnID); return err })
+	if ok && may(before) && may(after) {
 		b.r.count("reactions that are not allowed")
 		if got.status != want {
 			b.r.fail(b, "a reaction that is not allowed was answered with %d, expected %d", got.status, want)
@@ -215,16 +198,9 @@ func (b *bot) reactTooEarly(gameID, turnID string, want int, may func(t *truth) 
 }
 
 func (b *bot) hint(p *page, path string, values url.Values) {
-	before, err := b.r.truth(p.gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.request("hint", path, values, true)
-	if err != nil {
-		return
-	}
-	after, err := b.r.truth(p.gameID)
-	if err != nil {
+	var got reply
+	before, after, ok := b.around(p.gameID, func() (err error) { got, err = b.request("hint", path, values, true); return err })
+	if !ok {
 		return
 	}
 	turnTime, _ := b.r.times()
@@ -245,7 +221,7 @@ func (b *bot) chatAlong(turnID string) {
 		if p == nil || p.say == "" {
 			continue
 		}
-		text := "zx " + b.letters(8) // no words, they could be near the answer
+		text := "zx " + b.letters(8)
 		t, err := b.r.truth(p.gameID)
 		if err != nil {
 			return
@@ -253,7 +229,7 @@ func (b *bot) chatAlong(turnID string) {
 		if b.chance(0.2) && t.latest().word != "" && !t.solved(turnID, b.userID) {
 			b.r.count("answers blurted out in the chat")
 			names := t.latest().names
-			text += " " + names[b.upTo(len(names)-1)] // the server must keep this from the others
+			text += " " + names[b.upTo(len(names)-1)]
 			_, _ = b.post(p, "chat", p.say, text)
 			continue
 		}
@@ -262,7 +238,6 @@ func (b *bot) chatAlong(turnID string) {
 }
 
 func (b *bot) guessAlong(turnID string) {
-	// Few know the word without an emoji. If all did, no turn would end as idle.
 	wrong, tooSlow, psychic := b.upTo(3), b.chance(0.15), b.chance(0.1)
 	for b.think() {
 		p, gone := b.onScreen(turnID)
@@ -283,7 +258,7 @@ func (b *bot) guessAlong(turnID string) {
 				b.guessWrong(p)
 			}
 			wrong--
-		case !tooSlow && (psychic || b.seesEmoji(p)): // else waits, maybe for the turn to be over
+		case !tooSlow && (psychic || b.seesEmoji(p)):
 			b.guessRight(p, turnID)
 			return
 		}
@@ -296,8 +271,6 @@ func (b *bot) seesEmoji(p *page) bool {
 	return len(p.hints) > 0
 }
 
-// guessLate sends the answer when the turn is over, like a guess that was on its
-// way. It must not count, which checkRules finds out.
 func (b *bot) guessLate(turnID string) {
 	p := b.current()
 	t, err := b.r.truth(p.gameID)
@@ -312,18 +285,10 @@ func (b *bot) guessLate(turnID string) {
 	}
 }
 
-// say posts a harmless chat line, which has to reach everyone.
 func (b *bot) say(p *page, text string) {
-	before, err := b.r.truth(p.gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.post(p, "chat", p.say, text)
-	if err != nil {
-		return
-	}
-	after, err := b.r.truth(p.gameID)
-	if err != nil {
+	var got reply
+	before, after, ok := b.around(p.gameID, func() (err error) { got, err = b.post(p, "chat", p.say, text); return err })
+	if !ok {
 		return
 	}
 	if got.status == http.StatusOK {
@@ -348,8 +313,6 @@ func (b *bot) guessWrong(p *page) {
 	}
 }
 
-// guessClose makes a typo. The player and the teller get to know that it was
-// close, nobody else sees it.
 func (b *bot) guessClose(p *page, turnID string) {
 	before, err := b.r.truth(p.gameID)
 	if err != nil {
@@ -357,7 +320,7 @@ func (b *bot) guessClose(p *page, turnID string) {
 	}
 	text := []rune(before.latest().word)
 	if before.latest().id != turnID || len(text) < 9 || !unicode.IsLetter(text[len(text)-1]) {
-		return // short words are a letter away from too many others
+		return
 	}
 	text[len(text)-1] = 'ж'
 	got, err := b.post(p, "guess", p.say, string(text))
@@ -369,7 +332,7 @@ func (b *bot) guessClose(p *page, turnID string) {
 		return
 	}
 	turnTime, _ := b.r.times()
-	if trigger := got.header.Get("Hx-Trigger"); trigger == "closeguess" || trigger == "wordyguess" { // the latter if a shorter name of the word is in it
+	if trigger := got.header.Get("Hx-Trigger"); trigger == "closeguess" || trigger == "wordyguess" {
 		b.r.count("near misses")
 	} else if before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime) {
 		b.r.fail(b, "the near miss %q was answered with %q (status %d)", string(text), trigger, got.status)
@@ -435,7 +398,7 @@ func (b *bot) guessRight(p *page, turnID string) {
 			b.r.fail(b, "the right guess %q got no points", text)
 		}
 		if i := slices.IndexFunc(p.regions, func(r region) bool { return r.whole }); i >= 0 {
-			b.redraw(p, p.regions[i].url) // from now on the box is for chat
+			b.redraw(p, p.regions[i].url)
 		}
 		b.checkWord(p.gameID, turnID, before.latest().word)
 	case before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime):
@@ -443,7 +406,6 @@ func (b *bot) guessRight(p *page, turnID string) {
 	}
 }
 
-// checkWord sees that the word is uncovered for someone who solved it.
 func (b *bot) checkWord(gameID, turnID, answer string) {
 	got, err := b.request("part of a page", "/game/"+gameID+"/word", nil, true)
 	if err != nil || got.status != http.StatusOK {
@@ -460,8 +422,6 @@ func (b *bot) checkWord(gameID, turnID, answer string) {
 	}
 }
 
-// post sends a chat line or guess and adds the answer to the page, also if that
-// was redrawn meanwhile. Some lines go out twice, as if the first answer got lost.
 func (b *bot) post(p *page, kind, path, text string) (reply, error) {
 	values := url.Values{"content": {text}, "id": {b.lineID()}}
 	if b.r.cfg.chaos && b.chance(0.15) {
@@ -485,6 +445,15 @@ func (b *bot) post(p *page, kind, path, text string) (reply, error) {
 		b.addLine(p, l)
 	}
 	return got, nil
+}
+
+func (b *bot) around(gameID string, do func() error) (before, after *truth, ok bool) {
+	before, err := b.r.truth(gameID)
+	if err != nil || do() != nil {
+		return nil, nil, false
+	}
+	after, err = b.r.truth(gameID)
+	return before, after, err == nil
 }
 
 func (t *truth) canChat(playerID string) bool {
