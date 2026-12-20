@@ -32,6 +32,7 @@ func TestAnswerMatches(t *testing.T) {
 		{"losing my keys", "Losing your keys", true},
 		{"wi fi password", "Wi-Fi password", true},
 		{"hen", "Hens and chicks", false},
+		{"plan", "Plan A", false},
 		{"as", "Ass", false},
 		{"ışık", "Işık", true},
 		{"IŞIK", "Işık", true},

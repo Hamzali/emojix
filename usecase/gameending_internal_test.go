@@ -64,3 +64,10 @@ func TestRank(t *testing.T) {
 		})
 	}
 }
+
+func TestRoundsMissed_ARejoinerKeepsTheCreditFromBefore(t *testing.T) {
+	ann, cem := model.Player{ID: "ann"}, model.Player{ID: "cem", RoundsMissed: 2}
+	if got := roundsMissed("cem", []model.Player{ann, cem}, []model.Player{ann}, map[string]int{}); got != 2 {
+		t.Errorf("cem would have to tell %d more rounds", 2-got)
+	}
+}

@@ -110,6 +110,9 @@ func TestPickWord(t *testing.T) {
 	if _, err := tb.guess("bob", "heat"); !errors.Is(err, usecase.ErrTurnNotStarted) {
 		t.Errorf("guess before the pick: %v", err)
 	}
+	if err := tb.uc.SkipTurn(ctx, tb.gameID, "bob", "the turn bob told"); err != nil {
+		t.Errorf("a skip from an older page: %v", err)
+	}
 	if err := tb.uc.PickWord(ctx, tb.gameID, "bob", "w"); !errors.Is(err, usecase.ErrNotTeller) {
 		t.Errorf("by a guesser: %v", err)
 	}
@@ -206,5 +209,50 @@ func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 				t.Errorf("events = %q stopped = %v, want %q %v", got, loop.StopGameCalled, tc.want, tc.stopped)
 			}
 		})
+	}
+}
+
+func TestPlayAgain_TheSecondPressJoinsTheFirstRematch(t *testing.T) {
+	setOnce := false
+	games := &repotest.MockGameRepository{
+		FindByIDMock: func(context.Context, string) (model.Game, error) {
+			game := model.Game{ID: "g", FinishedAt: time.Now()}
+			if setOnce {
+				game.NextGameID = "first"
+			}
+			return game, nil
+		},
+		GetPlayersMock: seated("ann", "bob"),
+		CreateMock: func(context.Context, string, int, string) (model.Game, error) {
+			return model.Game{ID: "second"}, nil
+		},
+		SetNextGameMock: func(context.Context, string, string) (bool, error) {
+			setOnce = true
+			return false, nil
+		},
+		AddPlayerMock: func(context.Context, string, string) error {
+			t.Error("bob was seated in a rematch nobody else sees")
+			return nil
+		},
+	}
+	ok := func() error { return nil }
+	uow := &repotest.MockUnitOfWorkFactory{NewMock: func(context.Context) (repository.UnitOfWork, error) {
+		return &repotest.MockUnitOfWork{GameRepositoryMock: games, CommitMock: ok, RollbackMock: ok}, nil
+	}}
+	uc := usecase.NewEmojixUsecase(nil, games, nil, uow, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
+	if next, err := uc.PlayAgain(ctx, "g", "bob"); err != nil || next != "first" {
+		t.Errorf("next = %q, %v, want the first rematch", next, err)
+	}
+}
+
+func TestStartGame_AgainOnAStartedGameJustWaits(t *testing.T) {
+	tb := newTable(t, "Heat")
+	for _, id := range []string{"bob", "cem"} {
+		if err := tb.games.SetPlayerState(ctx, tb.gameID, id, model.InactivePlayerState); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tb.uc.StartGame(ctx, tb.gameID, "ann"); err != nil {
+		t.Errorf("err = %v", err)
 	}
 }

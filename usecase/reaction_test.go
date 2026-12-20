@@ -1,9 +1,14 @@
 package usecase_test
 
 import (
+	"context"
+	"emojix/repository"
+	"emojix/service"
+	"emojix/service/servicetest"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"emojix/usecase"
 )
@@ -74,5 +79,36 @@ func TestGuess_OnlyTheFirstGetsTheExtra(t *testing.T) {
 	}
 	if points["bob"] != 18 || points["cat"] != 15 || points["ann"] != 10 {
 		t.Errorf("points = %v", points)
+	}
+}
+
+func TestReactions_ReachTheTellerDuringTheTurn(t *testing.T) {
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	notifier := service.NewGameNotifier()
+	uc := usecase.NewEmojixUsecase(repository.NewUserRepository(tb.db), tb.games, repository.NewWordRepository(tb.db),
+		repository.NewUnitOfWorkFactory(tb.db), notifier, &servicetest.MockGameLoop{RunningMock: func(string) bool { return true }}, tb.clock)
+	watch, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	got := ""
+	err := uc.GameUpdates(watch, tb.gameID, "ann", func(typ, _ string) error {
+		if typ == usecase.SyncEvent {
+			if _, err := uc.Guess(ctx, tb.gameID, "bob", "heat"); err != nil {
+				return err
+			}
+			turn, err := tb.games.GetLatestTurn(ctx, tb.gameID)
+			if err != nil {
+				return err
+			}
+			return uc.React(ctx, tb.gameID, "bob", turn.ID, "😂")
+		}
+		if typ == "reaction" {
+			got = typ
+			cancel()
+		}
+		return nil
+	})
+	if err != nil || got == "" {
+		t.Errorf("the teller saw no reaction: err = %v", err)
 	}
 }
