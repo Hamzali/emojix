@@ -28,6 +28,7 @@ func TemplateFS() fs.FS { return templateFS }
 
 func staticHandler() http.Handler {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	_ = mime.AddExtensionType(".woff2", "font/woff2")
 
 	etags := map[string]string{}
 	err := fs.WalkDir(staticFS, ".", func(name string, d fs.DirEntry, err error) error {
