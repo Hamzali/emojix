@@ -133,11 +133,12 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 	defer e.streamClosed(seat{gameID, userID})
 
 	// Events published from here on are queued, so a state check now can't miss any.
+	// Letters due during the check still get their event.
+	letters := e.nextLetters(ctx, gameID)
 	if err := handler(SyncEvent, ""); err != nil {
 		return err
 	}
 	e.playerConnected(ctx, gameID)
-	letters := e.nextLetters(ctx, gameID)
 
 	for {
 

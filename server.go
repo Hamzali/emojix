@@ -258,7 +258,10 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Coming back to an old copy of the page would set its clock wrong.
+	w.Header().Set("Cache-Control", "no-store")
 	pageData := GamePageViewParam{
+		Now:               time.Now(),
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
 		NamesVersion:      namesVersion(gameState),

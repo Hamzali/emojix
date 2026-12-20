@@ -18,7 +18,7 @@
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
   {{ $guessing := and $playing (not .IsTeller) (not $hasGuessed) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ end }} hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -256,10 +256,11 @@
     </div>
 
     <div
+      class="redraw"
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body,retry"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"
@@ -269,6 +270,10 @@
       (function initGameRoot() {
         const root = document.currentScript.closest(".root");
         if (!root) return;
+
+        // Every time from the server is compared with this, not with the phone's clock.
+        const ahead = Number(root.dataset.now ?? Date.now()) - Date.now();
+        window.serverNow = () => Date.now() + ahead;
 
         // The pick timer is running: don't let the name editor cover the words.
         if (root.querySelector(".word-option")) document.getElementById("profile-dialog")?.close();
@@ -329,7 +334,7 @@
             }
 
             function update() {
-              const remaining = Math.max(0, durationMs - (Date.now() - startMs));
+              const remaining = Math.max(0, durationMs - (serverNow() - startMs));
               const fraction = remaining / durationMs;
               bar.style.width = fraction * 100 + "%";
               const secs = String(Math.ceil(remaining / 1000));
@@ -404,6 +409,17 @@
         document.body.addEventListener("htmx:timeout", unreachable);
         document.body.addEventListener("htmx:responseError", (e) => {
           if (e.detail.xhr.status >= 500) unreachable(e);
+        });
+
+        // A lost redraw leaves an outdated page, and after a right guess chat lines
+        // wait for it. The live updates may have noticed nothing, so ask again.
+        const redrawAgain = (e) => {
+          if (e.target.matches(".redraw")) setTimeout(() => e.target.isConnected && htmx.trigger(e.target, "retry"), 1000);
+        };
+        document.body.addEventListener("htmx:sendError", redrawAgain);
+        document.body.addEventListener("htmx:timeout", redrawAgain);
+        document.body.addEventListener("htmx:responseError", (e) => {
+          if (e.detail.xhr.status >= 500) redrawAgain(e);
         });
 
         // Guesses and chat lines. The box empties right away, so that the next line

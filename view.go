@@ -24,6 +24,7 @@ type IndexPageViewParam struct {
 }
 
 type GamePageViewParam struct {
+	Now               time.Time // phones may have a wrong clock
 	GameID            string
 	Version           string // what the page shows; see stateVersion
 	NamesVersion      string

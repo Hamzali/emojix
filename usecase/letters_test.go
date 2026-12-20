@@ -217,3 +217,36 @@ func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 		}
 	}
 }
+
+// A phone that connects at half time has just loaded the word without letters.
+func TestLetters_AreAnnouncedWhenConnectingAtHalfTime(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	clock := servicetest.NewFakeClock()
+	turn := model.GameTurn{ID: "t", TellerID: "ann", WordID: "w", StartedAt: clock.Now()}
+	games := &repotest.MockGameRepository{
+		GetPlayersMock:    seated("ann", "bob"),
+		GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return turn, nil },
+	}
+	notifier := &servicetest.MockGameNotifier{
+		SubMock:  func(string, string) (chan service.GameNotification, func()) { return nil, func() {} },
+		SubsMock: func(string) []string { return []string{"ann", "bob"} },
+	}
+	uc := usecase.NewEmojixUsecase(nil, games, nil, nil, notifier, &servicetest.MockGameLoop{
+		RunningMock: func(string) bool { return true },
+	}, clock, usecase.WithTimings(usecase.Timings{Turn: 40 * time.Second}))
+
+	got := ""
+	_ = uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error {
+		if typ == usecase.SyncEvent { // the page is up to date, and then it is half time
+			clock.Advance(20 * time.Second)
+			return nil
+		}
+		got = typ
+		cancel()
+		return nil
+	})
+	if got != "letters" {
+		t.Errorf("event %q, want letters", got)
+	}
+}
