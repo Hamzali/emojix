@@ -289,3 +289,34 @@ func TestAdminDuplicates_AreTheAnswersTheGameTakesAsOne(t *testing.T) {
 		t.Errorf("a different word: %v", err)
 	}
 }
+
+func TestAdminDuplicates_AreOnlyWhatPlayersSee(t *testing.T) {
+	d := newAdminDesk(t)
+	if _, err := d.db.Exec(`INSERT INTO word_lists (id, title, mix_id, hidden) VALUES ('mix', 'Mix', NULL, 0), ('zoo', 'Zoo', 'mix', 0), ('old', 'Old', 'mix', 1);
+		INSERT INTO words (id, list_id, word, hint, retired) VALUES ('lion', 'zoo', 'lion', '', 0), ('owl', 'old', 'Owl', '', 0), ('gnu', 'zoo', 'Gnu', '', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(id, to string) (model.Word, error) {
+		return d.admin.UpdateWord(ctx, id, usecase.WordChange{Word: &to})
+	}
+	lion, err := rename("lion", "Lion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.admin.UpdateWord(ctx, "lion", hide(false)); !errors.As(err, new(usecase.ContentError)) {
+		t.Errorf("the old lion is shown next to the new one: %v", err)
+	}
+	tiger, err := rename(lion.ID, "Tiger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rename(tiger.ID, "Lion"); err != nil {
+		t.Errorf("renamed back: %v", err)
+	}
+	if _, err := d.admin.AddWords(ctx, "zoo", []string{"Owl", "gnu"}); err != nil {
+		t.Errorf("words players cannot see block new ones: %v", err)
+	}
+	if _, err := rename("gnu", "Wildebeest"); !errors.As(err, new(usecase.ContentError)) {
+		t.Errorf("renamed a hidden word: %v", err)
+	}
+}

@@ -176,3 +176,47 @@ func TestAdminPage_LogInAndOut(t *testing.T) {
 		t.Errorf("logout: %d %v", w.Code, w.Result().Cookies())
 	}
 }
+
+func TestAdminLockout_BehindAProxyIsPerVisitor(t *testing.T) {
+	h := adminServer(t)
+	behindProxy := func(forwardedFor, password string) int {
+		r := httptest.NewRequest("GET", "/api/admin/lists", nil)
+		r.RemoteAddr = "127.0.0.1:4000"
+		r.Header.Set("X-Forwarded-For", forwardedFor)
+		r.Header.Set("Authorization", "Bearer "+password)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for range 20 {
+		behindProxy("10.0.0.1, 203.0.113.9", "guess")
+	}
+	if code := behindProxy("203.0.113.9", adminPassword); code != http.StatusTooManyRequests {
+		t.Errorf("the guesser = %d", code)
+	}
+	if code := behindProxy("203.0.113.9, 198.51.100.7", adminPassword); code != http.StatusOK {
+		t.Errorf("the admin, after a stranger guessed = %d", code)
+	}
+}
+
+func TestClient(t *testing.T) {
+	for _, tc := range []struct{ remote, forwarded, want string }{
+		{"198.51.100.7:1", "", "198.51.100.7"},
+		{"198.51.100.7:1", "203.0.113.9", "198.51.100.7"},
+		{"127.0.0.1:1", "10.0.0.1, 203.0.113.9", "203.0.113.9"},
+		{"[::1]:1", "203.0.113.9", "203.0.113.9"},
+		{"127.0.0.1:1", "", "127.0.0.1"},
+		{"127.0.0.1:1", "nonsense", "127.0.0.1"},
+		{"[2001:db8:1:2:3:4:5:6]:1", "", "2001:db8:1:2::"},
+		{"127.0.0.1:1", "2001:db8:1:2:ffff::1", "2001:db8:1:2::"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = tc.remote
+		if tc.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", tc.forwarded)
+		}
+		if got := client(r); got != tc.want {
+			t.Errorf("%s %q = %q, want %q", tc.remote, tc.forwarded, got, tc.want)
+		}
+	}
+}

@@ -225,13 +225,9 @@ func cleanWord(word string) (string, error) {
 type answers map[string]string
 
 func (taken answers) add(w model.Word, listTitle string) {
-	where := listTitle
-	if w.Hidden {
-		where += ", hidden"
-	}
 	for _, name := range w.Answers() {
 		for _, a := range acceptedAnswers(name) {
-			taken[a] = fmt.Sprintf("“%s” (%s)", w.Word, where)
+			taken[a] = fmt.Sprintf("“%s” (%s)", w.Word, listTitle)
 		}
 	}
 }
@@ -253,7 +249,7 @@ func takenAnswers(ctx context.Context, words repository.WordRepository, list mod
 	mix := cmp.Or(list.MixID, list.ID)
 	taken := answers{}
 	for _, l := range lists {
-		if l.ID != list.ID && (list.MixID == "" || l.MixID != mix) {
+		if l.ID != list.ID && (list.MixID == "" || l.MixID != mix || l.Hidden) {
 			continue
 		}
 		listWords, err := words.ListWords(ctx, l.ID)
@@ -261,7 +257,7 @@ func takenAnswers(ctx context.Context, words repository.WordRepository, list mod
 			return nil, err
 		}
 		for _, w := range listWords {
-			if w.ID != exceptID {
+			if w.ID != exceptID && !w.Hidden {
 				taken.add(w, l.Title)
 			}
 		}
@@ -335,12 +331,25 @@ func (a *adminUsecase) UpdateWord(ctx context.Context, id string, change WordCha
 			return err
 		}
 		hiding := change.Hidden != nil && *change.Hidden && !word.Hidden
+		showing := change.Hidden != nil && !*change.Hidden && word.Hidden
 		if change.Hidden != nil {
 			word.Hidden = *change.Hidden
 		}
 		text := word.Word
 		if change.Word != nil {
 			if text, err = cleanWord(*change.Word); err != nil {
+				return err
+			}
+		}
+		if text != word.Word && word.Hidden {
+			return ContentError(fmt.Sprintf("“%s” is hidden. Show it first, then rename it.", word.Word))
+		}
+		if showing && text == word.Word {
+			taken, err := takenAnswers(ctx, words, list, id)
+			if err != nil {
+				return err
+			}
+			if err := taken.check(text); err != nil {
 				return err
 			}
 		}
