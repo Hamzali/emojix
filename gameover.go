@@ -9,20 +9,6 @@ import (
 	"strings"
 )
 
-// RoundChoice is an option of the rounds select in the lobby.
-type RoundChoice struct {
-	Count   int
-	Default bool
-}
-
-func roundChoices() []RoundChoice {
-	choices := []RoundChoice{}
-	for _, n := range usecase.RoundOptions {
-		choices = append(choices, RoundChoice{Count: n, Default: n == usecase.DefaultRounds})
-	}
-	return choices
-}
-
 // parseRounds reads the posted rounds; leaving them out means the default.
 // Which numbers are allowed is up to InitGame.
 func parseRounds(s string) (int, error) {
