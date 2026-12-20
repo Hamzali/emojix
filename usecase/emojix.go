@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"emojix/model"
 	"emojix/repository"
@@ -11,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -31,12 +33,15 @@ type EmojixUsecase interface {
 	ProfileUsecase
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
+	// TurnLength is how long guessing takes at a pace.
+	TurnLength(pace string) time.Duration
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
-	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
+	InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error)
 	// InitGameWithWords creates a game with the words in text, see parseOwnWords.
-	InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error)
+	InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
 	StartGame(ctx context.Context, gameID, userID string) error
+	SkipTurn(ctx context.Context, gameID, userID, turnID string) error
 	PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error)
 	PickWord(ctx context.Context, gameID string, userID string, wordID string) error
 	Guess(ctx context.Context, gameID string, userID string, word string) (GuessResult, error)
@@ -45,6 +50,8 @@ type EmojixUsecase interface {
 	AddHint(ctx context.Context, gameID, userID, emoji string) error
 	UndoHint(ctx context.Context, gameID, userID string) error
 	ClearHint(ctx context.Context, gameID, userID string) error
+	// React sends one of Reactions to the story of a turn.
+	React(ctx context.Context, gameID, userID, turnID, emoji string) error
 	GameState(ctx context.Context, gameID string, userID string) (model.GameState, error)
 	GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error
 	CheckPlayer(ctx context.Context, gameID, userID string) error
@@ -53,11 +60,12 @@ type EmojixUsecase interface {
 }
 
 // Timings are the durations that pace a game. They are configurable so e2e
-// tests can play whole games in seconds.
+// tests can play whole games in seconds. Turn and Pick are those at the normal
+// pace, see Paces.
 type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
 	Pick time.Duration // after it a word is picked for the teller
-	Gap  time.Duration // pause between turns
+	Gap  time.Duration // pause between turns; see gapAfter
 	// Rejoin is how long a seated player may stay disconnected before losing
 	// the seat. Zero means the default.
 	Rejoin time.Duration
@@ -66,7 +74,7 @@ type Timings struct {
 var DefaultTimings = Timings{
 	Turn: 80 * time.Second,
 	Pick: 20 * time.Second,
-	Gap:  5 * time.Second,
+	Gap:  8 * time.Second, // long enough to read the recap and laugh about it
 
 	Rejoin: 30 * time.Second,
 }
@@ -101,6 +109,7 @@ func NewEmojixUsecase(
 		timings:           DefaultTimings,
 		limiter:           rateLimiter{burst: limitBurst, interval: limitInterval},
 		gameLimiter:       rateLimiter{burst: gameBurst, interval: gameInterval},
+		reactionLimiter:   rateLimiter{burst: reactionBurst, interval: reactionInterval},
 	}
 	for _, opt := range opts {
 		opt(uc)
@@ -127,6 +136,7 @@ type emojixUsecase struct {
 	seats             seatWatcher
 	limiter           rateLimiter
 	gameLimiter       rateLimiter
+	reactionLimiter   rateLimiter
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -136,11 +146,12 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 	defer e.streamClosed(seat{gameID, userID})
 
 	// Events published from here on are queued, so a state check now can't miss any.
+	// Letters due during the check still get their event.
+	letters := e.nextLetters(ctx, gameID)
 	if err := handler(SyncEvent, ""); err != nil {
 		return err
 	}
 	e.playerConnected(ctx, gameID)
-	letters := e.nextLetters(ctx, gameID)
 
 	for {
 
@@ -161,6 +172,10 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 				letters = e.nextLetters(ctx, gameID)
 			case *GameMsgNotification:
 				if n.OnlyFor != "" && n.OnlyFor != userID {
+					continue
+				}
+			case *ReactionNotification:
+				if !n.isFor(userID) {
 					continue
 				}
 			}
@@ -212,7 +227,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	if game.StartedAt.IsZero() {
-		return e.waitingRoom(gameID, currentUserID, activePlayers), nil
+		return e.waitingRoom(game, currentUserID, activePlayers), nil
 	}
 
 	messages, err := e.gameRepo.GetMessages(ctx, gameID)
@@ -251,6 +266,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.CurrentUserID = currentUserID
 	gameState.IsTeller = latestTurn.TellerID == currentUserID
 	gameState.AwaitingPick = latestTurn.WordID == ""
+	gameState.EndReason = latestTurn.EndReason
 	if teller, err := findPlayer(activePlayers, latestTurn.TellerID); err == nil {
 		gameState.TellerNickname, gameState.TellerAvatar = teller.Nickname, teller.Avatar
 	}
@@ -263,18 +279,30 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		return gameState, err
 	}
 	told := roundsTold(players, turns)
-	_, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
+	next, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
 	gameState.LastTurn = !more
+	// announceNext goes with TurnEnded.
+	announceNext := func() error {
+		over, err := e.noTurnsLeft(ctx, gameID, activePlayers)
+		if err != nil {
+			return err
+		}
+		gameState.LastTurn = over
+		if !over && len(activePlayers) >= minPlayersToStart {
+			gameState.NextTeller = next
+		}
+		return nil
+	}
 	gameState.Round, gameState.Rounds = currentRound(told), game.Rounds
 
 	if gameState.AwaitingPick {
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
-		gameState.TurnDuration = e.timings.Pick
-		if e.pickExpired(latestTurn) {
+		gameState.TurnDuration = e.paced(latestTurn.Pace).Pick
+		if e.pickExpired(latestTurn) || !latestTurn.EndedAt.IsZero() {
 			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
-			return gameState, nil
+			return gameState, announceNext()
 		}
 		if gameState.IsTeller {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
@@ -293,7 +321,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	gameState.Hints = strings.Fields(latestTurn.EmojiHint)
 	gameState.TurnStartedAt = latestTurn.StartedAt
-	gameState.TurnDuration = e.timings.Turn
+	gameState.TurnDuration = e.paced(latestTurn.Pace).Turn
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	// check if turn ended and decide to mask word or not
@@ -329,8 +357,20 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		// While telling, older lines would pass for guesses of this word.
 		messages = slices.DeleteFunc(messages, func(m model.Message) bool { return m.CreatedAt.Before(latestTurn.StartedAt) })
 		gameState.Messages = chatLines(messages, scores, players, currentUserID)
+		// As in CutTurn.
+		solved := slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == latestTurn.ID })
+		gameState.CanSkip = latestTurn.EmojiHint == "" && !solved
+		if latestTurn.HintedAt.IsZero() && !solved {
+			gameState.AutoPicked = latestTurn.AutoPicked
+			gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter(latestTurn))
+			gameState.IdleWarnAt = latestTurn.StartedAt.Add(e.idleAfter(latestTurn) * 2 / 3)
+		}
 	}
 	gameState.Word = gameWord
+	if gameState.TurnEnded {
+		gameState.Recap = turnRecap(latestTurn, word.Word, scores, players, currentUserID)
+		return gameState, announceNext()
+	}
 
 	return gameState, nil
 
@@ -406,10 +446,13 @@ func (e *emojixUsecase) GetUser(ctx context.Context, userID string) (model.User,
 	return user, nil
 }
 
-func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
+func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if !slices.Contains(RoundOptions, rounds) {
 		return model.Game{}, ErrInvalidRounds
+	}
+	if !validPace(pace) {
+		return model.Game{}, ErrInvalidPace
 	}
 	lists, err := e.wordRepo.GetLists(ctx)
 	if err != nil {
@@ -429,14 +472,14 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	}
 	defer uow.Rollback()
 
-	return e.createGame(ctx, uow, userID, listID, rounds)
+	return e.createGame(ctx, uow, userID, listID, rounds, pace)
 }
 
 // createGame seats the host and commits uow.
-func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int) (model.Game, error) {
+func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int, pace string) (model.Game, error) {
 	gameRepo := uow.GameRepository()
 
-	game, err := gameRepo.Create(ctx, listID, rounds)
+	game, err := gameRepo.Create(ctx, listID, rounds, pace)
 	if err != nil {
 		return model.Game{}, err
 	}
@@ -476,7 +519,7 @@ func (n *NewTurnNotification) GetData() string { return "" }
 
 // pickExpired reports whether the teller ran out of time to pick a word.
 func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
-	return e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
+	return e.clock.Now().After(turn.CreatedAt.Add(e.paced(turn.Pace).Pick))
 }
 
 func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID string) error {
@@ -494,7 +537,7 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
 	}
-	err = e.beginTurn(ctx, turn, wordID)
+	err = e.beginTurn(gameID, turn, func() error { return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID) })
 	if errors.Is(err, service.ErrTurnOver) {
 		return ErrPickTooLate
 	}
@@ -559,6 +602,13 @@ const (
 	GuessAsChat
 )
 
+// unstoredLineID is the id of a line only the teller gets. It is the same when
+// the line is sent again, but no other line's id, which would hide it on the page.
+func unstoredLineID(ctx context.Context, turnID, userID, content string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q", []string{model.LineID(ctx), turnID, userID, content}))
+	return hex.EncodeToString(sum[:16])
+}
+
 func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string, content string) (GuessResult, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
@@ -612,14 +662,18 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		result = judgeWrongGuess(content, word)
 		if anyAnswer(word, content, givesAway) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
-				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
+				ID: unstoredLineID(ctx, turnID, userID, content), UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
 			return result, nil
 		}
 	}
 
 	msg, err := gameRepo.SendMessage(ctx, gameID, turnID, userID, content)
-	if err != nil {
+	sentAgain := errors.Is(err, repository.ErrLineStored)
+	if sentAgain && !guessedWord {
+		return result, nil
+	}
+	if err != nil && !sentAgain {
 		return GuessWrong, err
 	}
 
@@ -647,7 +701,17 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	// Duplicate correct guess (double click): nothing is stored or announced
 	// again, the SendMessage above is rolled back.
 	if solvedTurn(scores, turnID, userID) {
+		if sentAgain {
+			return GuessCorrect, nil // the first answer got lost
+		}
 		return GuessWrong, ErrAlreadyGuessed
+	}
+	if sentAgain {
+		// It was a chat line before the word was picked. Now it is the answer.
+		msg, err = gameRepo.SendMessage(model.WithLineID(ctx, ""), gameID, turnID, userID, content)
+		if err != nil {
+			return GuessWrong, err
+		}
 	}
 
 	// Count active non-teller players who already guessed this turn. Teller
@@ -662,8 +726,12 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		}
 	}
 
-	left := turn.StartedAt.Add(e.timings.Turn).Sub(e.clock.Now())
-	point := guessPoints(left, e.timings.Turn)
+	turnLength := e.paced(turn.Pace).Turn
+	left := turn.StartedAt.Add(turnLength).Sub(e.clock.Now())
+	point := guessPoints(left, turnLength)
+	if !slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == turnID }) {
+		point += firstGuessPoints
+	}
 
 	err = gameRepo.AddScore(ctx, gameID, userID, msg.ID, turnID, point)
 	if err != nil {
@@ -706,10 +774,22 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	return GuessCorrect, nil
 }
 
+// shortGap is the pause when there is no more to read than why the turn ended.
+const shortGap = 4 * time.Second
+
+// gapAfter is the pause after the turn that just ended.
+func (e *emojixUsecase) gapAfter(ctx context.Context, gameID string) time.Duration {
+	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
+	if err == nil && (turn.WordID == "" || turn.EndReason != "") {
+		return min(shortGap, e.timings.Gap)
+	}
+	return e.timings.Gap
+}
+
 // onTurnEnd runs in the game's loop; ctx is done once that loop is stopped.
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
-	<-e.clock.After(e.timings.Gap)
+	<-e.clock.After(e.gapAfter(ctx, gameID))
 
 	err := e.nextTurn(ctx, gameID)
 	if err != nil {
@@ -855,6 +935,9 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 	}
 
 	msg, err := e.gameRepo.SendMessage(ctx, gameID, turn.ID, userID, content)
+	if errors.Is(err, repository.ErrLineStored) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

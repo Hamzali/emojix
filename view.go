@@ -3,6 +3,7 @@ package emojix
 import (
 	"embed"
 	"emojix/model"
+	"emojix/usecase"
 	"html/template"
 	"io"
 	"slices"
@@ -20,6 +21,7 @@ type IndexPageViewParam struct {
 	Nickname string
 	Lists    []model.WordList
 	Rounds   []Choice
+	Paces    []PaceChoice
 	Form     lobbyForm
 
 	MaxOwnText  int
@@ -28,6 +30,7 @@ type IndexPageViewParam struct {
 }
 
 type GamePageViewParam struct {
+	Now               time.Time // phones may have a wrong clock
 	GameID            string
 	Version           string // what the page shows; see stateVersion
 	NamesVersion      string
@@ -43,8 +46,14 @@ type GamePageViewParam struct {
 	WaitingRoom       bool
 	CanStart          bool
 	Invite            Invite // only in the waiting room
+	Joined            bool   // came to the waiting room after someone else
 	WaitingForPlayers bool
 	LeftPlayers       []string
+	EndReason         string
+	AutoPicked        bool
+	CanSkip           bool
+	IdleWarnAt        time.Time
+	IdleAt            time.Time
 	IsTeller          bool
 	TellerNickname    string
 	TellerAvatar      string
@@ -55,7 +64,13 @@ type GamePageViewParam struct {
 	Profile           ProfileViewParam
 	Round             int
 	Rounds            int
+	Pace              string // its label, only in the waiting room
 	LastTurn          bool
+
+	// Between turns
+	Recap      model.TurnRecap
+	NextTeller model.Player
+	NextIsMe   bool
 
 	// Final screen
 	Finished   bool
@@ -63,6 +78,89 @@ type GamePageViewParam struct {
 	Standings  []model.Standing
 	Spectator  bool
 	NextGameID string
+	Gallery    []model.TurnRecap
+	Awards     []model.Award
+}
+
+// MyPick is while this player has to pick a word.
+func (p GamePageViewParam) MyPick() bool {
+	return p.IsTeller && p.AwaitingPick && !p.TurnEnded
+}
+
+func (p GamePageViewParam) me() (me model.LeaderboardEntry) {
+	for _, entry := range p.Leaderboard {
+		if entry.Me {
+			me = entry
+		}
+	}
+	return me
+}
+
+// RecapRow is a player in the recap.
+type RecapRow struct {
+	model.LeaderboardEntry
+	Leader bool
+	Solved *model.Solver // nil: did not get the word
+}
+
+// RecapRows lists the players by their total, with what the turn brought them.
+func (p GamePageViewParam) RecapRows() (rows []RecapRow) {
+	for _, entry := range p.Leaderboard {
+		row := RecapRow{LeaderboardEntry: entry, Leader: entry.Score > 0 && entry.Score == p.Leaderboard[0].Score}
+		for i, s := range p.Recap.Solvers {
+			if s.ID == entry.PlayerID {
+				row.Solved = &p.Recap.Solvers[i]
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// CanReact is while this player knows the story of the turn and is not telling it.
+func (p GamePageViewParam) CanReact() bool {
+	return p.EndReason == "" && (p.TurnEnded && p.Recap.Word != "" || !p.TurnEnded && p.Solved())
+}
+
+func (GamePageViewParam) Reactions() any { return usecase.Reactions }
+
+// Solved is whether this player guessed the word of the turn.
+func (p GamePageViewParam) Solved() bool {
+	return p.TurnID != "" && !p.IsTeller && p.me().GuessedWord
+}
+
+// MyTurnPoints is what this player scored in the turn.
+func (p GamePageViewParam) MyTurnPoints() int { return p.me().TurnPoints }
+
+// Moment is what feel.js celebrates for this player, once per MomentID: "turn"
+// (time to pick a word), "got" (guessed it), "won", or "over" (others won).
+// Empty if there is nothing to celebrate.
+func (p GamePageViewParam) Moment() string {
+	moment := ""
+	switch {
+	case p.Finished:
+		for _, s := range p.Standings {
+			if s.Winner && s.Me {
+				return "won"
+			}
+			if s.Winner && !p.Spectator {
+				moment = "over"
+			}
+		}
+	case p.MyPick():
+		moment = "turn"
+	case p.Solved():
+		moment = "got"
+	}
+	return moment
+}
+
+// MomentID tells moments of the same kind apart.
+func (p GamePageViewParam) MomentID() string {
+	if p.Finished {
+		return p.GameID
+	}
+	return p.TurnID
 }
 
 // LastMessageID is the newest chat line on the page, empty if there is none.
@@ -85,6 +183,12 @@ type GameWordViewParam struct {
 }
 
 type GameHintViewParam struct {
+	GameID         string
+	TurnID         string
+	AutoPicked     bool
+	CanSkip        bool
+	IdleWarnAt     time.Time
+	IdleAt         time.Time
 	Hints          []string
 	IsTeller       bool
 	TellerNickname string
@@ -109,6 +213,7 @@ type View interface {
 	renderGameMsg(wr io.Writer, params GameMsgViewParam) error
 	renderGameLeaderboard(wr io.Writer, params GameLeaderboardViewParam) error
 	renderProfileForm(wr io.Writer, params ProfileViewParam) error
+	renderReaction(wr io.Writer, reaction usecase.ReactionNotification) error
 }
 
 type htmlView struct {
@@ -120,6 +225,7 @@ type htmlView struct {
 	gameLeaderboardTemplate template.Template
 	errorPageTemplate       template.Template
 	profileFormTemplate     template.Template
+	reactionTemplate        template.Template
 }
 
 func NewHTMLView() View {
@@ -137,7 +243,10 @@ func NewHTMLView() View {
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
+		"template/skip-turn-def.gohtml",
 		"template/game-over-def.gohtml",
+		"template/game-recap-def.gohtml",
+		"template/reaction-def.gohtml",
 		"template/waiting-room-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
@@ -147,6 +256,7 @@ func NewHTMLView() View {
 	gameHintTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-hint.gohtml",
 		"template/game-hint-def.gohtml",
+		"template/skip-turn-def.gohtml",
 	))
 	gameMsgTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-msg.gohtml",
@@ -167,6 +277,11 @@ func NewHTMLView() View {
 		"template/profile-form-def.gohtml",
 	))
 
+	reactionTemplate := *template.Must(template.ParseFS(templateFS,
+		"template/reaction.gohtml",
+		"template/reaction-def.gohtml",
+	))
+
 	return &htmlView{
 		indexPageTemplate:       indexPageTemplate,
 		gamePageTemplate:        gamePageTemplate,
@@ -176,6 +291,7 @@ func NewHTMLView() View {
 		gameLeaderboardTemplate: gameLeaderboardTemplate,
 		errorPageTemplate:       errorPageTemplate,
 		profileFormTemplate:     profileFormTemplate,
+		reactionTemplate:        reactionTemplate,
 	}
 }
 
@@ -201,6 +317,10 @@ func (v *htmlView) renderGameMsg(wr io.Writer, params GameMsgViewParam) error {
 
 func (v *htmlView) renderGameWord(wr io.Writer, params GameWordViewParam) error {
 	return v.gameWordTemplate.Execute(wr, params)
+}
+
+func (v *htmlView) renderReaction(wr io.Writer, reaction usecase.ReactionNotification) error {
+	return v.reactionTemplate.Execute(wr, reaction)
 }
 
 func (v *htmlView) renderProfileForm(wr io.Writer, params ProfileViewParam) error {

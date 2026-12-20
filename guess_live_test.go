@@ -58,6 +58,7 @@ func TestRealtime_AutomaticPickGivesLettersAndNearMisses(t *testing.T) {
 	guesser.join(teller.newGame())
 	tellerEvents, guesserEvents := teller.connect(teller.page()), guesser.connect(guesser.page())
 	guesserEvents.next("wordpicked")
+	teller.do("POST", teller.game+"/hint", url.Values{"emoji": {"🍕"}}) // not idle
 
 	guesser.do("POST", guesser.game+"/guess", url.Values{"content": {"is it skyfall?"}})
 	if line := tellerEvents.next("msg").data; !strings.Contains(line, "so close") {

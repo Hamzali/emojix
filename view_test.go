@@ -100,7 +100,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 		},
 		{
 			name:     "renderGamePageInPlaceTurnRefresh",
-			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body"`,
+			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body,retry"`,
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGamePage(buf, GamePageViewParam{GameID: "game-1"})
 			},
@@ -257,7 +257,7 @@ func TestRenderGamePage_OneBox(t *testing.T) {
 		if boxes != 1 || !strings.Contains(b.String(), `hx-post="/game/g/`+tc.box+`"`) {
 			t.Errorf("%s: %d boxes, want one for a %s", name, boxes, tc.box)
 		}
-		if got := strings.Contains(b.String(), "You got it."); got != (name == "solved") {
+		if got := strings.Contains(b.String(), "You got it!"); got != (name == "solved") {
 			t.Errorf("%s: says they got it: %v", name, got)
 		}
 	}

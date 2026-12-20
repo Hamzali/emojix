@@ -136,7 +136,7 @@ func (p *rtPlayer) page() string {
 	return body
 }
 
-type rtEvent struct{ typ, data string }
+type rtEvent struct{ id, typ, data string }
 
 type rtStream struct {
 	t      *testing.T
@@ -147,8 +147,9 @@ type rtStream struct {
 var sseURL = regexp.MustCompile(`sse-connect="([^"]+)"`)
 
 // connect opens the event stream that the given page would open and waits until
-// the server has subscribed it.
-func (p *rtPlayer) connect(page string) *rtStream {
+// the server has subscribed it. A browser that lost the stream opens it again by
+// itself and sends the last event ID it got.
+func (p *rtPlayer) connect(page string, lastID ...string) *rtStream {
 	t := p.w.t
 	t.Helper()
 	m := sseURL.FindStringSubmatch(page)
@@ -159,6 +160,9 @@ func (p *rtPlayer) connect(page string) *rtStream {
 	req, _ := http.NewRequestWithContext(ctx, "GET", p.w.ts.URL+html.UnescapeString(m[1]), nil)
 	for _, c := range p.cookies {
 		req.AddCookie(c)
+	}
+	for _, id := range lastID {
+		req.Header.Set("Last-Event-ID", id)
 	}
 	resp, err := p.w.client.Do(req)
 	if err != nil {
@@ -174,6 +178,8 @@ func (p *rtPlayer) connect(page string) *rtStream {
 		sc := bufio.NewScanner(resp.Body)
 		for sc.Scan() {
 			switch k, v, _ := strings.Cut(sc.Text(), ": "); k {
+			case "id":
+				e.id = v
 			case "event":
 				e.typ = v
 			case "data":
@@ -240,7 +246,7 @@ func TestRealtime_LatePickDoesNotDisturbNextTeller(t *testing.T) {
 
 	events.next("turnended")
 	for name, page := range map[string]string{"old teller": host.page(), "guesser": friend.page()} {
-		if !strings.Contains(page, "Next turn") || len(options(page)) != 0 {
+		if !strings.Contains(page, "next-up") || len(options(page)) != 0 {
 			t.Errorf("%s must see only the between-turns state in the gap", name)
 		}
 	}
@@ -264,6 +270,7 @@ func TestRealtime_LatePickDoesNotDisturbNextTeller(t *testing.T) {
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("next teller's pick took %v", d)
 	}
+	friend.do("POST", friend.game+"/hint", url.Values{"emoji": {"🍕"}}) // not idle
 	events.next("wordpicked")
 	events.next("turnended")
 	if d := time.Since(start); d < w.timings.Turn || d > w.timings.Turn+time.Second {
@@ -351,7 +358,7 @@ func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
 	for range 2 {
 		events := friend.connect(page)
 		events.next("init")
-		for _, want := range []string{"🍌", "🍒"} {
+		for _, want := range []string{"🍌", "mine", "🍒"} {
 			e := <-events.events
 			if e.typ != "msg" || !strings.Contains(e.data, want) || !strings.Contains(e.data, "data-id=") {
 				t.Errorf("got %q %q, want the missed line %q", e.typ, e.data, want)
@@ -426,5 +433,35 @@ func TestRealtime_LastPlayerSeesWaitingLive(t *testing.T) {
 	events.next("newturn")
 	if strings.Contains(host.page(), "Waiting for players") {
 		t.Error("game did not resume when the player came back")
+	}
+}
+
+// What changed and changed back while a page was away leaves the state as it was
+// when the page was loaded, but not as the page shows it since.
+func TestRealtime_ReopenedStreamRefreshesThePlayers(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
+	host, guest := w.player(), w.player()
+	guest.join(host.newGame())
+
+	page := host.page()
+	first := host.connect(page)
+	id := first.next("init").id
+	if id == "" {
+		t.Fatal("the stream has no event ID, so a reopened one looks like a new one")
+	}
+	first.close()
+
+	host.connect(page, id).next("profile")
+
+	fresh := host.connect(host.page())
+	fresh.next("init")
+	guest.do("POST", guest.game+"/message", url.Values{"content": {"hello"}})
+	for e := range fresh.events {
+		if e.typ == "profile" {
+			t.Error("a page that was just loaded refreshes the players")
+		}
+		if e.typ == "msg" {
+			break
+		}
 	}
 }

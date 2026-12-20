@@ -91,7 +91,7 @@ func newWaitingGame(t *testing.T, players int) *seatGame {
 		}
 		g.players = append(g.players, u.ID)
 		if i == 0 {
-			game, err := g.uc.InitGame(ctx, u.ID, "l", usecase.DefaultRounds)
+			game, err := g.uc.InitGame(ctx, u.ID, "l", usecase.DefaultRounds, usecase.PaceNormal)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -196,9 +196,11 @@ func (g *seatGame) state(player string) model.GameState {
 
 func (g *seatGame) option() string { return g.state(g.players[0]).WordOptions[0].ID }
 
+// pick begins the turn. It sends an emoji, as the turn would end early without.
 func (g *seatGame) pick() {
 	g.t.Helper()
-	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], g.option()); err != nil {
+	g.pickOnly()
+	if err := g.uc.AddHint(context.Background(), g.id, g.players[0], "🍕"); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -287,7 +289,7 @@ func TestSeats_OldLoopLeavesResumedGameAlone(t *testing.T) {
 	g.pick()
 	g.close(g.players[1])
 	g.pass(grace - time.Second)
-	g.guess(g.players[1])  // ends the turn, the 5s gap starts
+	g.guess(g.players[1])  // ends the turn, the gap starts
 	g.advance(time.Second) // the seat is released within the gap
 	g.waitPaused(g.players[0])
 	if err := g.uc.JoinGame(context.Background(), g.id, g.players[1]); err != nil {
@@ -295,7 +297,7 @@ func TestSeats_OldLoopLeavesResumedGameAlone(t *testing.T) {
 	}
 	turn := g.state(g.players[0]).TurnID
 	g.seen()
-	g.pass(4 * time.Second) // the old gap is over
+	g.pass(usecase.DefaultTimings.Gap - time.Second) // the old gap is over
 	if got := g.state(g.players[0]).TurnID; got != turn || !g.loop.Running(g.id) {
 		t.Error("the old loop replaced the new turn")
 	}

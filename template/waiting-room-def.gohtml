@@ -1,9 +1,16 @@
+{{/* Whoever opened the game holds out the code. The others came by it: they first
+     need to know that it worked. */}}
 {{ define "waiting-room" }}
   <div class="waiting-room">
+    {{ if .Joined }}{{ template "gather" . }}{{ template "invite" . }}{{ else }}{{ template "invite" . }}{{ template "gather" . }}{{ end }}
+  </div>
+{{ end }}
+
+{{ define "invite" }}
     <section class="invite">
       {{ if .Invite.URL }}
         {{ with .Invite.QR }}{{ if .Path }}
-          <p class="pick-prompt">Scan to join</p>
+          <p class="pick-prompt">Others can scan this to join</p>
           <svg class="qr" viewBox="0 0 {{ .Size }} {{ .Size }}" role="img" aria-label="QR code that opens this game" shape-rendering="crispEdges">
             <rect width="100%" height="100%" fill="#fff" />
             <path fill="#000" d="{{ .Path }}" />
@@ -17,8 +24,11 @@
         </p>
       {{ end }}
     </section>
+{{ end }}
 
+{{ define "gather" }}
     <section class="gather">
+      {{ if .Joined }}<p class="joined">You're in!</p>{{ end }}
       {{/* Only the content is swapped: a join during a redraw is queued on this
            element, and would be lost if the element were replaced. */}}
       <div
@@ -46,10 +56,11 @@
         </ul>
       </div>
 
+      <p class="pick-wait game-chosen">{{ .Rounds }} round{{ if ne .Rounds 1 }}s{{ end }} · {{ .Pace }}</p>
       <ul class="how-to">
         <li>One player gets a secret word and tells it with emojis only.</li>
-        <li>Everyone else types guesses. The faster you are, the more points you get.</li>
+        <li>Everyone else types guesses. The faster, the more points, and 3 extra for the first.</li>
+        <li>The teller earns points for everyone who gets it.</li>
       </ul>
     </section>
-  </div>
 {{ end }}

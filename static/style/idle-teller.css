@@ -1,0 +1,45 @@
+.skip-form {
+  margin: 0;
+}
+
+.skip-form button {
+  padding: 0.45rem 0.7rem;
+  font-size: 0.8rem;
+  box-shadow: none;
+}
+
+/* As high as a board with emojis: the picker below must not move when the first
+   one lands. */
+.idle-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.idle-note p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+.idle-note .idle-warning {
+  color: var(--ui-red);
+}
+
+/* Just appeared: a tap meant for what was there before must not hit it. Keys
+   still work. */
+.is-arriving :is(.word-options, .skip-form) {
+  pointer-events: none;
+}
+
+@media screen and (width < 64rem) {
+  .idle-note p {
+    font-size: 0.8rem;
+    text-align: start;
+  }
+
+  .idle-note button {
+    white-space: nowrap;
+  }
+}

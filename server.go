@@ -2,8 +2,10 @@ package emojix
 
 import (
 	"context"
+	"crypto/rand"
 	"emojix/model"
 	"emojix/usecase"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -52,6 +55,8 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
+	mux.HandleFunc("POST /game/{id}/skip", e.SkipTurn)
+	mux.HandleFunc("POST /game/{id}/react", e.React)
 	mux.HandleFunc("GET /game/{id}/hint", e.HintBoard)
 	mux.HandleFunc("POST /game/{id}/hint", e.AddHint)
 	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
@@ -209,9 +214,9 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 
 	var game model.Game
 	if form.ListID == ownWordsID {
-		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds)
+		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds, form.Pace)
 	} else {
-		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds)
+		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds, form.Pace)
 	}
 	var wordsErr usecase.OwnWordsError
 	if errors.As(err, &wordsErr) {
@@ -263,7 +268,10 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Coming back to an old copy of the page would set its clock wrong.
+	w.Header().Set("Cache-Control", "no-store")
 	pageData := GamePageViewParam{
+		Now:               time.Now(),
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
 		NamesVersion:      namesVersion(gameState),
@@ -280,6 +288,11 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		CanStart:          gameState.CanStart,
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		LeftPlayers:       gameState.LeftPlayers,
+		EndReason:         gameState.EndReason,
+		AutoPicked:        gameState.AutoPicked,
+		CanSkip:           gameState.CanSkip,
+		IdleWarnAt:        gameState.IdleWarnAt,
+		IdleAt:            gameState.IdleAt,
 		IsTeller:          gameState.IsTeller,
 		TellerNickname:    gameState.TellerNickname,
 		TellerAvatar:      gameState.TellerAvatar,
@@ -290,21 +303,42 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Round:             gameState.Round,
 		Rounds:            gameState.Rounds,
 		LastTurn:          gameState.LastTurn,
+		Recap:             gameState.Recap,
+		NextTeller:        gameState.NextTeller,
+		NextIsMe:          gameState.NextTeller.ID == session.UserID,
 		Finished:          gameState.Finished,
 		Headline:          headline(gameState.Standings),
 		Standings:         gameState.Standings,
 		Spectator:         gameState.Spectator,
 		NextGameID:        gameState.NextGameID,
+		Gallery:           gameState.Gallery,
+		Awards:            gameState.Awards,
 		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
 	}
 	if pageData.WaitingRoom {
 		pageData.Invite = newInvite(r, gameID)
+		pageData.Pace = usecase.PaceLabel(gameState.Pace)
+		// Without points the leaderboard is in the order of joining.
+		pageData.Joined = len(gameState.Leaderboard) > 0 && !gameState.Leaderboard[0].Me
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {
 		e.handleError(w, err, "failed to render page")
 		return
 	}
+}
+
+var lineIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// lineID returns the id the page made up for its line. Every line gets one, also
+// those that are kept back: without it they would stand out.
+func lineID(r *http.Request) string {
+	if id := r.PostForm.Get("id"); lineIDPattern.MatchString(id) {
+		return id
+	}
+	id := make([]byte, 16)
+	rand.Read(id)
+	return hex.EncodeToString(id)
 }
 
 func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
@@ -325,13 +359,14 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 
 	content := r.PostForm.Get("content")
 
-	err = e.emojixUsecase.Message(ctx, gameID, session.UserID, content)
+	id := lineID(r)
+	err = e.emojixUsecase.Message(model.WithLineID(ctx, id), gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to send message")
 		return
 	}
 
-	msg := model.GameStateMessage{Me: true, Content: content, Nickname: session.Nickname}
+	msg := model.GameStateMessage{ID: id, Me: true, Content: content, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
 	err = e.view.renderGameMsg(w, msg)
 	if err != nil {
@@ -382,13 +417,14 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	content := r.PostForm.Get("content")
 
 	// process message
-	result, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
+	id := lineID(r)
+	result, err := e.emojixUsecase.Guess(model.WithLineID(ctx, id), gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to process guess")
 		return
 	}
 
-	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
+	msg := model.GameStateMessage{ID: id, Me: true, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
 	msg.Content = content
 	switch result {
@@ -413,6 +449,23 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 		e.handleError(w, err, "failed to render")
 		return
 	}
+}
+
+func (e *webServer) React(w http.ResponseWriter, r *http.Request) {
+	session, err := e.getSession(w, r)
+	if err != nil {
+		return
+	}
+	if err := parseForm(r); err != nil {
+		e.rejectInput(w, err, "failed to parse form")
+		return
+	}
+	err = e.emojixUsecase.React(r.Context(), r.PathValue("id"), session.UserID, r.PostForm.Get("turn-id"), r.PostForm.Get("emoji"))
+	if err != nil {
+		e.rejectInput(w, err, "failed to react")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent) // the sender gets it like everyone else
 }
 
 func (e *webServer) Leaderboard(w http.ResponseWriter, r *http.Request) {
@@ -515,7 +568,11 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 		return sendSseMsg("msg", html.String())
 	}
 
-	err = sendSseMsg("init", "")
+	// With an ID, a browser that loses the stream sends it when it reconnects.
+	_, err = io.WriteString(w, "id: open\n")
+	if err == nil {
+		err = sendSseMsg("init", "")
+	}
 	if err != nil {
 		log.Printf("failed to flush with err: %v", err)
 		return
@@ -562,6 +619,18 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 			}
 			e.signMessage(r, gameID, msgNotif.UserID, &msg)
 			return sendGameMsg(msg)
+		}
+
+		if notifType == "reaction" {
+			reaction := usecase.ReactionNotification{}
+			if err := reaction.ParseData(data); err != nil {
+				return err
+			}
+			var html strings.Builder
+			if err := e.view.renderReaction(&html, reaction); err != nil {
+				return err
+			}
+			return sendSseMsg(notifType, html.String())
 		}
 
 		err := sendSseMsg(notifType, data)

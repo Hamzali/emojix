@@ -47,6 +47,7 @@ type slowIndex struct {
 }
 
 func (slowIndex) GetUser(context.Context, string) (model.User, error) { return model.User{}, nil }
+func (slowIndex) TurnLength(string) time.Duration                     { return time.Minute }
 
 func (s slowIndex) ListWordLists(ctx context.Context) ([]model.WordList, error) {
 	close(s.entered)
@@ -157,7 +158,7 @@ func TestServe_shutdownEndsOpenStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != "event: init\n" {
+	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != "id: open\n" {
 		t.Fatalf("stream did not open: %q, %v", line, err)
 	}
 

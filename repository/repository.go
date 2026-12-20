@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"emojix/model"
+	"errors"
 )
 
 type UserCreateOrUpdateParams struct {
@@ -25,20 +26,34 @@ type AddTurnParams struct {
 	OptionC  string
 }
 
+// ErrLineStored means that this line was sent before: the same player stored the
+// same text with the same id, maybe in an earlier turn.
+var ErrLineStored = errors.New("line is stored already")
+
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
-	Create(ctx context.Context, listID string, rounds int) (model.Game, error)
+	Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error)
 
 	// Players/Users
 	AddPlayer(ctx context.Context, gameID string, userID string) error
 	SetPlayerState(ctx context.Context, gameID string, userID string, state model.PlayerState) error
 	GetPlayers(ctx context.Context, gameID string) ([]model.Player, error)
+	// SetFreeAvatar replaces the random avatar of a user who never saved a profile.
+	SetFreeAvatar(ctx context.Context, userID, avatar string) error
 	SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
+	// AddReaction notes that a player reacted to a turn, once.
+	AddReaction(ctx context.Context, turnID, playerID string) error
+	// CountReactions returns for each turn ID how many players reacted, if any.
+	CountReactions(ctx context.Context, gameID string) (map[string]int, error)
+	// GetPlayedTurns returns the turns that had a word, oldest first.
+	GetPlayedTurns(ctx context.Context, gameID string) ([]model.PlayedTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
 	// SetTurnWord assigns the picked word and starts the turn.
 	SetTurnWord(ctx context.Context, turnID string, wordID string) error
+	// AutoPickWord is SetTurnWord for a teller who did not choose.
+	AutoPickWord(ctx context.Context, turnID string, wordID string) error
 	// AppendTurnHint adds one emoji to the turn's board. It reports false when
 	// the board already holds max emoji, when it would hold a second country
 	// flag, or when the turn is not the running one.
@@ -49,6 +64,10 @@ type GameRepository interface {
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
+	// CutTurn ends the game's latest turn, for a reason, unless it is over, has an
+	// emoji on the board or somebody solved it. A board that was cleared counts as
+	// empty only if cleared is set. It reports whether it ended the turn.
+	CutTurn(ctx context.Context, turnID, reason string, cleared bool) (bool, error)
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
 	// StartGame marks the waiting room as left. No-op if it was already.
@@ -58,6 +77,9 @@ type GameRepository interface {
 
 	// Message/Content
 	GetMessages(ctx context.Context, gameID string) ([]model.Message, error)
+	// SendMessage stores a line with the id in ctx (see model.WithLineID). It makes
+	// a new id if there is none or another line has it, and returns ErrLineStored
+	// for a line sent again.
 	SendMessage(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error)
 
 	GetScores(ctx context.Context, gameID string) ([]model.Score, error)

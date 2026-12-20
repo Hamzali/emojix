@@ -166,6 +166,24 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	}
 	state.Standings = rank(e.buildLeaderboard(currentUserID, "", "", scores, players))
 
+	turns, err := e.gameRepo.GetPlayedTurns(ctx, game.ID)
+	if err != nil {
+		return state, err
+	}
+	reactions, err := e.gameRepo.CountReactions(ctx, game.ID)
+	if err != nil {
+		return state, err
+	}
+	for _, turn := range turns {
+		if turn.EndReason != "" {
+			continue // cut short before anything was told
+		}
+		recap := turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID)
+		recap.Loved = reactions[turn.ID]
+		state.Gallery = append(state.Gallery, recap)
+	}
+	state.Awards = awards(state.Gallery, state.Standings)
+
 	messages, err := e.gameRepo.GetMessages(ctx, game.ID)
 	if err != nil {
 		return state, err
@@ -241,7 +259,7 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	defer uow.Rollback()
 	gameRepo := uow.GameRepository()
 
-	next, err := gameRepo.Create(ctx, game.ListID, game.Rounds)
+	next, err := gameRepo.Create(ctx, game.ListID, game.Rounds, game.Pace)
 	if err != nil {
 		return "", err
 	}

@@ -1,0 +1,9 @@
+{{/* One reaction on its way up, see feel.js. */}}
+{{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ .Emoji }}</span><span class="avatar">{{ .Avatar }}</span></span>{{ end }}
+
+{{ define "reaction-bar" }}
+  <form class="reaction-bar" role="group" aria-label="React to the story" hx-post="/game/{{ .GameID }}/react" hx-swap="none">
+    <input type="hidden" name="turn-id" value="{{ .TurnID }}" />
+    {{ range .Reactions }}<button type="submit" name="emoji" value="{{ .Emoji }}" aria-label="{{ .Label }}" title="{{ .Label }}">{{ .Emoji }}</button>{{ end }}
+  </form>
+{{ end }}

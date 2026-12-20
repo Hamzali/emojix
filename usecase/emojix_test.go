@@ -361,7 +361,7 @@ func TestGameState(t *testing.T) {
 				return nil, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, nil, runningLoop, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, &repotest.MockWordRepository{}, nil, nil, runningLoop, service.NewRealClock())
 
 		gs, err := uc.GameState(context.Background(), "game-1", "p-1")
 		if err != nil {
@@ -733,7 +733,7 @@ func TestInitGame(t *testing.T) {
 
 	t.Run("happy path waits for second player (no start yet)", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
-			CreateMock: func(ctx context.Context, listID string, rounds int) (model.Game, error) {
+			CreateMock: func(ctx context.Context, listID string, rounds int, pace string) (model.Game, error) {
 				return model.Game{ID: "game-1"}, nil
 			},
 			AddPlayerMock: func(ctx context.Context, gameID, playerID string) error {
@@ -749,7 +749,7 @@ func TestInitGame(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, nil)
 
-		game, err := uc.InitGame(context.Background(), userID, "list-1", 2)
+		game, err := uc.InitGame(context.Background(), userID, "list-1", 2, usecase.PaceNormal)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -777,7 +777,7 @@ func TestInitGame(t *testing.T) {
 		newErr := errors.New("uow new failed")
 		uc, _ := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, newErr)
 
-		_, err := uc.InitGame(context.Background(), userID, "list-1", 2)
+		_, err := uc.InitGame(context.Background(), userID, "list-1", 2, usecase.PaceNormal)
 		if !errors.Is(err, newErr) {
 			t.Fatalf("expected newErr, got %v", err)
 		}
@@ -791,7 +791,7 @@ func TestInitGame(t *testing.T) {
 
 	t.Run("gameRepo.Create fails rolls back and does not start", func(t *testing.T) {
 		mgr := &repotest.MockGameRepository{
-			CreateMock: func(ctx context.Context, listID string, rounds int) (model.Game, error) {
+			CreateMock: func(ctx context.Context, listID string, rounds int, pace string) (model.Game, error) {
 				return model.Game{}, errors.New("create failed")
 			},
 		}
@@ -799,7 +799,7 @@ func TestInitGame(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newInitGameUsecase(t, nil, mgr, mwr, gl, nil, nil)
 
-		_, err := uc.InitGame(context.Background(), userID, "list-1", 2)
+		_, err := uc.InitGame(context.Background(), userID, "list-1", 2, usecase.PaceNormal)
 		if err == nil {
 			t.Fatal("expected error from Create")
 		}
@@ -1104,10 +1104,11 @@ func TestGuess(t *testing.T) {
 		if result != usecase.GuessCorrect {
 			t.Errorf("result = %v, want a correct guess", result)
 		}
-		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up.
+		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up,
+		// + 3 for the first one.
 		// Teller gets a flat bonus per correct guess.
-		if scoresByPlayer[userID] != 15 {
-			t.Errorf("guesser points: got %d, want 15", scoresByPlayer[userID])
+		if scoresByPlayer[userID] != 18 {
+			t.Errorf("guesser points: got %d, want 18", scoresByPlayer[userID])
 		}
 		if scoresByPlayer["teller-other"] != 5 {
 			t.Errorf("teller points: got %d, want 5", scoresByPlayer["teller-other"])

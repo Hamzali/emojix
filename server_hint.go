@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"net/http"
+	"net/url"
 	"time"
 
 	"emojix/emoji"
@@ -40,6 +41,27 @@ func (e *webServer) ClearHint(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SkipTurn answers with the game, as picking a word does.
+func (e *webServer) SkipTurn(w http.ResponseWriter, r *http.Request) {
+	session, err := e.getSession(w, r)
+	if err != nil {
+		return
+	}
+	gameID := r.PathValue("id")
+	if err = parseForm(r); err == nil {
+		err = e.emojixUsecase.SkipTurn(r.Context(), gameID, session.UserID, r.PostForm.Get("turn-id"))
+	}
+	if err != nil {
+		if r.Header.Get("HX-Request") != "" {
+			e.rejectInput(w, err, "failed to skip the turn")
+			return
+		}
+		e.handleError(w, err, "failed to skip the turn")
+		return
+	}
+	http.Redirect(w, r, "/game/"+url.PathEscape(gameID), http.StatusSeeOther)
+}
+
 // editHints runs edit and answers with the updated board.
 func (e *webServer) editHints(w http.ResponseWriter, r *http.Request, edit func(gameID, userID string) error) {
 	session, err := e.getSession(w, r)
@@ -60,6 +82,12 @@ func (e *webServer) renderHintBoard(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	err = e.view.renderGameHint(w, GameHintViewParam{
+		GameID:         state.GameID,
+		TurnID:         state.TurnID,
+		AutoPicked:     state.AutoPicked,
+		CanSkip:        state.CanSkip,
+		IdleWarnAt:     state.IdleWarnAt,
+		IdleAt:         state.IdleAt,
 		Hints:          state.Hints,
 		IsTeller:       state.IsTeller,
 		TellerNickname: state.TellerNickname,

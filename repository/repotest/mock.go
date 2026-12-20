@@ -19,7 +19,7 @@ import (
 type MockGameRepository struct {
 	repository.GameRepository
 	FindByIDMock         func(ctx context.Context, id string) (model.Game, error)
-	CreateMock           func(ctx context.Context, listID string, rounds int) (model.Game, error)
+	CreateMock           func(ctx context.Context, listID string, rounds int, pace string) (model.Game, error)
 	CreateCalled         bool
 	GetPlayersMock       func(ctx context.Context, id string) ([]model.Player, error)
 	GetMessagesMock      func(ctx context.Context, id string) ([]model.Message, error)
@@ -50,9 +50,9 @@ func (m *MockGameRepository) FindByID(ctx context.Context, id string) (model.Gam
 	return m.FindByIDMock(ctx, id)
 }
 
-func (m *MockGameRepository) Create(ctx context.Context, listID string, rounds int) (model.Game, error) {
+func (m *MockGameRepository) Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error) {
 	m.CreateCalled = true
-	return m.CreateMock(ctx, listID, rounds)
+	return m.CreateMock(ctx, listID, rounds, pace)
 }
 
 func (m *MockGameRepository) GetPlayers(ctx context.Context, id string) ([]model.Player, error) {
@@ -70,6 +70,15 @@ func (m *MockGameRepository) GetLatestTurn(ctx context.Context, id string) (mode
 	}
 	return m.GetLatestTurnMock(ctx, id)
 }
+func (m *MockGameRepository) AddReaction(ctx context.Context, turnID, playerID string) error {
+	return nil
+}
+func (m *MockGameRepository) CountReactions(ctx context.Context, gameID string) (map[string]int, error) {
+	return nil, nil
+}
+func (m *MockGameRepository) GetPlayedTurns(ctx context.Context, id string) ([]model.PlayedTurn, error) {
+	return nil, nil
+}
 func (m *MockGameRepository) AddTurn(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
 	m.AddTurnCalled = true
 	return m.AddTurnMock(ctx, params)
@@ -86,6 +95,15 @@ func (m *MockGameRepository) CountTurnsByTeller(ctx context.Context, gameID stri
 		return m.TurnsByTellerMock(ctx, gameID)
 	}
 	return nil, nil
+}
+func (m *MockGameRepository) AutoPickWord(ctx context.Context, turnID, wordID string) error {
+	return m.SetTurnWord(ctx, turnID, wordID)
+}
+func (m *MockGameRepository) CutTurn(ctx context.Context, turnID, reason string, cleared bool) (bool, error) {
+	return false, nil
+}
+func (m *MockGameRepository) SetFreeAvatar(ctx context.Context, userID, avatar string) error {
+	return nil
 }
 func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
 	m.EndTurnCalled = true
@@ -138,6 +156,9 @@ func (m *MockWordRepository) GetLists(ctx context.Context) ([]model.WordList, er
 }
 
 func (m *MockWordRepository) GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error) {
+	if m.GetWordsToOfferMock == nil {
+		return nil, nil
+	}
 	return m.GetWordsToOfferMock(ctx, listID, gameID)
 }
 

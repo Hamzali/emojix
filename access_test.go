@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -172,7 +173,9 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Header.Del("Date")
-		return resp.Status + strings.ReplaceAll(string(body), content, "TEXT"), resp.Header
+		// Lines differ in their ids, but a line without one would stand out.
+		line := regexp.MustCompile(`data-id="[0-9a-f]{32}"`).ReplaceAllString(string(body), "ID")
+		return resp.Status + strings.ReplaceAll(line, content, "TEXT"), resp.Header
 	}
 	_, header := post("/game/new", "-", host)
 	game := header.Get("Location")
@@ -186,7 +189,7 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 		if spoiler != normal || !reflect.DeepEqual(spoilerHeader, normalHeader) {
 			t.Errorf("%s differs:\n%s %v\n%s %v", box, spoiler, spoilerHeader, normal, normalHeader)
 		}
-		if !strings.HasPrefix(normal, "200") {
+		if !strings.HasPrefix(normal, "200") || !strings.Contains(normal, " ID>") {
 			t.Errorf("%s = %s, want it posted", box, normal)
 		}
 	}

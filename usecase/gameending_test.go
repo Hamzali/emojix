@@ -71,10 +71,10 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
 	}
 	for _, p := range append([]string{"stranger"}, players...) {
-		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 0)", p, p)
+		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 1)", p, p)
 	}
 	g.boot()
-	game, err := g.uc.InitGame(ctx, players[0], "l", rounds)
+	game, err := g.uc.InitGame(ctx, players[0], "l", rounds, usecase.PaceNormal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +203,7 @@ func (g *endingGame) guess(player, word string) {
 func (g *endingGame) endTurn() {
 	g.t.Helper()
 	g.exec("UPDATE game_turns SET created_at = created_at - 61000000, started_at = started_at - 61000000")
+	g.exec("UPDATE game_scores SET created_at = created_at - 61000000")
 	g.loop.FireOnTurnEnd(ctx, g.id)
 }
 
@@ -279,8 +280,8 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 		s := g.state("bob")
 		// ann told twice and guessed once, bob the other way round.
 		want := []model.Standing{
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 35}, Rank: 1, Winner: true},
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 25}, Rank: 2},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 41}, Rank: 1, Winner: true},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 28}, Rank: 2},
 		}
 		if !s.Finished || s.Spectator || fmt.Sprint(s.Standings) != fmt.Sprint(want) {
 			t.Errorf("%s: finished=%v spectator=%v standings=%+v, want %+v", when, s.Finished, s.Spectator, s.Standings, want)
@@ -595,7 +596,7 @@ func TestLeaderboard_SortedByScoreWithTurnPoints(t *testing.T) {
 	for _, e := range entries {
 		got += fmt.Sprintf("%s %d +%d, ", e.Nickname, e.Score, e.TurnPoints)
 	}
-	if want := "cat 15 +15, ann 5 +5, bob 0 +0, "; got != want {
+	if want := "cat 18 +18, ann 5 +5, bob 0 +0, "; got != want {
 		t.Errorf("leaderboard = %s want %s", got, want)
 	}
 }
@@ -664,7 +665,7 @@ func TestPlayAgain(t *testing.T) {
 func TestInitGame_RejectsOtherRounds(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann")
 	for _, rounds := range []int{-1, 0, 4, 1000} {
-		if _, err := g.uc.InitGame(ctx, "ann", "l", rounds); !errors.Is(err, usecase.ErrInvalidRounds) {
+		if _, err := g.uc.InitGame(ctx, "ann", "l", rounds, usecase.PaceNormal); !errors.Is(err, usecase.ErrInvalidRounds) {
 			t.Errorf("rounds %d: err = %v, want ErrInvalidRounds", rounds, err)
 		}
 	}
