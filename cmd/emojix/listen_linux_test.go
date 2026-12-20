@@ -4,6 +4,7 @@ import (
 	"net"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestAcceptedConnectionsGiveUpOnSilentPhones(t *testing.T) {
@@ -27,14 +28,22 @@ func TestAcceptedConnectionsGiveUpOnSilentPhones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var millis int
-	var getErr error
-	if err := raw.Control(func(fd uintptr) {
-		millis, getErr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout)
-	}); err != nil || getErr != nil {
-		t.Fatal(err, getErr)
+	option := func(name int) int {
+		var value int
+		var getErr error
+		if err := raw.Control(func(fd uintptr) {
+			value, getErr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_TCP, name)
+		}); err != nil || getErr != nil {
+			t.Fatal(err, getErr)
+		}
+		return value
 	}
-	if millis != int(silentPeerTimeout.Milliseconds()) {
-		t.Errorf("TCP_USER_TIMEOUT = %dms, want %v", millis, silentPeerTimeout)
+	if got := option(tcpUserTimeout); got != int(silentPeerTimeout.Milliseconds()) {
+		t.Errorf("TCP_USER_TIMEOUT = %dms, want %v", got, silentPeerTimeout)
+	}
+	idle, interval, probes := option(syscall.TCP_KEEPIDLE), option(syscall.TCP_KEEPINTVL), option(syscall.TCP_KEEPCNT)
+	firstUnansweredCheck := time.Duration(idle+interval) * time.Second
+	if firstUnansweredCheck >= silentPeerTimeout || probes < 2 {
+		t.Errorf("keepalive idle %ds, interval %ds, %d probes: one lost probe would drop a player who is still there", idle, interval, probes)
 	}
 }

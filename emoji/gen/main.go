@@ -51,7 +51,7 @@ var emojiLine = regexp.MustCompile(`^[0-9A-F ]+; fully-qualified +# (\S+) E([0-9
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) > 1 {
+	if _, err := os.Stat("emoji.go"); len(os.Args) > 1 || err != nil {
 		log.Fatalf("usage: go generate ./emoji\n\nwrites emoji/%s from Unicode %s (%s) and CLDR %s (%s, %s)",
 			output, unicodeVersion, emojiList, cldrRelease, keywords, derivedKeywords)
 	}

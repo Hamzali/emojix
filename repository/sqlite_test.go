@@ -75,6 +75,20 @@ func latestTurn(t *testing.T, repo GameRepository, gameID string) model.GameTurn
 	return turn
 }
 
+func TestOrphanRowsAreRefused(t *testing.T) {
+	db := newTestDB(t)
+	for table, insert := range map[string]string{
+		"players":     "INSERT INTO players (game_id, player_id, state, joined_at) VALUES ('none', 'none', 'active', 0)",
+		"game_turns":  "INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at) VALUES ('t', 'none', 'none', 't', 'a', 'b', 'c', 0)",
+		"messages":    "INSERT INTO messages (id, game_id, player_id, turn_id, content, created_at) VALUES ('m', 'none', 'none', 'none', 'c', 0)",
+		"game_scores": "INSERT INTO game_scores (game_id, player_id, message_id, turn_id, score, created_at) VALUES ('none', 'none', 'none', 'none', 0, 0)",
+	} {
+		if _, err := db.Exec(insert); err == nil {
+			t.Errorf("%s accepted a row that points at nothing", table)
+		}
+	}
+}
+
 func TestUserProfile(t *testing.T) {
 	db := newTestDB(t)
 	repo, ctx := NewUserRepository(db), t.Context()

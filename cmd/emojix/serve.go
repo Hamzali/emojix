@@ -113,5 +113,9 @@ func getLocalIP() string {
 }
 
 func listen(ctx context.Context, addr string) (net.Listener, error) {
-	return (&net.ListenConfig{Control: dropSilentPeers}).Listen(ctx, "tcp", addr)
+	lc := net.ListenConfig{
+		Control:         dropSilentPeers,
+		KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 4},
+	}
+	return lc.Listen(ctx, "tcp", addr)
 }

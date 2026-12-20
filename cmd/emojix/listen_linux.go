@@ -7,7 +7,7 @@ import (
 
 const (
 	tcpUserTimeout    = 0x12
-	silentPeerTimeout = 20 * time.Second
+	silentPeerTimeout = 30 * time.Second
 )
 
 func dropSilentPeers(network, address string, conn syscall.RawConn) error {
