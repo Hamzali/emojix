@@ -608,7 +608,7 @@ func TestPlayAgain(t *testing.T) {
 		t.Fatalf("stranger: %v, want ErrUserNotInGame", err)
 	}
 
-	g.rejoin = time.Hour
+	g.rejoin, g.rounds = time.Hour, 3
 	g.boot()
 
 	const presses = 8
@@ -651,7 +651,7 @@ func TestPlayAgain(t *testing.T) {
 	if n := g.count("SELECT COUNT(*) FROM game_turns WHERE game_id = '" + next + "'"); n != 1 {
 		t.Errorf("%d first turns, want 1", n)
 	}
-	if s := g.state("ann"); s.Rounds != 1 || s.Finished || len(s.Leaderboard) != 3 || s.Leaderboard[0].Score != 0 {
+	if s := g.state("ann"); s.Rounds != 3 || s.Finished || len(s.Leaderboard) != 3 || s.Leaderboard[0].Score != 0 {
 		t.Errorf("rematch state: %+v", s)
 	}
 }

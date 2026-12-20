@@ -213,7 +213,7 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	defer uow.Rollback()
 	gameRepo := uow.GameRepository()
 
-	next, err := gameRepo.Create(ctx, game.ListID, game.Rounds)
+	next, err := gameRepo.Create(ctx, game.ListID, e.timings.Rounds)
 	if err != nil {
 		return "", err
 	}
