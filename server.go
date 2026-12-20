@@ -55,6 +55,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
+	mux.HandleFunc("POST /game/{id}/skip", e.SkipTurn)
 	mux.HandleFunc("GET /game/{id}/hint", e.HintBoard)
 	mux.HandleFunc("POST /game/{id}/hint", e.AddHint)
 	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
@@ -266,7 +267,10 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Coming back to an old copy of the page would set its clock wrong.
+	w.Header().Set("Cache-Control", "no-store")
 	pageData := GamePageViewParam{
+		Now:               time.Now(),
 		GameID:            gameState.GameID,
 		Version:           stateVersion(gameState),
 		NamesVersion:      namesVersion(gameState),
@@ -283,6 +287,11 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		CanStart:          gameState.CanStart,
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		LeftPlayers:       gameState.LeftPlayers,
+		EndReason:         gameState.EndReason,
+		AutoPicked:        gameState.AutoPicked,
+		CanSkip:           gameState.CanSkip,
+		IdleWarnAt:        gameState.IdleWarnAt,
+		IdleAt:            gameState.IdleAt,
 		IsTeller:          gameState.IsTeller,
 		TellerNickname:    gameState.TellerNickname,
 		TellerAvatar:      gameState.TellerAvatar,
@@ -302,6 +311,8 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	}
 	if pageData.WaitingRoom {
 		pageData.Invite = newInvite(r, gameID)
+		// Without points the leaderboard is in the order of joining.
+		pageData.Joined = len(gameState.Leaderboard) > 0 && !gameState.Leaderboard[0].Me
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {

@@ -372,7 +372,7 @@ func (r *sqliteGameRepository) SendMessage(ctx context.Context, gameID string, t
 
 func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, word_id, teller_id, option_a, option_b, option_c, emoji_hint, created_at, started_at, ended_at
+		SELECT id, word_id, teller_id, option_a, option_b, option_c, emoji_hint, created_at, started_at, ended_at, hinted_at, end_reason, auto_picked
 		FROM game_turns WHERE game_id = ? ORDER BY created_at DESC LIMIT 1`, gameID)
 
 	err := row.Err()
@@ -385,8 +385,8 @@ func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string)
 
 	var createdAt int64
 	var wordID sql.NullString
-	var startedAt, endedAt sql.NullInt64
-	err = row.Scan(&turn.ID, &wordID, &turn.TellerID, &turn.OptionA, &turn.OptionB, &turn.OptionC, &turn.EmojiHint, &createdAt, &startedAt, &endedAt)
+	var startedAt, endedAt, hintedAt sql.NullInt64
+	err = row.Scan(&turn.ID, &wordID, &turn.TellerID, &turn.OptionA, &turn.OptionB, &turn.OptionC, &turn.EmojiHint, &createdAt, &startedAt, &endedAt, &hintedAt, &turn.EndReason, &turn.AutoPicked)
 
 	if err != nil {
 		return turn, err
@@ -399,6 +399,9 @@ func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string)
 	}
 	if endedAt.Valid {
 		turn.EndedAt = time.UnixMicro(endedAt.Int64)
+	}
+	if hintedAt.Valid {
+		turn.HintedAt = time.UnixMicro(hintedAt.Int64)
 	}
 
 	return turn, nil

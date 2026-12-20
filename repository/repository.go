@@ -38,12 +38,16 @@ type GameRepository interface {
 	AddPlayer(ctx context.Context, gameID string, userID string) error
 	SetPlayerState(ctx context.Context, gameID string, userID string, state model.PlayerState) error
 	GetPlayers(ctx context.Context, gameID string) ([]model.Player, error)
+	// SetFreeAvatar replaces the random avatar of a user who never saved a profile.
+	SetFreeAvatar(ctx context.Context, userID, avatar string) error
 	SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
 	// SetTurnWord assigns the picked word and starts the turn.
 	SetTurnWord(ctx context.Context, turnID string, wordID string) error
+	// AutoPickWord is SetTurnWord for a teller who did not choose.
+	AutoPickWord(ctx context.Context, turnID string, wordID string) error
 	// AppendTurnHint adds one emoji to the turn's board. It reports false when
 	// the board already holds max emoji, when it would hold a second country
 	// flag, or when the turn is not the running one.
@@ -54,6 +58,10 @@ type GameRepository interface {
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
+	// CutTurn ends the game's latest turn, for a reason, unless it is over, has an
+	// emoji on the board or somebody solved it. A board that was cleared counts as
+	// empty only if cleared is set. It reports whether it ended the turn.
+	CutTurn(ctx context.Context, turnID, reason string, cleared bool) (bool, error)
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
 	// StartGame marks the waiting room as left. No-op if it was already.

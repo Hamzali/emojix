@@ -53,6 +53,15 @@
   color: var(--ui-blue);
 }
 
+.joined {
+  margin: 0;
+  font-family: "Fredoka", system-ui, sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ui-green);
+}
+
 .gather-title {
   margin: 0;
   font-size: 1.4rem;

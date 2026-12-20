@@ -1,0 +1,26 @@
+{{/* Needs GameID and TurnID. Works like picking a word. */}}
+{{ define "skip-turn" }}
+  <form
+    class="skip-form"
+    method="post"
+    action="/game/{{ .GameID }}/skip"
+    hx-post="/game/{{ .GameID }}/skip"
+    hx-select=".root"
+    hx-target="closest .root"
+    hx-swap="outerHTML"
+  >
+    <input type="hidden" name="turn-id" value="{{ .TurnID }}" />
+    <button type="submit" class="btn-ghost">Skip my turn</button>
+    <span class="guess-flash" aria-live="polite" hidden></span>
+  </form>
+{{ end }}
+
+{{/* Why the turn was cut short, above the word. */}}
+{{ define "turn-cut" }}
+  {{ if .EndReason }}
+    <p class="pick-prompt turn-cut">
+      {{ if .IsTeller }}You{{ else if .TellerNickname }}<span class="avatar" aria-hidden="true">{{ .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
+      {{ if eq .EndReason "skipped" }}skipped this turn{{ else }}sent no emoji in time{{ end }}
+    </p>
+  {{ end }}
+{{ end }}
