@@ -13,12 +13,10 @@ import (
 	"emojix/repository"
 )
 
-// oracle reads the database of the server: what really happened, to compare
-// with what players see, and the answers.
 type oracle struct {
 	mu      sync.Mutex
 	db      *sql.DB
-	version int64 // changes whenever the server commits something
+	version int64
 	cache   map[string]*truth
 }
 
@@ -30,13 +28,13 @@ type player struct {
 
 type turn struct {
 	id, teller, wordID, word string
-	names                    []string // of the word: every right answer
-	options, optionIDs       []string // the words on offer
+	names                    []string
+	options, optionIDs       []string
 	hints                    []string
 	created, started, ended  time.Time
 
-	hinted    time.Time // first emoji
-	endReason string    // "idle", "skipped" or empty
+	hinted    time.Time
+	endReason string
 }
 
 type message struct {
@@ -52,19 +50,18 @@ type score struct {
 	created               time.Time
 }
 
-// truth is a game as stored at one moment. It is never changed.
 type truth struct {
 	rounds     int
 	finished   time.Time
 	next       string
-	players    []player // in the order they joined
+	players    []player
 	turns      []turn
 	messages   []message
 	reactions  []reaction
 	scores     []score
-	words      []string        // IDs of what can be played
-	played     map[string]bool // IDs of the words of the games this one is a rematch of
-	boardState string          // equal for equal players and scores
+	words      []string
+	played     map[string]bool
+	boardState string
 }
 
 func openOracle(file string) (*oracle, error) {
@@ -72,13 +69,13 @@ func openOracle(file string) (*oracle, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // data_version only means something within one connection
+	const dataVersionIsPerConnection = 1
+	db.SetMaxOpenConns(dataVersionIsPerConnection)
 	return &oracle{db: db, cache: map[string]*truth{}}, nil
 }
 
 var errNoSuchGame = errors.New("the game is not in this database: is -db the file the server uses?")
 
-// game returns the stored state, at least as new as the moment of the call.
 func (o *oracle) game(id string) (*truth, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -101,12 +98,8 @@ func (o *oracle) game(id string) (*truth, error) {
 	return t, nil
 }
 
-// stillPlayed is how long a game counts as being played after the last thing
-// that happened in it.
 const stillPlayed = 10 * time.Minute
 
-// othersPlay reports whether people are in a game on this server. Games with
-// nobody but bots are left over from earlier runs.
 func (o *oracle) othersPlay() (bool, error) {
 	var found bool
 	err := o.db.QueryRow(`
@@ -240,7 +233,6 @@ func storedTime(us sql.NullInt64) time.Time {
 	return time.UnixMicro(us.Int64)
 }
 
-// latest is the current turn, or an empty one.
 func (t *truth) latest() turn {
 	if len(t.turns) == 0 {
 		return turn{}
@@ -270,8 +262,6 @@ func (t *truth) solved(turnID, playerID string) bool {
 	return slices.ContainsFunc(t.scores, func(s score) bool { return s.turn == turnID && s.player == playerID })
 }
 
-// ranking is the order and the points everyone should see, with the places only
-// a finished game has.
 func (t *truth) ranking(withGone bool) []place {
 	points := map[string]int{}
 	for _, s := range t.scores {

@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// bot is one player: a browser with its own cookies, and somebody using it.
 type bot struct {
 	r      *run
 	name   string
@@ -25,37 +24,33 @@ type bot struct {
 
 	mu          sync.Mutex
 	rng         *rand.Rand
-	page        *page     // what is on the screen
-	asleep      bool      // the phone is locked: no requests, no events
-	onlineSince time.Time // zero without an event stream
+	page        *page
+	asleep      bool
+	onlineSince time.Time
 	done        map[string]bool
 	redraws     []time.Time
-	problem     string // what the last audit did not like
-	reported    bool   // and whether that is in the list already
+	problem     string
+	reported    bool
 }
 
-// page is one board of the game on the screen. Like in the browser it is dropped
-// as a whole when the board is drawn again: an answer that arrives later still
-// goes to the old one.
 type page struct {
 	screen
 	gameID      string
-	stop        context.CancelFunc // ends the event stream
+	stop        context.CancelFunc
 	redrawing   bool
-	starting    bool            // about to press Start
-	loading     map[string]bool // by region
-	lastEventID string          // of the live updates
-	reload      map[string]bool // asked for while loading
+	starting    bool
+	loading     map[string]bool
+	lastEventID string
+	reload      map[string]bool
 }
 
 func newBot(r *run, n int) *bot {
 	b := &bot{r: r, rng: rand.New(rand.NewPCG(r.cfg.seed, uint64(n))), done: map[string]bool{}}
-	// Letters that form no word, so that no name contains an answer.
-	b.name = "Bot" + b.letters(5) // as in botNames
-	jar, _ := cookiejar.New(nil)  // never fails without options
+	b.name = "Bot" + b.letters(botNameLetters)
+	jar, _ := cookiejar.New(nil)
 	b.client = &http.Client{
 		Jar:       jar,
-		Transport: &http.Transport{MaxIdleConnsPerHost: 8}, // no Proxy: straight to the server
+		Transport: &http.Transport{MaxIdleConnsPerHost: 8},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Host != r.base.Host || req.URL.Scheme != r.base.Scheme || len(via) > 10 {
 				return fmt.Errorf("refusing the redirect to %s", req.URL)
@@ -66,7 +61,6 @@ func newBot(r *run, n int) *bot {
 	return b
 }
 
-// chance, upTo and letters draw from the seeded randomness.
 func (b *bot) chance(p float64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -79,30 +73,29 @@ func (b *bot) upTo(n int) int {
 	return b.rng.IntN(n + 1)
 }
 
-const botLetters = "bcdfghjkmpqvwxz"
+const (
+	botLettersThatFormNoWord = "bcdfghjkmpqvwxz"
+	botNameLetters           = 5
+)
 
-// botNames matches the names of all bots, in SQLite.
-var botNames = "Bot" + strings.Repeat("["+botLetters+"]", 5)
+var botNames = "Bot" + strings.Repeat("["+botLettersThatFormNoWord+"]", botNameLetters)
 
 func (b *bot) letters(n int) string {
 	var s strings.Builder
 	for range n {
-		s.WriteByte(botLetters[b.upTo(len(botLetters)-1)])
+		s.WriteByte(botLettersThatFormNoWord[b.upTo(len(botLettersThatFormNoWord)-1)])
 	}
 	return s.String()
 }
 
-// lineID is what the page makes up for a line it sends.
 func (b *bot) lineID() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return fmt.Sprintf("%016x%016x", b.rng.Uint64(), b.rng.Uint64())
 }
 
-// wait sleeps and reports false if the run is over.
 func (b *bot) wait(d time.Duration) bool { return sleep(b.r.ctx, d) }
 
-// think takes the time a person needs for one step.
 func (b *bot) think() bool {
 	return b.wait(b.r.cfg.think/4 + b.r.cfg.think*time.Duration(b.upTo(100))/100)
 }
@@ -119,15 +112,14 @@ func sleep(ctx context.Context, d time.Duration) bool {
 type reply struct {
 	status int
 	header http.Header
-	path   string // after redirects
+	path   string
 	body   string
 }
 
 var errStopped = errors.New("the run is over")
 
-// request does what a click or htmx does. kind names it in the summary.
 func (b *bot) request(kind, path string, form url.Values, htmx bool) (reply, error) {
-	ctx, cancel := context.WithTimeout(b.r.ctx, 10*time.Second) // as htmx on our page
+	ctx, cancel := context.WithTimeout(b.r.ctx, 10*time.Second)
 	defer cancel()
 	method, body := http.MethodGet, io.Reader(nil)
 	if form != nil {
@@ -167,7 +159,6 @@ func (b *bot) request(kind, path string, form url.Values, htmx bool) (reply, err
 	return reply{}, err
 }
 
-// checkLogins looks for user IDs: knowing one means being that player.
 func (b *bot) checkLogins(where, body string) {
 	for _, other := range b.r.bots {
 		if other.userID != "" && strings.Contains(body, other.userID) {
@@ -176,7 +167,6 @@ func (b *bot) checkLogins(where, body string) {
 	}
 }
 
-// signUp opens the lobby and sets a name.
 func (b *bot) signUp() (*node, error) {
 	lobby, err := b.request("page", "/", nil, false)
 	if err != nil {
@@ -190,8 +180,6 @@ func (b *bot) signUp() (*node, error) {
 	if b.userID == "" {
 		return nil, errors.New("got no userid cookie")
 	}
-	// Before anything else is done there: with the wrong -db this one user is all
-	// that stays behind.
 	if known, err := b.r.oracle.hasUser(b.userID); err != nil {
 		return nil, err
 	} else if !known {
@@ -216,7 +204,6 @@ func (b *bot) signUp() (*node, error) {
 	return root, nil
 }
 
-// open loads a page like typing its address: whatever was there is gone.
 func (b *bot) open(path string) error {
 	p, _, err := b.load(path, nil, false)
 	if err == nil && p != nil {
@@ -225,8 +212,6 @@ func (b *bot) open(path string) error {
 	return err
 }
 
-// load gets a game page and checks it. The page is nil if there is none, and
-// elsewhere is set if htmx is told to go to another address.
 func (b *bot) load(path string, form url.Values, htmx bool) (p *page, elsewhere string, err error) {
 	gameID := b.r.gameID()
 	if id, ok := strings.CutPrefix(path, "/game/"); ok {
@@ -254,7 +239,7 @@ func (b *bot) load(path string, form url.Values, htmx bool) (p *page, elsewhere 
 	}
 	if got.status != http.StatusOK {
 		if got.status == http.StatusConflict && strings.HasSuffix(path, "/skip") {
-			return nil, "", nil // too late to skip, see there
+			return nil, "", nil
 		}
 		if b.r.cfg.chaos && got.status < 500 {
 			return nil, "", nil
@@ -290,12 +275,11 @@ func (b *bot) load(path string, form url.Values, htmx bool) (p *page, elsewhere 
 	return p, "", nil
 }
 
-// show puts p on the screen in place of old; without old it replaces anything.
 func (b *bot) show(p, old *page) {
 	b.mu.Lock()
 	if b.asleep || (old != nil && b.page != old) {
 		b.mu.Unlock()
-		return // too late, like an htmx answer for a board that is gone
+		return
 	}
 	if b.page != nil && b.page.stop != nil {
 		b.page.stop()
@@ -309,7 +293,6 @@ func (b *bot) show(p, old *page) {
 	b.act(p)
 }
 
-// connect follows the events of p. The caller holds mu.
 func (b *bot) connect(p *page) {
 	if p.sse == "" {
 		b.onlineSince = time.Time{}
@@ -330,7 +313,7 @@ func (b *bot) connect(p *page) {
 				if !b.r.cfg.chaos || status >= 500 {
 					b.r.fail(b, "live updates were refused with %d", status)
 				}
-				_ = b.open("/game/" + p.gameID) // as the page does: load again, which joins again
+				_ = b.open("/game/" + p.gameID)
 				return
 			}
 			b.r.count("streams lost")
@@ -342,7 +325,6 @@ func (b *bot) connect(p *page) {
 	})
 }
 
-// listen reads one event stream until it ends.
 func (b *bot) listen(ctx context.Context, p *page) (status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.r.base.String()+p.sse, nil)
 	if err != nil {
@@ -350,7 +332,7 @@ func (b *bot) listen(ctx context.Context, p *page) (status int, err error) {
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	b.mu.Lock()
-	if p.lastEventID != "" { // browsers do this when they lost a stream, not on a new page
+	if p.lastEventID != "" {
 		req.Header.Set("Last-Event-ID", p.lastEventID)
 	}
 	b.mu.Unlock()
@@ -420,7 +402,6 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 			if i := slices.IndexFunc(t.messages, func(m message) bool { return m.id == l.id }); i >= 0 {
 				happened = t.messages[i].created
 			} else {
-				// Not stored: nearly the answer, or a line with it. Only the teller may know.
 				b.r.count("near misses shown to the teller")
 				if p.hintURL == "" && t.latest().teller != b.userID {
 					b.r.fail(b, "got the line %q, which is only for the teller", l.text)
@@ -429,7 +410,6 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 		}
 	case "reaction":
 		b.r.count("reactions shown")
-		// Read after it arrived: who can guess now could not know the word then.
 		if turnTime, _ := b.r.times(); t.canGuess(t.latest().id, b.userID, turnTime) {
 			b.r.fail(b, "got a reaction while still guessing")
 		}
@@ -441,7 +421,7 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 	default:
 		b.checkLeak("the event "+event, data, screen{}, t)
 	}
-	if happened.After(listeningSince) { // otherwise it only catches up
+	if happened.After(listeningSince) {
 		late := arrived.Sub(happened)
 		b.r.measure("live "+event, late)
 		if late > b.r.cfg.maxLatency {
@@ -461,7 +441,6 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 	}
 }
 
-// addLine adds a chat line to p, unless the browser would drop it as a repeated one.
 func (b *bot) addLine(p *page, l chatLine) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -471,8 +450,6 @@ func (b *bot) addLine(p *page, l chatLine) {
 	p.lines = append(p.lines, l)
 }
 
-// redraw loads the whole board again. Events during that are dropped: the new
-// board tells the server what it shows when it connects.
 func (b *bot) redraw(p *page, path string) {
 	b.mu.Lock()
 	if b.page != p || p.redrawing {
@@ -504,12 +481,11 @@ func (b *bot) redraw(p *page, path string) {
 	})
 }
 
-// refresh loads a part of the board again, once more if asked to meanwhile.
 func (b *bot) refresh(p *page, part region) {
 	path := part.url
 	board, word := strings.HasSuffix(path, "/leaderboard"), strings.HasSuffix(path, "/word")
 	if !board && !word && !part.gather && !strings.HasSuffix(path, "/hint") {
-		return // only names, which never change here
+		return
 	}
 	b.mu.Lock()
 	if p.loading[path] {
@@ -535,11 +511,10 @@ func (b *bot) refresh(p *page, part region) {
 	})
 }
 
-// refreshGathered loads who is in the waiting room, and whether one can start.
 func (b *bot) refreshGathered(p *page, path string) {
 	next, _, err := b.load(path, nil, true)
 	if err != nil || next == nil || !slices.ContainsFunc(next.regions, func(r region) bool { return r.gather }) {
-		return // started meanwhile, which the page learns from another event
+		return
 	}
 	b.mu.Lock()
 	p.places, p.start = next.places, next.start
@@ -588,8 +563,6 @@ func (b *bot) refreshOnce(p *page, path string, board, word bool) {
 	}
 }
 
-// sleepFor locks the phone: the connection is gone and nothing arrives. Then
-// the page either connects again or is loaded again.
 func (b *bot) sleepFor(d time.Duration, reload bool) {
 	b.mu.Lock()
 	p := b.page
@@ -605,7 +578,7 @@ func (b *bot) sleepFor(d time.Duration, reload bool) {
 	b.wait(d)
 	b.mu.Lock()
 	b.asleep = false
-	p.redrawing = false // the answer was lost with the connection
+	p.redrawing = false
 	if !reload && p.sse != "" {
 		b.connect(p)
 	}
@@ -617,8 +590,6 @@ func (b *bot) sleepFor(d time.Duration, reload bool) {
 	}
 }
 
-// onScreen returns the page if it still shows the turn. Gone means it never
-// will again; a sleeping player gets nil but may come back to it.
 func (b *bot) onScreen(turnID string) (p *page, gone bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -13,19 +13,14 @@ import (
 	"unicode"
 )
 
-// node is an element of a page, or a piece of text if tag is empty.
 type node struct {
 	tag, text string
 	attr      map[string]string
 	kids      []*node
 }
 
-// notXML is what the XML parser would stumble over: scripts, and attributes like
-// hx-on::load="…" with two colons in the name.
 var notXML = regexp.MustCompile(`(?s)<script.*?</script>|hx-on::[\w-]+="[^"]*"`)
 
-// parseHTML reads the HTML our templates make. The standard library has no HTML
-// parser, but its XML one is lenient enough once the scripts are gone.
 func parseHTML(s string) (*node, error) {
 	dec := xml.NewDecoder(strings.NewReader(notXML.ReplaceAllString(s, "")))
 	dec.Strict, dec.AutoClose, dec.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
@@ -84,7 +79,6 @@ func (n *node) class(name string) []*node {
 	return n.all(func(n *node) bool { return n.has(name) })
 }
 
-// content is the text in n with its whitespace collapsed.
 func (n *node) content() string {
 	var b strings.Builder
 	var walk func(*node)
@@ -105,7 +99,6 @@ func first(nodes []*node) *node {
 	return nodes[0]
 }
 
-// form is something the player can submit, with the values it has already.
 type form struct {
 	action string
 	values url.Values
@@ -137,12 +130,11 @@ func readForm(n *node) *form {
 	return f
 }
 
-// region is a part of the page that loads itself again on events.
 type region struct {
 	url    string
 	events []string
-	whole  bool // replaces the whole board of the game
-	gather bool // only the players in the waiting room
+	whole  bool
+	gather bool
 }
 
 type chatLine struct {
@@ -165,27 +157,26 @@ const (
 	phaseFinished = "finished"
 )
 
-// screen is what a game page shows.
 type screen struct {
 	phase    string
-	sse      string // empty for a spectator
+	sse      string
 	regions  []region
-	turnID   string // only while the turn is played
+	turnID   string
 	duration time.Duration
-	places   []place // leaderboard, or the final standings
+	places   []place
 	lines    []chatLine
 	hints    []string
 	picks    []*form
-	start    *form // waiting room
-	skip     *form // gives up the turn, until the first emoji
+	start    *form
+	skip     *form
 	again    *form
-	react    *form   // to the story of the turn, for who knows the word
-	recap    []place // the totals after a turn
-	next     string  // link to the rematch
-	say      string  // where to post what is typed
-	guessing bool    // and whether that is a guess
-	hintURL  string  // where the teller posts emojis
-	mask     string  // the word with "*" for hidden letters
+	react    *form
+	recap    []place
+	next     string
+	say      string
+	guessing bool
+	hintURL  string
+	mask     string
 }
 
 func readScreen(root *node, gameID string) (screen, error) {
@@ -260,7 +251,7 @@ func readScreen(root *node, gameID string) (screen, error) {
 		}
 	case len(board.class("hint-board")) > 0:
 		s.phase = phasePlaying
-	case len(board.class("turn-timer")) > 0: // perhaps with the recap of the turn before
+	case len(board.class("turn-timer")) > 0:
 		s.phase = phasePicking
 	case board.has("is-between"):
 		s.phase = phaseEnded
@@ -277,7 +268,6 @@ func readLines(root *node) []chatLine {
 		if l.system {
 			l.text = n.content()
 		} else {
-			// The name, then the text in an element of its own.
 			l.text = first(n.all(func(k *node) bool { return k.tag == "strong" })).content()
 			for _, kid := range n.kids {
 				if kid.tag == "span" && !kid.has("msg-name") {
@@ -298,7 +288,6 @@ func readHints(root *node) []string {
 	return hints
 }
 
-// readMask is the word as shown, with "*" for hidden letters.
 func readMask(root *node) string {
 	var b strings.Builder
 	for _, n := range root.class("letter") {
@@ -319,18 +308,17 @@ func readLeaderboard(root *node) []place {
 	for _, n := range root.class("player") {
 		total := ""
 		for _, kid := range first(n.class("score")).kids {
-			total += kid.text // leaves out the points of this turn, an element of its own
+			total += kid.text
 		}
 		score, _ := strconv.Atoi(strings.TrimSpace(total))
 		places = append(places, place{name: first(n.class("player-nick")).content(), score: score, me: n.has("is-me")})
 	}
-	for _, n := range root.class("gather-player") { // nobody has points yet
+	for _, n := range root.class("gather-player") {
 		places = append(places, place{name: first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(), me: n.has("is-me")})
 	}
 	return places
 }
 
-// plain is text as lower-case words between single spaces, for whole-word search.
 func plain(text string) string {
 	words := strings.FieldsFunc(strings.ToLower(html.UnescapeString(text)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r)

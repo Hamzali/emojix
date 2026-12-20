@@ -1,6 +1,3 @@
-// Command playbots plays whole games against a running server the way browsers
-// do, and fails when the game breaks its rules. It needs the database file of
-// that server, to know the answers and what really happened.
 package main
 
 import (
@@ -39,9 +36,9 @@ type config struct {
 	seed                   uint64
 	chaos, keepGoing       bool
 	ownWords, realGame     bool
-	pace                   string // empty: any
+	pace                   string
 	maxLatency, think      time.Duration
-	ignore                 *regexp.Regexp // nil: nothing
+	ignore                 *regexp.Regexp
 }
 
 func main() {
@@ -90,7 +87,6 @@ func mainWith(ctx context.Context, args []string, out io.Writer) error {
 	return play(ctx, cfg, out)
 }
 
-// run is one series of games.
 type run struct {
 	cfg       config
 	out       io.Writer
@@ -98,25 +94,24 @@ type run struct {
 	oracle    *oracle
 	bots      []*bot
 	emojis    []string
-	fixedText string // the words that are on our pages anyway
+	fixedText string
 
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-	calm   atomic.Bool // no chaos for now
+	calm   atomic.Bool
 
 	mu                 sync.Mutex
 	game               string
-	in                 chan struct{} // closed once everyone who is on time sits in the game
+	in                 chan struct{}
 	turnTime, pickTime time.Duration
 	broken             []string
-	masksOf            string   // the turn that masks belong to
-	masks              []string // how players saw its word
+	masksOf            string
+	masks              []string
 	counts             map[string]int
 	latencies          map[string][]time.Duration
 }
 
-// play returns an error if a rule was broken or the games could not be played.
 func play(ctx context.Context, cfg config, out io.Writer) error {
 	base, err := checkTarget(cfg.url)
 	if err != nil {
@@ -159,7 +154,6 @@ func play(ctx context.Context, cfg config, out io.Writer) error {
 	return err
 }
 
-// fixedText is every word of the page templates and of the avatar names.
 func fixedText() (string, error) {
 	var text strings.Builder
 	templates := emojix.TemplateFS()
@@ -198,7 +192,6 @@ func (r *run) games() error {
 		r.bots = append(r.bots, b)
 	}
 
-	// Nothing above was a game yet, and nothing below works with another database.
 	p, err := r.createGame(lobby)
 	if err != nil {
 		return err
@@ -224,7 +217,7 @@ func (r *run) games() error {
 		if err := r.finish(n); err != nil {
 			return err
 		}
-		if n == r.cfg.games || r.ctx.Err() != nil { // or a rule was broken
+		if n == r.cfg.games || r.ctx.Err() != nil {
 			return nil
 		}
 		if err := r.rematch(); err != nil {
@@ -249,7 +242,7 @@ func (r *run) loadEmojis() error {
 	}
 	for _, g := range data.Groups {
 		if g.Name == "Flags" {
-			continue // only one at a time is allowed
+			continue
 		}
 		for _, e := range g.Emoji {
 			if text, ok := e[0].(string); ok {
@@ -263,8 +256,6 @@ func (r *run) loadEmojis() error {
 	return nil
 }
 
-// ownWords is what the host types as their own list. It is as short as allowed,
-// so that the words come around again.
 var ownWords = []string{
 	"Grandma's soup", "Our cat", "Beach holiday", "Şemsiye", "Çay bahçesi",
 	"Uncle Bob's old car", "Pizza", "The big storm", "Çocuk parkı", "Football match",
@@ -277,7 +268,7 @@ func (r *run) createGame(lobby *node) (*page, error) {
 		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "list-id" }) {
 			options := sel.all(func(n *node) bool { return n.tag == "option" })
 			list := options[host.upTo(len(options)-1)].attr["value"]
-			f.values.Del("own-words") // the page turns the field off
+			f.values.Del("own-words")
 			if r.cfg.ownWords || list == "own" {
 				list = "own"
 				f.values.Set("own-words", strings.Join(ownWords, "\n"))
@@ -303,7 +294,6 @@ func (r *run) createGame(lobby *node) (*page, error) {
 	return nil, errors.New("there is no form for a new game in the lobby")
 }
 
-// join lets everybody but the host follow the link, some of them late.
 func (r *run) join(gameID string) error {
 	var onTime sync.WaitGroup
 	errs := make([]error, len(r.bots))
@@ -324,7 +314,7 @@ func (r *run) join(gameID string) error {
 			continue
 		}
 		onTime.Go(func() {
-			for range b.taps() - 1 { // a second tap on the link
+			for range b.taps() - 1 {
 				onTime.Go(func() { _ = b.open(path) })
 			}
 			errs[i] = b.open(path)
@@ -335,7 +325,6 @@ func (r *run) join(gameID string) error {
 	return errors.Join(errs...)
 }
 
-// finish waits for the end of the game and checks the final screens.
 func (r *run) finish(n int) error {
 	id := r.gameID()
 	for {
@@ -351,7 +340,6 @@ func (r *run) finish(n int) error {
 		}
 	}
 	r.calm.Store(true)
-	// People talk about it on the final screen; everyone has to get there first.
 	settled := time.Now().Add(r.cfg.maxLatency + 5*time.Second)
 	for _, b := range r.bots {
 		for {
@@ -369,7 +357,6 @@ func (r *run) finish(n int) error {
 			}
 		}
 	}
-	// The auditor looks at the last lines on the screens meanwhile.
 	if !sleep(r.ctx, r.cfg.maxLatency+3*auditEvery) {
 		return nil
 	}
@@ -388,7 +375,7 @@ func (r *run) finish(n int) error {
 		}
 	}
 	for _, b := range r.bots {
-		p, _, err := b.load("/game/"+id, nil, false) // compares the ranking too
+		p, _, err := b.load("/game/"+id, nil, false)
 		if err != nil || p == nil {
 			return err
 		}
@@ -418,7 +405,6 @@ func (t *truth) rightGuesses() int {
 	return n
 }
 
-// rematch presses "Play again" and waits until everyone is in the next game.
 func (r *run) rematch() error {
 	old := r.gameID()
 	seated := slices.DeleteFunc(slices.Clone(r.bots), func(b *bot) bool { return b.current().again == nil })
@@ -428,7 +414,6 @@ func (r *run) rematch() error {
 	first := r.bots[0].upTo(len(seated) - 1)
 	var presses sync.WaitGroup
 	for i, b := range seated {
-		// With chaos, two players at the same moment.
 		if i == first || (r.cfg.chaos && i == (first+1)%len(seated)) {
 			presses.Go(func() { b.press(b.current(), b.current().again, false) })
 		}
@@ -448,7 +433,7 @@ func (r *run) rematch() error {
 	deadline := time.Now().Add(r.cfg.maxLatency)
 	for _, b := range r.bots {
 		for b.current().gameID != t.next {
-			if b.current().sse == "" { // an onlooker has to load the page and follow the link
+			if b.current().sse == "" {
 				p, _, err := b.load("/game/"+old, nil, false)
 				if err != nil {
 					return err
@@ -474,7 +459,6 @@ func (r *run) rematch() error {
 	return nil
 }
 
-// beUnlucky loses connections and reloads pages, until the run is over.
 func (b *bot) beUnlucky() {
 	for b.wait(time.Duration(200+b.upTo(3000)) * time.Millisecond) {
 		if b.r.calm.Load() || b.current() == nil {
@@ -536,7 +520,6 @@ func (r *run) waitAllIn() bool {
 	}
 }
 
-// truth is oracle.game, ending the run if the database can't be read.
 func (r *run) truth(gameID string) (*truth, error) {
 	t, err := r.oracle.game(gameID)
 	if err != nil {
@@ -545,7 +528,6 @@ func (r *run) truth(gameID string) (*truth, error) {
 	return t, nil
 }
 
-// learn keeps how long the server lets turns and picks last.
 func (r *run) learn(s screen) {
 	known := &r.turnTime
 	switch {
@@ -560,7 +542,7 @@ func (r *run) learn(s screen) {
 	before := *known
 	*known = s.duration
 	r.mu.Unlock()
-	if before != 0 && before != s.duration { // a rematch keeps the pace
+	if before != 0 && before != s.duration {
 		r.fail(nil, "the time for %s changed from %v to %v", s.phase, before, s.duration)
 	}
 }
@@ -571,7 +553,6 @@ func (r *run) times() (turnTime, pickTime time.Duration) {
 	return r.turnTime, r.pickTime
 }
 
-// fail records a broken rule and, unless told to keep going, ends the run.
 func (r *run) fail(b *bot, format string, args ...any) error {
 	if r.ctx.Err() != nil {
 		return errStopped
