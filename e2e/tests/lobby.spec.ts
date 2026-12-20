@@ -1,5 +1,5 @@
 import { devices, expect } from '@playwright/test';
-import { findTeller, guess, joinByLink, openGameOptions, pickWord, shownWord, startButton, test, wordOptions } from './helpers';
+import { findTeller, guess, joinByLink, openGameOptions, pickWord, startButton, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const tinyPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -68,5 +68,5 @@ test('a family plays with its own words, after fixing the list', async ({ newPla
   expect(words).toEqual(expect.arrayContaining(await wordOptions(teller).allInnerTexts()));
   const word = await pickWord(teller, guessers);
   await guess(guessers[0], word.toLowerCase());
-  await expect.poll(() => shownWord(guessers[0])).toBe(word);
+  await expect(guessers[0].getByRole('heading', { name: word, exact: true })).toBeVisible();
 });
