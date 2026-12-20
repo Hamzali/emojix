@@ -133,6 +133,57 @@ func TestStatsKeepNamesAndChatPrivate(t *testing.T) {
 	wantLines(t, statsOutput(t, "-db", path, "-turns", "-names"), "Nick-ada")
 }
 
+func TestStatsHideWordsTypedByPlayers(t *testing.T) {
+	path := statsDB(t, time.Now())
+	change(t, path, `INSERT INTO word_lists (id, title, private) VALUES ('mine', 'Own words', 1)`,
+		`INSERT INTO words (id, list_id, word, hint) VALUES ('m-1', 'mine', 'Our cat', '')`,
+		`UPDATE game_turns SET word_id = 'm-1' WHERE id = 't3'`)
+	wantLines(t, statsOutput(t, "-db", path), "nobody got (own word)")
+	wantLines(t, statsOutput(t, "-db", path, "-names"), "nobody got Our cat")
+}
+
+func TestStatsShowIdleTellers(t *testing.T) {
+	path := statsDB(t, time.Now())
+	db, err := repository.OpenReadOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, err := repository.HasColumn(db, "game_turns", "hinted_at")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !known {
+		wantLines(t, statsOutput(t, "-db", path), "from before skipped turns")
+		change(t, path, `ALTER TABLE game_turns ADD COLUMN hinted_at INT`,
+			`ALTER TABLE game_turns ADD COLUMN end_reason TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE game_turns ADD COLUMN auto_picked INT NOT NULL DEFAULT 0`)
+	}
+	change(t, path, `UPDATE game_turns SET end_reason = 'skipped', ended_at = created_at WHERE id = 't1'`,
+		`UPDATE game_turns SET hinted_at = started_at + 3000000 WHERE id = 't2'`,
+		`UPDATE game_turns SET end_reason = 'idle', auto_picked = 1, ended_at = started_at + 30000000 WHERE id = 't3'`)
+	done, _, _ := strings.Cut(statsOutput(t, "-db", path), "Game left")
+	wantLines(t, done, "never picked 1 (33%): 1 teller skipped",
+		"time to pick median 4.0s, slowest 4.0s",
+		"picked for the teller 1 of 2",
+		"time to the first emoji median 3.0s",
+		"no emoji at all 1 of 2 picked turns (1 ended early, 0 skipped)")
+}
+
+func change(t *testing.T, path string, queries ...string) {
+	t.Helper()
+	db, err := repository.InitSqliteDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, query := range queries {
+		if _, err := db.Exec(query); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+}
+
 func TestStatsCallAFreshGameRunning(t *testing.T) {
 	path := statsDB(t, time.Now().Add(55*time.Minute)) // the last turn was seconds ago
 	wantLines(t, statsOutput(t, "-db", path), " running players 2 (1 left)", "waiting for a pick 1", "abandoned 0 of 2")

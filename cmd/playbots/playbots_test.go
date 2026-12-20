@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -56,11 +57,11 @@ func goodGame() *truth {
 	start := time.Now().Add(-time.Minute)
 	at := func(sec int) time.Time { return start.Add(time.Duration(sec) * time.Second) }
 	return &truth{
-		rounds: 1, finished: at(40), unused: 10,
+		rounds: 1, finished: at(40), words: []string{"w", "x", "y", "z"},
 		players: []player{{id: "a", name: "Ada", active: true}, {id: "b", name: "Bo", active: true}},
 		turns: []turn{
-			{id: "1", teller: "a", wordID: "w", word: "The Matrix", options: []string{"The Matrix", "Heat", "Up"}, created: at(0), started: at(1), ended: at(6)},
-			{id: "2", teller: "b", options: []string{"Heat", "Up", "Speed"}, created: at(10), ended: at(40)},
+			{id: "1", teller: "a", wordID: "w", word: "The Matrix", names: []string{"The Matrix"}, options: []string{"The Matrix", "Heat", "Up"}, optionIDs: []string{"w", "x", "y"}, created: at(0), started: at(1), ended: at(6)},
+			{id: "2", teller: "b", options: []string{"Heat", "Up", "Speed"}, optionIDs: []string{"x", "y", "z"}, created: at(10), ended: at(40)},
 		},
 		messages: []message{{id: "m", turn: "1", player: "b", text: "matrix", created: at(6)}},
 		scores: []score{
@@ -87,7 +88,10 @@ func TestCheckRules(t *testing.T) {
 		"points for a wrong one": func(g *truth) { g.messages[0].text = "heat" },
 		"teller guessed":         func(g *truth) { g.turns[0].teller = "b" },
 		"word not on offer":      func(g *truth) { g.turns[0].options[0] = "Speed" },
-		"word repeated":          func(g *truth) { g.turns[1].wordID, g.turns[1].word = "w", "The Matrix" },
+		"word offered again":     func(g *truth) { g.turns[1].optionIDs[0] = "w" },
+		"word of the last game":  func(g *truth) { g.played = map[string]bool{"y": true} },
+		"skipped after an emoji": func(g *truth) { g.turns[0].endReason, g.turns[0].hinted = "skipped", g.turns[0].started },
+		"idle too early":         func(g *truth) { g.turns[0].endReason, g.turns[0].ended = "idle", g.turns[0].started.Add(3*time.Second) },
 		"ended too early":        func(g *truth) { g.turns = g.turns[:1] },
 		"one turn too many":      func(g *truth) { g.turns = append(g.turns, turn{id: "3", teller: "a"}) },
 		"guessed after the end":  func(g *truth) { g.turns[0].ended = g.messages[0].created.Add(-time.Second) },
@@ -158,7 +162,29 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
 }
 
+// long is for tests that play for half a minute. Playing with the command finds
+// the same and more.
+func long(t *testing.T) {
+	if os.Getenv("PLAYBOTS_LONG") == "" {
+		t.Skip("set PLAYBOTS_LONG=1 to run it")
+	}
+}
+
+func TestBotsPlayAGame(t *testing.T) {
+	t.Parallel()
+	cfg := serveGame(t, func(*http.Response) error { return nil })
+	cfg.players, cfg.maxLatency, cfg.ownWords = 2, time.Second, true
+	var out bytes.Buffer
+	if err := play(t.Context(), cfg, &out); err != nil {
+		t.Fatalf("%v\n%s", err, &out)
+	}
+	if !strings.Contains(out.String(), "1 of 1 games") || !strings.Contains(out.String(), "seed 7") {
+		t.Errorf("summary:\n%s", &out)
+	}
+}
+
 func TestBotsPlayWholeGames(t *testing.T) {
+	long(t)
 	t.Parallel()
 	for name, chaos := range map[string]bool{"calm": false, "chaos": true} {
 		t.Run(name, func(t *testing.T) {
@@ -203,23 +229,27 @@ func TestBotsNoticeBrokenGames(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tamper func(*http.Response) error
 		want   string
+		slow   bool
 	}{
-		"points on the page are wrong": {rewrite(`/leaderboard$`, `(</small> )?\d+</span>`, `99</span>`), "the page ranks"},
-		"letters are uncovered":        {rewrite(`^/game/\w+$`, `<span class="letter is-blank" aria-hidden="true"></span>`, `<span class="letter">x</span>`), "uncovers"},
+		"points on the page are wrong": {rewrite(`/leaderboard$`, `(</small> )?\d+</span>`, `99</span>`), "the page ranks", false},
+		"letters are uncovered":        {rewrite(`^/game/\w+$`, `<span class="letter is-blank" aria-hidden="true"></span>`, `<span class="letter">x</span>`), "uncovers", true},
 		"server error": {func(resp *http.Response) error {
 			if strings.HasSuffix(resp.Request.URL.Path, "/hint") {
 				resp.StatusCode = http.StatusInternalServerError
 			}
 			return nil
-		}, "answered 500"},
+		}, "answered 500", true},
 		"live chat lines get lost": {func(resp *http.Response) error {
 			if strings.HasSuffix(resp.Request.URL.Path, "/sse") {
 				resp.Body = &withoutChat{resp.Body}
 			}
 			return nil
-		}, "is missing"},
+		}, "is missing", true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if tc.slow {
+				long(t)
+			}
 			t.Parallel()
 			cfg := serveGame(t, tc.tamper)
 			cfg.maxLatency = 500 * time.Millisecond
@@ -238,6 +268,18 @@ func (w *withoutChat) Read(p []byte) (int, error) {
 	n, err := w.ReadCloser.Read(p)
 	copy(p, bytes.ReplaceAll(p[:n], []byte("event: msg"), []byte("event: xxx")))
 	return n, err
+}
+
+func TestEveryoneGetsTheSameLetters(t *testing.T) {
+	r := &run{}
+	for _, tc := range []struct {
+		turn, mask string
+		fits       bool
+	}{{"1", "****", true}, {"1", "*e**", true}, {"1", "*e*t", true}, {"1", "*e**", true}, {"1", "**a*", false}, {"2", "**a*", true}} {
+		if other := r.otherLetters(tc.turn, tc.mask); (other == "") != tc.fits {
+			t.Errorf("turn %s, %q: does not fit to %q", tc.turn, tc.mask, other)
+		}
+	}
 }
 
 func TestLettersAllowed(t *testing.T) {
@@ -265,7 +307,7 @@ func TestLeaksAreFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	game := func(word string) *truth {
-		return &truth{turns: []turn{{id: "1", teller: "t", wordID: "w", word: word, started: time.Now()}}}
+		return &truth{turns: []turn{{id: "1", teller: "t", wordID: "w", word: word, names: []string{word}, started: time.Now()}}}
 	}
 	for _, tc := range []struct {
 		word, body string

@@ -24,7 +24,7 @@ func stats(ctx context.Context, out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
 	dbName := fs.String("db", "emojix.db", "sqlite file")
 	turns := fs.Bool("turns", false, "also list every turn")
-	names := fs.Bool("names", false, "show the nicknames of the players")
+	names := fs.Bool("names", false, "show nicknames, and the words players typed for their own games")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func stats(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	defer db.Close()
-	games, err := loadGames(ctx, db)
+	games, err := loadGames(ctx, db, *names)
 	if err != nil {
 		return fmt.Errorf("read %s (is it up to date? see `emojix migrate up`): %w", *dbName, err)
 	}
@@ -56,7 +56,10 @@ func stats(ctx context.Context, out io.Writer, args []string) error {
 	}
 	fmt.Fprintf(out, "All %d games\n", len(games))
 	total.print(out)
-	fmt.Fprintln(out, "\nNot stored, so not shown: when emojis were sent, whether a line was a wrong guess or chat,\nand whether a word was picked by the teller or for them when the time was up.")
+	fmt.Fprintln(out, "\nNot stored, so not shown: whether a line was a wrong guess or chat, and near misses.")
+	if len(games) > 0 && !games[0].idleKnown {
+		fmt.Fprintln(out, "This database is from before skipped turns, so it does not tell when the first emoji came\nand whether a word was picked for the teller.")
+	}
 	return nil
 }
 
@@ -70,6 +73,9 @@ type statTurn struct {
 	created                 time.Time
 	picked                  time.Time // zero: never
 	ended                   time.Time // zero: ran until the time was up, or still runs
+	firstEmoji              time.Time // zero: none, or not stored
+	endReason               string    // why it was cut short: idle, skipped or empty
+	autoPicked              bool      // for a teller who did not choose
 	right                   []time.Duration
 	maybeGuesses            int // wrong guesses or chat while the sender could guess
 	chat                    int // surely chat
@@ -80,6 +86,7 @@ type statGame struct {
 	created, finished time.Time
 	lastSeen          time.Time
 	rounds            int
+	idleKnown         bool // the database has firstEmoji, endReason and autoPicked
 	players           map[string]statPlayer
 	order             []string // player IDs as they joined
 	turns             []*statTurn
@@ -107,6 +114,8 @@ func (g *statGame) abandoned(now time.Time) bool {
 func (g *statGame) whyNotPicked(i int, now time.Time) (why string, stuck bool) {
 	last := i == len(g.turns)-1 && g.finished.IsZero()
 	switch {
+	case g.turns[i].endReason == "skipped":
+		return "teller skipped", true
 	case last && !g.abandoned(now):
 		return "waiting for a pick", false
 	case g.players[g.turns[i].teller].left:
@@ -125,12 +134,14 @@ type tally struct {
 	open                                           int // picked turns still running
 	maybeGuesses, chat                             int
 	unpicked                                       []string // reasons
-	toStart, toPick, toGuess                       []time.Duration
+	idleKnown                                      bool
+	autoPicked, idle, skipped                      int
+	toStart, toPick, toEmoji, toGuess              []time.Duration
 	nobodyGot                                      []string
 }
 
 func (g *statGame) tally(now time.Time) tally {
-	t := tally{games: 1, players: len(g.players), rounds: g.rounds, turns: len(g.turns)}
+	t := tally{games: 1, players: len(g.players), rounds: g.rounds, turns: len(g.turns), idleKnown: g.idleKnown}
 	if g.abandoned(now) {
 		t.abandoned = 1
 	}
@@ -154,8 +165,20 @@ func (g *statGame) tally(now time.Time) tally {
 			continue
 		}
 		t.picked++
-		t.toPick = append(t.toPick, turn.picked.Sub(turn.created))
-		if strings.TrimSpace(turn.board) == "" {
+		if turn.autoPicked {
+			t.autoPicked++ // took all the time there is
+		} else {
+			t.toPick = append(t.toPick, turn.picked.Sub(turn.created))
+		}
+		switch turn.endReason {
+		case "idle":
+			t.idle++
+		case "skipped":
+			t.skipped++
+		}
+		if !turn.firstEmoji.IsZero() {
+			t.toEmoji = append(t.toEmoji, turn.firstEmoji.Sub(turn.picked))
+		} else if strings.TrimSpace(turn.board) == "" {
 			t.noEmoji++
 		}
 		t.right += len(turn.right)
@@ -186,6 +209,11 @@ func (t *tally) add(o tally) {
 	t.noEmoji += o.noEmoji
 	t.solved += o.solved
 	t.right += o.right
+	t.idleKnown = t.idleKnown || o.idleKnown
+	t.autoPicked += o.autoPicked
+	t.idle += o.idle
+	t.skipped += o.skipped
+	t.toEmoji = append(t.toEmoji, o.toEmoji...)
 	t.maybeGuesses += o.maybeGuesses
 	t.chat += o.chat
 	t.unpicked = append(t.unpicked, o.unpicked...)
@@ -227,7 +255,13 @@ func (t *tally) print(out io.Writer) {
 	}
 	if t.picked > 0 {
 		line("time to pick", "%s", spread(t.toPick))
-		line("no emoji on the board", "%d of %d picked turns", t.noEmoji, t.picked)
+		if t.idleKnown {
+			line("picked for the teller", "%d of %d", t.autoPicked, t.picked)
+			line("time to the first emoji", "%s", spread(t.toEmoji))
+			line("no emoji at all", "%d of %d picked turns (%d ended early, %d skipped)", t.noEmoji, t.picked, t.idle, t.skipped)
+		} else {
+			line("no emoji on the board", "%d of %d picked turns", t.noEmoji, t.picked)
+		}
 		solved := fmt.Sprintf("%d of %d picked turns (%s)", t.solved, t.picked, percent(t.solved, t.picked))
 		if t.open > 0 {
 			solved += fmt.Sprintf(", %d still running", t.open)
@@ -304,8 +338,24 @@ func countEach(items []string, format string) []string {
 }
 
 // loadGames reads everything in one transaction, so the numbers fit together
-// while a server keeps writing.
-func loadGames(ctx context.Context, db *sql.DB) ([]*statGame, error) {
+// while a server keeps writing. Words that players typed themselves may be about
+// them, so they are left out unless ownWords is set.
+func loadGames(ctx context.Context, db *sql.DB, ownWords bool) ([]*statGame, error) {
+	// Someone may look at a database that was not migrated yet.
+	idleKnown, err := repository.HasColumn(db, "game_turns", "hinted_at")
+	if err != nil {
+		return nil, err
+	}
+	word, idle := "w.word", "NULL, '', 0"
+	if idleKnown {
+		idle = "t.hinted_at, t.end_reason, t.auto_picked"
+	}
+	if typed, err := repository.HasColumn(db, "word_lists", "private"); err != nil {
+		return nil, err
+	} else if typed && !ownWords {
+		word = "CASE WHEN l.private THEN '(own word)' ELSE w.word END"
+	}
+
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -327,7 +377,7 @@ func loadGames(ctx context.Context, db *sql.DB) ([]*statGame, error) {
 
 	games, byID := []*statGame{}, map[string]*statGame{}
 	err = each(`SELECT id, rounds, created_at, finished_at FROM games ORDER BY created_at, rowid`, func(rows *sql.Rows) error {
-		g := &statGame{players: map[string]statPlayer{}}
+		g := &statGame{idleKnown: idleKnown, players: map[string]statPlayer{}}
 		var created int64
 		var finished sql.NullInt64
 		if err := rows.Scan(&g.id, &g.rounds, &created, &finished); err != nil {
@@ -361,16 +411,17 @@ func loadGames(ctx context.Context, db *sql.DB) ([]*statGame, error) {
 	}
 
 	turns := map[string]*statTurn{}
-	err = each(`SELECT t.id, t.game_id, t.teller_id, COALESCE(w.word, ''), t.emoji_hint, t.created_at, t.started_at, t.ended_at
-		FROM game_turns t LEFT JOIN words w ON w.id = t.word_id ORDER BY t.created_at, t.rowid`, func(rows *sql.Rows) error {
+	err = each(`SELECT t.id, t.game_id, t.teller_id, COALESCE(`+word+`, ''), t.emoji_hint, t.created_at, t.started_at, t.ended_at, `+idle+`
+		FROM game_turns t LEFT JOIN words w ON w.id = t.word_id LEFT JOIN word_lists l ON l.id = w.list_id ORDER BY t.created_at, t.rowid`, func(rows *sql.Rows) error {
 		t := &statTurn{}
 		var gameID string
 		var created int64
-		var picked, ended sql.NullInt64
-		if err := rows.Scan(&t.id, &gameID, &t.teller, &t.word, &t.board, &created, &picked, &ended); err != nil {
+		var picked, ended, hinted sql.NullInt64
+		if err := rows.Scan(&t.id, &gameID, &t.teller, &t.word, &t.board, &created, &picked, &ended, &hinted, &t.endReason, &t.autoPicked); err != nil {
 			return err
 		}
 		t.created, t.picked, t.ended = time.UnixMicro(created), optionalTime(picked), optionalTime(ended)
+		t.firstEmoji = optionalTime(hinted)
 		g := byID[gameID]
 		g.turns, turns[t.id] = append(g.turns, t), t
 		g.seen(t.created)

@@ -37,6 +37,7 @@ type config struct {
 	players, games, rounds int
 	seed                   uint64
 	chaos, keepGoing       bool
+	ownWords               bool
 	maxLatency, think      time.Duration
 	ignore                 *regexp.Regexp // nil: nothing
 }
@@ -62,6 +63,7 @@ func mainWith(ctx context.Context, args []string, out io.Writer) error {
 	fs.IntVar(&cfg.rounds, "rounds", 0, "rounds per game (default: what the lobby suggests)")
 	fs.Uint64Var(&cfg.seed, "seed", 0, "repeat the choices of an earlier run (default: random)")
 	fs.BoolVar(&cfg.chaos, "chaos", false, "also lose connections, reload, tap twice and join late")
+	fs.BoolVar(&cfg.ownWords, "own-words", false, "play with words the host types, instead of a random list")
 	fs.BoolVar(&cfg.keepGoing, "keep-going", false, "play on after a broken rule and list them all at the end")
 	fs.Func("ignore", "only count problems that match this `regexp`, for a bug that is known already", func(s string) (err error) {
 		cfg.ignore, err = regexp.Compile(s)
@@ -104,6 +106,8 @@ type run struct {
 	in                 chan struct{} // closed once everyone who is on time sits in the game
 	turnTime, pickTime time.Duration
 	broken             []string
+	masksOf            string   // the turn that masks belong to
+	masks              []string // how players saw its word
 	counts             map[string]int
 	latencies          map[string][]time.Duration
 }
@@ -247,13 +251,27 @@ func (r *run) loadEmojis() error {
 	return nil
 }
 
+// ownWords is what the host types as their own list. It is as short as allowed,
+// so that the words come around again.
+var ownWords = []string{
+	"Grandma's soup", "Our cat", "Beach holiday", "Şemsiye", "Çay bahçesi",
+	"Uncle Bob's old car", "Pizza", "The big storm", "Çocuk parkı", "Football match",
+}
+
 func (r *run) createGame(lobby *node) (*page, error) {
 	host := r.bots[0]
 	for _, n := range lobby.all(func(n *node) bool { return n.tag == "form" && n.attr["action"] == "/game/new" }) {
 		f := readForm(n)
 		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "list-id" }) {
 			options := sel.all(func(n *node) bool { return n.tag == "option" })
-			f.values.Set("list-id", options[host.upTo(len(options)-1)].attr["value"])
+			list := options[host.upTo(len(options)-1)].attr["value"]
+			f.values.Del("own-words") // the page turns the field off
+			if r.cfg.ownWords || list == "own" {
+				list = "own"
+				f.values.Set("own-words", strings.Join(ownWords, "\n"))
+			}
+			f.values.Set("list-id", list)
+			fmt.Fprintf(r.out, "words: %s\n", list)
 		}
 		if r.cfg.rounds > 0 {
 			f.values.Set("rounds", strconv.Itoa(r.cfg.rounds))

@@ -96,10 +96,42 @@ func (b *bot) pick(p *page) {
 		b.r.count("picks left out")
 		return // looks away: the time runs out
 	}
+	if p.skip != nil && b.chance(0.08) {
+		b.skip(p)
+		return
+	}
 	b.press(p, p.picks[b.upTo(len(p.picks)-1)], true)
 }
 
+// skip gives up the turn.
+func (b *bot) skip(p *page) {
+	b.r.count("turns skipped")
+	turnID := p.skip.values.Get("turn-id")
+	b.press(p, p.skip, true)
+	t, err := b.r.truth(p.gameID)
+	if err != nil {
+		return
+	}
+	turnTime, pickTime := b.r.times()
+	phase, _, known := t.phase(pickTime, turnTime, time.Now())
+	if u := t.latest(); u.id == turnID && u.hinted.IsZero() && known && (phase == phasePicking || phase == phasePlaying) {
+		b.r.fail(b, "skipped the turn, but it goes on")
+	}
+}
+
 func (b *bot) tell(turnID string) {
+	if p, _ := b.onScreen(turnID); p != nil && p.skip != nil {
+		switch {
+		case b.chance(0.08):
+			if b.think() {
+				b.skip(p)
+			}
+			return
+		case b.chance(0.08):
+			b.r.count("idle tellers")
+			return // the turn has to end by itself
+		}
+	}
 	for range 1 + b.upTo(5) {
 		if !b.think() {
 			return
@@ -163,7 +195,8 @@ func (b *bot) chatAlong(turnID string) {
 		}
 		if b.chance(0.2) && t.latest().word != "" && !t.solved(turnID, b.userID) {
 			b.r.count("answers blurted out in the chat")
-			text += " " + t.latest().word // the server must keep this from the others
+			names := t.latest().names
+			text += " " + names[b.upTo(len(names)-1)] // the server must keep this from the others
 			_, _ = b.post(p, "chat", p.say, text)
 			continue
 		}
@@ -294,7 +327,10 @@ func (b *bot) guessRight(p *page, turnID string) {
 	if err != nil || before.latest().id != turnID {
 		return
 	}
-	answer := before.latest().word
+	answer, names := before.latest().word, before.latest().names
+	if b.chance(0.3) {
+		answer = names[b.upTo(len(names)-1)]
+	}
 	text := []string{answer, strings.ToLower(answer), strings.ToUpper(answer)}[b.upTo(2)]
 
 	var taps sync.WaitGroup
@@ -332,7 +368,7 @@ func (b *bot) guessRight(p *page, turnID string) {
 		if i := slices.IndexFunc(p.regions, func(r region) bool { return r.whole }); i >= 0 {
 			b.redraw(p, p.regions[i].url) // from now on the box is for chat
 		}
-		b.checkWord(p.gameID, turnID, answer)
+		b.checkWord(p.gameID, turnID, before.latest().word)
 	case before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime):
 		b.r.fail(b, "the right guess %q was not accepted (status %d)", text, results[0].status)
 	}

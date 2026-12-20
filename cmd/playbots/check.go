@@ -24,7 +24,12 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 			b.r.fail(b, "%s uncovers %q of the word %q, %d letters are allowed by now", where, s.mask, u.word, allowed)
 		} else if n > 0 && !right {
 			b.r.fail(b, "%s shows %q for the word %q", where, s.mask, u.word)
+		} else if other := b.r.otherLetters(u.id, s.mask); other != "" {
+			b.r.fail(b, "%s uncovers %q, another player got %q: everyone should get the same letters", where, s.mask, other)
 		}
+	}
+	if slices.ContainsFunc(t.turns[:len(t.turns)-1], func(old turn) bool { return old.wordID == t.latest().wordID }) {
+		return // the word came around again, so the older chat may well have it
 	}
 	all := plain(body)
 	for _, secret := range secrets {
@@ -45,6 +50,38 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 			b.r.fail(b, "%s contains %q before the player solved it", where, secret)
 		}
 	}
+}
+
+// otherLetters returns a mask that a player saw in the same turn and that does
+// not fit: as letters only get added, one of two masks has all of the other.
+func (r *run) otherLetters(turnID, mask string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.masksOf != turnID {
+		r.masksOf, r.masks = turnID, nil
+	}
+	if slices.Contains(r.masks, mask) {
+		return ""
+	}
+	for _, other := range r.masks {
+		if !hasLettersOf(mask, other) && !hasLettersOf(other, mask) {
+			return other
+		}
+	}
+	r.masks = append(r.masks, mask)
+	return ""
+}
+
+func hasLettersOf(mask, other string) bool {
+	a, b := []rune(mask), []rune(other)
+	for i := range b {
+		if unicode.IsLetter(b[i]) || unicode.IsNumber(b[i]) {
+			if i >= len(a) || a[i] != b[i] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // checkPlaces compares a ranking with the stored points. If they changed while
@@ -125,6 +162,9 @@ func (a *auditor) tick() {
 	}
 
 	old := now.Add(-r.cfg.maxLatency)
+	if u := t.latest(); t.idle && known && phase == phasePlaying && u.hinted.IsZero() && u.started.Add(idleAfter(turnTime)).Before(old) {
+		r.fail(nil, "the turn goes on %v after the pick without any emoji", now.Sub(u.started).Round(10*time.Millisecond))
+	}
 	for _, b := range r.bots {
 		b.audit(func(p *page, onlineSince time.Time) string {
 			if p.gameID != id {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 	"unicode"
@@ -25,6 +26,9 @@ func guessPoints(left, turn time.Duration) int {
 
 const pointsForTeller = 5
 
+// idleAfter is how long the teller may take for the first emoji.
+func idleAfter(turnTime time.Duration) time.Duration { return turnTime * 3 / 8 }
+
 // lateGuess allows for the moment between the server looking at the clock and
 // storing the guess.
 const lateGuess = 200 * time.Millisecond
@@ -32,7 +36,10 @@ const lateGuess = 200 * time.Millisecond
 // checkRules looks for broken rules in a stored game. turnTime is how long a
 // turn lasts; 0 skips what depends on it.
 func checkRules(t *truth, turnTime time.Duration) error {
-	turns, used := map[string]turn{}, map[string]bool{}
+	turns, played := map[string]turn{}, maps.Clone(t.played)
+	if played == nil {
+		played = map[string]bool{}
+	}
 	told := map[string]int{}
 	for i, u := range t.turns {
 		turns[u.id] = u
@@ -40,13 +47,24 @@ func checkRules(t *truth, turnTime time.Duration) error {
 		if _, ok := t.player(u.teller); !ok {
 			return fmt.Errorf("turn %d has a teller who is not in the game", i+1)
 		}
+		// Words come around again, but only once all the others were played.
+		if slices.ContainsFunc(u.optionIDs, func(id string) bool { return played[id] }) {
+			for _, word := range t.words {
+				if !played[word] && !slices.Contains(u.optionIDs, word) {
+					return fmt.Errorf("turn %d offers a word again (%q), but the word %s was not played yet", i+1, u.options, word)
+				}
+			}
+		}
+		if u.endReason != "" && !u.hinted.IsZero() {
+			return fmt.Errorf("turn %d was ended as %q, but the teller had sent an emoji", i+1, u.endReason)
+		}
+		if u.endReason == "idle" && turnTime > 0 && u.ended.Before(u.started.Add(idleAfter(turnTime))) {
+			return fmt.Errorf("turn %d was ended as idle after %v of %v, too early", i+1, u.ended.Sub(u.started), turnTime)
+		}
 		if u.wordID == "" {
 			continue
 		}
-		if used[u.wordID] {
-			return fmt.Errorf("turn %d repeats the word %q", i+1, u.word)
-		}
-		used[u.wordID] = true
+		played[u.wordID] = true
 		if !slices.Contains(u.options, u.word) {
 			return fmt.Errorf("turn %d plays %q, which was not on offer", i+1, u.word)
 		}
@@ -76,7 +94,7 @@ func checkRules(t *truth, turnTime time.Duration) error {
 		if s.player == u.teller {
 			return fmt.Errorf("%s got points for guessing the word %q they told", who.name, u.word)
 		}
-		if !usecase.AnswerMatches(m.text, u.word) {
+		if !slices.ContainsFunc(u.names, func(name string) bool { return usecase.AnswerMatches(m.text, name) }) {
 			return fmt.Errorf("%s got %d points for %q, the word was %q", who.name, s.points, m.text, u.word)
 		}
 		if guessers[s.turn+s.player] {
@@ -112,7 +130,7 @@ func checkRules(t *truth, turnTime time.Duration) error {
 			return fmt.Errorf("%s told %d times in a game of %d rounds", p.name, told[p.id], t.rounds)
 		}
 		// 10 seats: a game where players come and go ends after that many turns a round.
-		if p.active && told[p.id]+p.missed < t.rounds && t.unused > 0 && len(t.turns) < 10*t.rounds {
+		if p.active && told[p.id]+p.missed < t.rounds && len(t.turns) < 10*t.rounds {
 			return fmt.Errorf("the game ended after %d turns, but %s told only %d times in %d rounds (joined after %d)", len(t.turns), p.name, told[p.id], t.rounds, p.missed)
 		}
 	}
@@ -121,7 +139,7 @@ func checkRules(t *truth, turnTime time.Duration) error {
 
 // checkFullGame is for a game everyone played from start to end.
 func checkFullGame(t *truth) error {
-	if want := len(t.players) * t.rounds; len(t.turns) != want && t.unused > 0 {
+	if want := len(t.players) * t.rounds; len(t.turns) != want {
 		return fmt.Errorf("the game had %d turns, expected %d (%d players, %d rounds)", len(t.turns), want, len(t.players), t.rounds)
 	}
 	return nil
@@ -138,7 +156,7 @@ func (t *truth) secrets(playerID string, turnTime time.Duration, now time.Time) 
 	case t.solved(u.id, playerID) || turnTime == 0 || now.After(u.started.Add(turnTime)):
 		return nil
 	default:
-		return []string{u.word}
+		return u.names
 	}
 }
 

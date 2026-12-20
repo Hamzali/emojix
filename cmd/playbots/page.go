@@ -177,6 +177,7 @@ type screen struct {
 	hints    []string
 	picks    []*form
 	start    *form // waiting room
+	skip     *form // gives up the turn, until the first emoji
 	again    *form
 	next     string // link to the rematch
 	say      string // where to post what is typed
@@ -210,6 +211,8 @@ func readScreen(root *node, gameID string) (screen, error) {
 			}
 		case "/game/" + gameID + "/pick":
 			s.picks = append(s.picks, f)
+		case "/game/" + gameID + "/skip":
+			s.skip = f
 		case "/game/" + gameID + "/again":
 			s.again = f
 		case "/game/" + gameID + "/guess", "/game/" + gameID + "/message":

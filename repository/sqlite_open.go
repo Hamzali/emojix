@@ -19,6 +19,14 @@ func sqliteDSN(fileName string) string {
 	return "file:" + url.PathEscape(fileName) + "?" + params.Encode()
 }
 
+// HasColumn reports whether table has column, for tools that also read databases
+// from before or after the latest migration.
+func HasColumn(db *sql.DB, table, column string) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&n)
+	return n > 0, err
+}
+
 // OpenReadOnly opens an existing database for looking only, also while a server
 // is using it. It fails if there is no such file.
 func OpenReadOnly(fileName string) (*sql.DB, error) {

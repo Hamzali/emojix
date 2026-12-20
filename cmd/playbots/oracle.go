@@ -18,6 +18,7 @@ import (
 type oracle struct {
 	mu      sync.Mutex
 	db      *sql.DB
+	idle    bool  // turns end early without an emoji
 	version int64 // changes whenever the server commits something
 	cache   map[string]*truth
 }
@@ -30,9 +31,14 @@ type player struct {
 
 type turn struct {
 	id, teller, wordID, word string
-	options                  []string // the words on offer
+	names                    []string // of the word: every right answer
+	options, optionIDs       []string // the words on offer
 	hints                    []string
 	created, started, ended  time.Time
+
+	hinted     time.Time // first emoji
+	endReason  string    // "idle", "skipped" or empty
+	autoPicked bool
 }
 
 type message struct {
@@ -55,8 +61,10 @@ type truth struct {
 	turns      []turn
 	messages   []message
 	scores     []score
-	unused     int    // words left
-	boardState string // equal for equal players and scores
+	words      []string        // IDs of what can be played
+	played     map[string]bool // IDs of the words of the games this one is a rematch of
+	idle       bool            // see oracle
+	boardState string          // equal for equal players and scores
 }
 
 func openOracle(file string) (*oracle, error) {
@@ -65,7 +73,11 @@ func openOracle(file string) (*oracle, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // data_version only means something within one connection
-	return &oracle{db: db, cache: map[string]*truth{}}, nil
+	idle, err := repository.HasColumn(db, "game_turns", "hinted_at")
+	if err != nil {
+		return nil, err
+	}
+	return &oracle{db: db, idle: idle, cache: map[string]*truth{}}, nil
 }
 
 var errNoSuchGame = errors.New("the game is not in this database: is -db the file the server uses?")
@@ -99,7 +111,7 @@ func (o *oracle) read(id string) (*truth, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	t := &truth{}
+	t := &truth{idle: o.idle, played: map[string]bool{}}
 	var listID string
 	var finished sql.NullInt64
 	err = tx.QueryRow(`SELECT list_id, rounds, finished_at, COALESCE(next_game_id, '') FROM games WHERE id = ?`, id).
@@ -134,14 +146,22 @@ func (o *oracle) read(id string) (*truth, error) {
 		defer func() { t.players = append(t.players, p) }()
 		return rows.Scan(&p.id, &p.name, &p.active, &p.missed)
 	}, id)
-	each(`SELECT t.id, t.teller_id, COALESCE(t.word_id, ''), COALESCE(w.word, ''), a.word, b.word, c.word, t.emoji_hint, t.created_at, t.started_at, t.ended_at
+	idleColumns := `NULL, '', 0`
+	if o.idle {
+		idleColumns = `t.hinted_at, t.end_reason, t.auto_picked`
+	}
+	each(`SELECT t.id, t.teller_id, COALESCE(t.word_id, ''), COALESCE(w.word, ''), COALESCE(w.alternatives, ''), a.word, b.word, c.word,
+		t.option_a, t.option_b, t.option_c, t.emoji_hint, t.created_at, t.started_at, t.ended_at, `+idleColumns+`
 		FROM game_turns t LEFT JOIN words w ON w.id = t.word_id
 		JOIN words a ON a.id = t.option_a JOIN words b ON b.id = t.option_b JOIN words c ON c.id = t.option_c
 		WHERE t.game_id = ? ORDER BY t.created_at, t.rowid`, func(rows *sql.Rows) error {
-		u := turn{options: make([]string, 3)}
-		var hints string
-		var created, started, ended sql.NullInt64
-		err := rows.Scan(&u.id, &u.teller, &u.wordID, &u.word, &u.options[0], &u.options[1], &u.options[2], &hints, &created, &started, &ended)
+		u := turn{options: make([]string, 3), optionIDs: make([]string, 3)}
+		var hints, alternatives string
+		var created, started, ended, hinted sql.NullInt64
+		err := rows.Scan(&u.id, &u.teller, &u.wordID, &u.word, &alternatives, &u.options[0], &u.options[1], &u.options[2],
+			&u.optionIDs[0], &u.optionIDs[1], &u.optionIDs[2], &hints, &created, &started, &ended, &hinted, &u.endReason, &u.autoPicked)
+		u.names = append([]string{u.word}, strings.FieldsFunc(alternatives, func(r rune) bool { return r == '|' })...)
+		u.hinted = storedTime(hinted)
 		u.hints = strings.Fields(hints)
 		u.created, u.started, u.ended = storedTime(created), storedTime(started), storedTime(ended)
 		t.turns = append(t.turns, u)
@@ -163,8 +183,20 @@ func (o *oracle) read(id string) (*truth, error) {
 		t.scores = append(t.scores, s)
 		return err
 	}, id)
-	each(`SELECT COUNT(*) FROM words WHERE list_id = ? AND id NOT IN (SELECT word_id FROM game_turns WHERE game_id = ? AND word_id IS NOT NULL)`,
-		func(rows *sql.Rows) error { return rows.Scan(&t.unused) }, listID, id)
+	each(`SELECT id FROM words WHERE retired = 0 AND list_id IN (SELECT id FROM word_lists WHERE id = ? OR mix_id = ?)`, func(rows *sql.Rows) error {
+		var word string
+		err := rows.Scan(&word)
+		t.words = append(t.words, word)
+		return err
+	}, listID, listID)
+	each(`WITH RECURSIVE earlier(id) AS (
+			SELECT id FROM games WHERE next_game_id = ? UNION SELECT g.id FROM games g JOIN earlier ON g.next_game_id = earlier.id
+		) SELECT word_id FROM game_turns WHERE word_id IS NOT NULL AND game_id IN (SELECT id FROM earlier)`, func(rows *sql.Rows) error {
+		var word string
+		err := rows.Scan(&word)
+		t.played[word] = true
+		return err
+	}, id)
 	t.boardState = fmt.Sprint(t.players, len(t.scores))
 	return t, err
 }
