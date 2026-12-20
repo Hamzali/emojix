@@ -100,7 +100,7 @@ func TestRenderEveryTemplate(t *testing.T) {
 		},
 		{
 			name:     "renderGamePageInPlaceTurnRefresh",
-			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain"`,
+			contains: `hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body"`,
 			render: func(buf *bytes.Buffer) error {
 				return view.renderGamePage(buf, GamePageViewParam{GameID: "game-1"})
 			},
@@ -225,13 +225,40 @@ func TestRenderGamePageStatusChromeDetails(t *testing.T) {
 	}
 }
 
-// A half-typed guess survives a page refresh but must not reach the next turn.
-func TestRenderGamePage_GuessBoxBelongsToTheTurn(t *testing.T) {
-	var buf bytes.Buffer
-	if err := NewHTMLView().renderGamePage(&buf, GamePageViewParam{GameID: "g", TurnID: "turn-7"}); err != nil {
-		t.Fatal(err)
+// There is one box: for guesses while there is something to guess, else for chat.
+func TestRenderGamePage_OneBox(t *testing.T) {
+	me := func(guessed bool) []model.LeaderboardEntry {
+		return []model.LeaderboardEntry{{Nickname: "Ann", Me: true, GuessedWord: guessed}}
 	}
-	if !strings.Contains(buf.String(), `id="guess-field-turn-7" hx-preserve`) {
-		t.Error("guess box is not preserved per turn")
+	for name, tc := range map[string]struct {
+		page GamePageViewParam
+		box  string // where its lines go, empty: no box
+	}{
+		"guessing":     {GamePageViewParam{TurnID: "t", WordCount: 2, Leaderboard: me(false)}, "guess"},
+		"solved":       {GamePageViewParam{TurnID: "t", Leaderboard: me(true)}, "message"},
+		"waiting":      {GamePageViewParam{WaitingForPlayers: true}, "message"},
+		"picking":      {GamePageViewParam{TurnID: "t", AwaitingPick: true, Leaderboard: me(false)}, "message"},
+		"between":      {GamePageViewParam{TurnID: "t", TurnEnded: true, Leaderboard: me(false)}, "message"},
+		"final screen": {GamePageViewParam{Finished: true}, "message"},
+		"telling":      {GamePageViewParam{TurnID: "t", IsTeller: true}, ""},
+	} {
+		tc.page.GameID = "g"
+		var b strings.Builder
+		if err := NewHTMLView().renderGamePage(&b, tc.page); err != nil {
+			t.Fatal(err)
+		}
+		boxes := strings.Count(b.String(), `name="content"`)
+		if tc.box == "" {
+			if boxes != 0 {
+				t.Errorf("%s: %d boxes, want none", name, boxes)
+			}
+			continue
+		}
+		if boxes != 1 || !strings.Contains(b.String(), `hx-post="/game/g/`+tc.box+`"`) {
+			t.Errorf("%s: %d boxes, want one for a %s", name, boxes, tc.box)
+		}
+		if got := strings.Contains(b.String(), "You got it."); got != (name == "solved") {
+			t.Errorf("%s: says they got it: %v", name, got)
+		}
 	}
 }

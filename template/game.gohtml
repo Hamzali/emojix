@@ -11,6 +11,9 @@
   {{ end }}
 
   {{ $telling := and .IsTeller (not .AwaitingPick) (not .TurnEnded) }}
+  {{/* TurnID is empty while there is no turn. */}}
+  {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
+  {{ $guessing := and $playing (not .IsTeller) (not $hasGuessed) }}
 
   <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
@@ -37,7 +40,7 @@
       <section
         class="players"
         hx-get="/game/{{ .GameID }}/leaderboard"
-        hx-trigger="sse:left,sse:join,sse:guessed,sse:msg,sse:profile,guessed from:body"
+        hx-trigger="sse:left,sse:join,sse:guessed,sse:msg,sse:profile"
       >
         {{ template "leaderboard" . }}
       </section>
@@ -151,9 +154,11 @@
           </div>
 
           <div
-            class="word-display"
+            class="word-display{{ if $guessing }} is-guessing{{ end }}"
+            {{ if $guessing }}
             hx-get="/game/{{ .GameID }}/word"
-            hx-trigger="guessed from:body"
+            hx-trigger="sse:letters"
+            {{ end }}
             aria-label="Word"
           >
             {{ template "game-word" . }}
@@ -162,35 +167,8 @@
             <p class="word-meta">{{ .LetterCount }} letter{{ if ne .LetterCount 1 }}s{{ end }} · {{ .WordCount }} word{{ if ne .WordCount 1 }}s{{ end }}</p>
           {{ end }}
 
-          {{ if .IsTeller }}
-          {{ else if $hasGuessed }}
+          {{ if and $hasGuessed (not .IsTeller) }}
             <p class="guessed-note">You got it.</p>
-          {{ else }}
-            <form
-              class="guess-form"
-              hx-post="/game/{{ .GameID }}/guess"
-              hx-target="#messages"
-              hx-swap="beforeend"
-              hx-trigger="send"
-              novalidate
-            >
-              <label class="sr-only" for="guess-input">Your guess</label>
-              {{/* Survives a page refresh, but only within the same turn. */}}
-              <div class="guess-field" id="guess-field-{{ .TurnID }}" hx-preserve>
-                <input
-                  type="text"
-                  id="guess-input"
-                  name="content"
-                  placeholder="Type your guess"
-                  maxlength="200"
-                  required
-                  autocomplete="off"
-                  autofocus
-                />
-              </div>
-              <button type="submit" class="btn-primary">Guess</button>
-              <span class="guess-flash" aria-live="polite" hidden></span>
-            </form>
           {{ end }}
         {{ end }}
       </section>
@@ -222,43 +200,46 @@
             <p class="picker-status" role="status"></p>
           </div>
         {{ end }}
+        {{ if not (or .IsTeller .Spectator) }}
+          {{/* The one box to type in. While guessing every line is a guess, otherwise
+               it is chat. The script below sends the lines. */}}
+          <form
+            class="say-form"
+            hx-post="/game/{{ .GameID }}/{{ if $guessing }}guess{{ else }}message{{ end }}"
+            hx-target="#messages"
+            hx-swap="afterbegin"
+            hx-trigger="send"
+            data-placeholder="{{ if $guessing }}Type your guess{{ else }}Say something{{ end }}"
+            data-turn="{{ if $playing }}{{ .TurnID }}{{ end }}"
+            {{ if $guessing }}data-words="{{ .WordCount }}"{{ end }}
+            novalidate
+          >
+            <label class="sr-only" for="say-input">{{ if $guessing }}Your guess{{ else }}Message{{ end }}</label>
+            <input
+              type="text"
+              id="say-input"
+              hx-preserve
+              name="content"
+              placeholder="{{ if $guessing }}Type your guess{{ else }}Say something{{ end }}"
+              maxlength="200"
+              required
+              autocomplete="off"
+              enterkeyhint="send"
+            />
+            <button type="submit" class="{{ if $guessing }}btn-primary{{ else }}btn-chat{{ end }}">{{ if $guessing }}Guess{{ else }}Send{{ end }}</button>
+            <span class="guess-flash" aria-live="polite" hidden></span>
+          </form>
+        {{ end }}
         <div
           id="messages"
           class="messages"
           sse-swap="msg"
-          hx-swap="beforeend"
+          hx-swap="afterbegin"
         >
-          {{ range .Messages }}
+          {{ range .NewestFirst }}
             {{ template "game-msg" . }}
           {{ end }}
         </div>
-        {{ if not (or .IsTeller .Spectator) }}
-          <div class="chat-compose">
-            <form
-              class="chat-form"
-              hx-post="/game/{{ .GameID }}/message"
-              hx-target="#messages"
-              hx-swap="beforeend"
-              hx-trigger="send"
-              novalidate
-            >
-              <label class="sr-only" for="chat-input">Message</label>
-              <textarea
-                id="chat-input"
-                hx-preserve
-                name="content"
-                placeholder="Say something"
-                rows="1"
-                maxlength="200"
-                required
-                autocomplete="off"
-                enterkeyhint="send"
-              ></textarea>
-              <button type="submit" class="btn-chat">Send</button>
-              <span class="guess-flash" aria-live="polite" hidden></span>
-            </form>
-          </div>
-        {{ end }}
       </section>
     </div>
 
@@ -266,7 +247,7 @@
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"
@@ -355,29 +336,6 @@
           }
         }
 
-        root.addEventListener("htmx:afterSwap", (e) => {
-          // Live events swap without a target.
-          if (!e.detail.target?.classList.contains("word-display")) return;
-          if (e.detail.target.querySelector(".is-blank")) return;
-          const form = root.querySelector(".guess-form");
-          if (!form) return;
-          const note = document.createElement("p");
-          note.className = "guessed-note";
-          note.textContent = "You got it.";
-          form.replaceWith(note);
-        });
-
-        const messages = root.querySelector("#messages");
-        if (messages) {
-          const scrollBottom = () => {
-            messages.scrollTop = messages.scrollHeight;
-          };
-          scrollBottom();
-          root.addEventListener("htmx:afterSettle", (e) => {
-            if (e.detail && e.detail.target === messages) scrollBottom();
-          });
-        }
-
       })();
 
       // Body-level once: survives HTMX .root swaps (inline root scripts do not re-run).
@@ -393,6 +351,7 @@
           const flash = form.querySelector(".guess-flash");
           if (!flash) return;
           flash.hidden = false;
+          flash.classList.remove("is-close");
           flash.textContent = text;
           clearTimeout(flash._t);
           flash._t = setTimeout(() => hideFlash(form), ms);
@@ -405,11 +364,19 @@
         };
         // Sending again makes the old note outdated. Lines do this in submit below.
         document.body.addEventListener("htmx:beforeRequest", (e) => {
-          if (!e.target.matches(lineForms)) hideFlash(e.target);
+          if (!e.target.matches(".say-form")) hideFlash(e.target);
         });
         document.body.addEventListener("wrongguess", (e) => {
           // A refusal of the guess before this one is still to be read.
           if (e.target.querySelector(".guess-flash")?.hidden) showFlash(e.target, "Nope", 1200);
+        });
+        document.body.addEventListener("closeguess", (e) => {
+          showFlash(e.target, "So close!", 4000);
+          e.target.querySelector(".guess-flash").classList.add("is-close");
+        });
+        document.body.addEventListener("notaguess", (e) => {
+          const n = e.target.dataset.words;
+          showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000);
         });
         document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
         htmx.config.timeout = 10000;
@@ -420,32 +387,27 @@
           if (e.detail.xhr.status >= 500) unreachable(e);
         });
 
-        document.body.addEventListener("keydown", (e) => {
-          if (e.target.id !== "chat-input" || e.key !== "Enter" || e.shiftKey) return;
-          if (e.isComposing || e.keyCode === 229) return; // confirms a word in an input method
-          e.preventDefault();
-          if (!e.repeat) e.target.form.requestSubmit();
-        });
-
         // Guesses and chat lines. The box empties right away, so that the next line
         // can be typed and sent before the answer is here. Lines go out one after the
         // other; one that was not accepted comes back. The page may redraw meanwhile,
         // so this looks up the current form every time.
-        const lineForms = ".guess-form, .chat-form";
-        const outboxes = {};
-        const outboxOf = (id) => (outboxes[id] ??= { waiting: [], sending: null, lost: [] });
-        // The parent of the guess box names the turn: no guess may slip into the next one.
-        const boxFor = (line) => {
-          const box = document.getElementById(line.boxID);
-          return box?.parentElement.id === line.parentID ? box : null;
+        const sayForm = () => document.querySelector(".say-form");
+        const outbox = { waiting: [], sending: null, lost: [] };
+        // The turn that text is a guess for, or "" if it is chat, by the same count
+        // of words as on the server. No guess may slip into the next turn.
+        const guessedIn = (form, text) => {
+          const count = text.trim().replace(/^(the|an?)\s+/i, "").split(/\s+/).length;
+          return count <= Number(form.dataset.words ?? 0) ? form.dataset.turn : "";
         };
-        const sendNext = (outbox) => {
+        const outdated = (turn) => turn && turn !== sayForm()?.dataset.turn;
+        const sendNext = () => {
           while (!outbox.sending && outbox.waiting.length) {
             const line = outbox.waiting.shift();
-            const box = boxFor(line);
-            if (!box) continue;
+            const form = sayForm();
+            if (!form || outdated(line.turn)) continue;
             outbox.sending = line;
-            htmx.trigger(box.form, "send");
+            // Solved: wait for the redraw, which brings the box for chat.
+            if (!form.dataset.solved) htmx.trigger(form, "send");
             if (line.sent) return;
             // htmx connects a redrawn form a moment after showing it, see htmx:load.
             outbox.sending = null;
@@ -453,47 +415,77 @@
             return;
           }
         };
-        document.body.addEventListener("htmx:load", () => Object.values(outboxes).forEach(sendNext));
-        const giveBack = (outbox, line) => {
-          const box = boxFor(line);
-          if (!box) return;
-          const flash = box.form.querySelector(".guess-flash");
-          if (flash.hidden) showFlash(box.form, "Can't reach the server. Try again.", 8000);
-          if (box.value === "") box.value = line.text;
-          else outbox.lost.push(line.text); // don't disturb what is being typed
+        const giveBack = (line) => {
+          const form = sayForm();
+          if (!form || outdated(line.turn)) return;
+          const box = form.elements.content;
+          const flash = form.querySelector(".guess-flash");
+          if (flash.hidden) showFlash(form, "Can't reach the server. Try again.", 8000);
+          if (box.value === "") {
+            box.value = line.text;
+            box.dataset.turn = line.turn;
+          } else {
+            outbox.lost.push(line.text); // don't disturb what is being typed
+          }
           if (outbox.lost.length) flash.textContent += ` Not sent: ${outbox.lost.map((t) => `“${t}”`).join(", ")}`;
         };
+        document.body.addEventListener("input", (e) => {
+          if (e.target.id === "say-input") e.target.dataset.turn = guessedIn(e.target.form, e.target.value);
+        });
+        document.body.addEventListener("htmx:load", (e) => {
+          const form = sayForm();
+          if (form && e.target.contains(form)) {
+            // The box itself is kept over redraws, with the text in it.
+            const box = form.elements.content;
+            box.placeholder = form.dataset.placeholder;
+            if (outdated(box.dataset.turn)) box.value = box.dataset.turn = "";
+            if (form.dataset.words && document.activeElement === document.body) box.focus({ preventScroll: true });
+          }
+          sendNext();
+        });
+        // The phone's keyboard stays open only while the box has the focus.
+        document.body.addEventListener("mousedown", (e) => {
+          if (e.target.closest(".say-form button") && document.activeElement?.id === "say-input") e.preventDefault();
+        });
         document.body.addEventListener("submit", (e) => {
-          if (!e.target.matches(lineForms)) return;
+          if (!e.target.matches(".say-form")) return;
           e.preventDefault();
           const box = e.target.elements.content;
+          box.focus();
           if (box.value.trim() === "") return;
-          const outbox = outboxOf(box.id);
-          outbox.waiting.push({ text: box.value, boxID: box.id, parentID: box.parentElement.id });
-          box.value = "";
+          outbox.waiting.push({ text: box.value, turn: guessedIn(e.target, box.value) });
+          box.value = box.dataset.turn = "";
           if (!outbox.sending) {
             outbox.lost = [];
             hideFlash(e.target);
           }
-          sendNext(outbox);
+          sendNext();
         });
         document.body.addEventListener("htmx:configRequest", (e) => {
-          if (!e.target.matches(lineForms)) return;
-          const outbox = outboxOf(e.target.elements.content.id);
+          if (!e.target.matches(".say-form")) return;
           e.detail.parameters.content = outbox.sending.text;
         });
         document.body.addEventListener("htmx:beforeSend", (e) => {
-          if (!e.target.matches(lineForms)) return;
-          const outbox = outboxOf(e.target.elements.content.id);
+          if (!e.target.matches(".say-form")) return;
           const line = outbox.sending;
           line.sent = true;
           e.detail.xhr.addEventListener("loadend", () => {
             outbox.sending = null;
-            if (e.detail.xhr.status < 200 || e.detail.xhr.status >= 300) giveBack(outbox, line);
-            sendNext(outbox);
+            if (e.detail.xhr.status < 200 || e.detail.xhr.status >= 300) giveBack(line);
+            sendNext();
           });
         });
-        document.body.addEventListener("guessed", () => (outboxOf("guess-input").waiting = []));
+        // What is typed after the right guess is chat, also before the redraw.
+        document.body.addEventListener("guessed", (e) => {
+          const same = (text) => text.trim().toLowerCase();
+          const answer = same(outbox.sending?.text ?? "");
+          outbox.waiting = outbox.waiting.filter((line) => same(line.text) !== answer); // double tap
+          for (const line of outbox.waiting) line.turn = "";
+          if (!e.target.matches(".say-form") || !e.target.isConnected) return;
+          e.target.dataset.solved = "1";
+          delete e.target.dataset.words;
+          e.target.elements.content.dataset.turn = "";
+        });
 
         // The server refuses live updates for someone who was dropped from the
         // game (e.g. the laptop slept). Loading the page joins again; the fetch

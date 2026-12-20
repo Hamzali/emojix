@@ -45,7 +45,6 @@ func TestRejectedInput_TellsThePlayer(t *testing.T) {
 		}{
 			{usecase.ErrSpoiler, "content=x", 422},
 			{usecase.ErrEmptyMessage, "content=", 422},
-			{usecase.TooManyWordsError{Want: 2}, "content=x", 422},
 			{usecase.ErrTurnOver, "content=x", 409},
 			{usecase.ErrUserNotInGame, "content=x", 403},
 			{nil, "content=" + strings.Repeat("x", maxBody), 413},
@@ -53,7 +52,9 @@ func TestRejectedInput_TellsThePlayer(t *testing.T) {
 		} {
 			uc := newMockUsecase()
 			uc.MessageFn = func(context.Context, string, string, string) error { return tc.err }
-			uc.GuessFn = func(context.Context, string, string, string) (bool, error) { return false, tc.err }
+			uc.GuessFn = func(context.Context, string, string, string) (usecase.GuessResult, error) {
+				return usecase.GuessWrong, tc.err
+			}
 			view := &MockView{}
 			r := withSession(newReq("POST", "/game/g1/"+name, strings.NewReader(tc.body)), "u1", "nick")
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -177,14 +178,14 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 	doWithCookies(t, client, "GET", ts.URL+game+"/join", nil, guest).Body.Close()
 	post(game+"/pick", "-", host)
 
-	for box, status := range map[string]string{"/message": "200", "/guess": "422"} {
+	for _, box := range []string{"/message", "/guess"} {
 		spoiler, spoilerHeader := post(game+box, "is it apple", guest)
 		normal, normalHeader := post(game+box, "is it peach", guest)
 		if spoiler != normal || !reflect.DeepEqual(spoilerHeader, normalHeader) {
 			t.Errorf("%s differs:\n%s %v\n%s %v", box, spoiler, spoilerHeader, normal, normalHeader)
 		}
-		if !strings.HasPrefix(normal, status) {
-			t.Errorf("%s = %s, want %s", box, normal, status)
+		if !strings.HasPrefix(normal, "200") {
+			t.Errorf("%s = %s, want it posted", box, normal)
 		}
 	}
 }
