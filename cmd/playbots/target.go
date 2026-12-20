@@ -8,11 +8,8 @@ import (
 	"strconv"
 )
 
-// livePorts are where real people play on the machines these bots run on.
 var livePorts = []int{80, 443, 9000}
 
-// checkTarget refuses everything but http on a loopback address with a port
-// that was typed out and is not one of livePorts.
 func checkTarget(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -21,7 +18,6 @@ func checkTarget(raw string) (*url.URL, error) {
 	if u.Scheme != "http" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("-url must look like http://127.0.0.1:PORT, got %q", raw)
 	}
-	// No names: one could lead to another machine, or do so a moment later.
 	ip := net.ParseIP(u.Hostname())
 	if ip == nil || !ip.IsLoopback() {
 		return nil, fmt.Errorf("refusing %q: only a loopback address like 127.0.0.1 is allowed", u.Hostname())

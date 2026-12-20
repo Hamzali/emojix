@@ -50,3 +50,11 @@ func TestValid(t *testing.T) {
 		}
 	}
 }
+
+func TestIsCountryFlag(t *testing.T) {
+	for s, want := range map[string]bool{"🇹🇷": true, "🇺🇳": true, "🏴‍☠️": false, "🏁": false, "🏴󠁧󠁢󠁳󠁣󠁴󠁿": false, "🔫": false} {
+		if IsCountryFlag(s) != want {
+			t.Errorf("IsCountryFlag(%s) = %v", s, !want)
+		}
+	}
+}

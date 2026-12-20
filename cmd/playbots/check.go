@@ -8,9 +8,6 @@ import (
 	"unicode"
 )
 
-// checkLeak fails if the player can find a word in body that they must not know
-// yet. t has to be read after body arrived: if the word is a secret then, it
-// was one all along.
 func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 	turnTime, _ := b.r.times()
 	secrets := t.secrets(b.userID, turnTime, time.Now())
@@ -33,17 +30,16 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 		ids = t.latest().optionIDs
 	}
 	if slices.ContainsFunc(t.turns[:len(t.turns)-1], func(old turn) bool { return old.wordID != "" && slices.Contains(ids, old.wordID) }) {
-		return // the word came around again, so the older chat may well have it
+		return
 	}
 	all := plain(body)
 	for _, secret := range secrets {
 		word := plain(secret)
 		if !strings.ContainsFunc(word, unicode.IsLetter) {
-			continue // just a number, those are all over the page
+			continue
 		}
 		text := all
 		if strings.Contains(b.r.fixedText, word) {
-			// The page always has this word somewhere, so look only at what players put there.
 			var lines strings.Builder
 			for _, l := range s.lines {
 				lines.WriteString(l.text + " / ")
@@ -56,8 +52,6 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 	}
 }
 
-// otherLetters returns a mask that a player saw in the same turn and that does
-// not fit: as letters only get added, one of two masks has all of the other.
 func (r *run) otherLetters(turnID, mask string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -88,8 +82,6 @@ func hasLettersOf(mask, other string) bool {
 	return true
 }
 
-// checkPlaces compares a ranking with the stored points. If they changed while
-// it was loading there is no saying what it should have been.
 func (b *bot) checkPlaces(final bool, shown []place, before, after *truth) {
 	if before == nil || before.boardState != after.boardState || !before.finished.Equal(after.finished) || final == after.finished.IsZero() {
 		return
@@ -100,7 +92,6 @@ func (b *bot) checkPlaces(final bool, shown []place, before, after *truth) {
 	}
 }
 
-// compareRanking says what is wrong with a ranking, or nothing.
 func compareRanking(shown, want []place, final bool) string {
 	list := func(places []place) string {
 		s := []string{}
@@ -119,8 +110,6 @@ func compareRanking(shown, want []place, final bool) string {
 	return ""
 }
 
-// auditor compares what is on the screens with what is stored, again and again.
-// Screens get maxLatency to follow a change.
 type auditor struct {
 	r          *run
 	gameID     string
@@ -128,7 +117,7 @@ type auditor struct {
 	boardSince time.Time
 	hintsSince time.Time
 	stuckSince time.Time
-	idleTurn   string // the last one that went on without an emoji
+	idleTurn   string
 }
 
 func (a *auditor) tick() {
@@ -160,7 +149,7 @@ func (a *auditor) tick() {
 
 	phase, since, known := t.phase(pickTime, turnTime, now)
 	if known && phase != phaseEnded || !r.allIn() {
-		a.stuckSince = now // moving on is up to the players or a timer
+		a.stuckSince = now
 	} else if now.Sub(a.stuckSince) > stuckAfter {
 		r.fail(nil, "nothing happens for %v: %d players are seated, last turn: %+v", stuckAfter, t.active(), t.latest())
 		a.stuckSince = now
@@ -176,7 +165,7 @@ func (a *auditor) tick() {
 			if p.gameID != id {
 				return ""
 			}
-			if onlineSince.After(old) { // may still be catching up, but nothing can be there twice
+			if onlineSince.After(old) {
 				return b.checkLines(p.lines, t.seenBy(p), time.Time{})
 			}
 			if known && since.Before(old) && p.phase != phase {
@@ -201,8 +190,6 @@ func (a *auditor) tick() {
 	}
 }
 
-// checkLines looks for chat lines missing from the screen or on it twice. Lines
-// newer than old may still be on their way.
 func (b *bot) checkLines(lines []chatLine, t *truth, old time.Time) string {
 	byID := map[string]int{}
 	for _, l := range lines {
@@ -227,8 +214,6 @@ func (b *bot) checkLines(lines []chatLine, t *truth, old time.Time) string {
 	return ""
 }
 
-// seenBy leaves out the chat that p does not show: while telling, the teller
-// sees only what came since the word was picked.
 func (t *truth) seenBy(p *page) *truth {
 	if p.hintURL == "" {
 		return t
@@ -246,8 +231,6 @@ func (t *truth) solvedByAny(turnID string) bool {
 	return slices.ContainsFunc(t.scores, func(s score) bool { return s.turn == turnID })
 }
 
-// audit runs check on the screen. A problem counts once it is there twice in a
-// row, as the screen may be ahead of what was read from the database.
 func (b *bot) audit(check func(p *page, onlineSince time.Time) string) {
 	b.mu.Lock()
 	if b.page == nil || b.asleep || b.onlineSince.IsZero() {

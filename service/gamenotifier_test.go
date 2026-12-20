@@ -2,79 +2,65 @@ package service_test
 
 import (
 	"emojix/service"
-	"fmt"
+	"slices"
 	"testing"
 )
 
-type testNotif struct {
-	notiftype string
-	content   string
-}
+type testNotif string
 
-func (t testNotif) GetData() string {
-	return t.content
-}
+func (t testNotif) GetType() string { return string(t) }
 
-func (t testNotif) GetType() string {
-	return t.notiftype
-}
+func (t testNotif) GetData() string { return "" }
 
-func TestGameNotifierPubSub(t *testing.T) {
-	notifier := service.NewGameNotifier()
+func TestGameNotifier_ReachesTheOthersInTheSameGame(t *testing.T) {
+	gn := service.NewGameNotifier()
+	subs := map[string]<-chan service.GameNotification{}
+	for _, userID := range []string{"ann", "bob"} {
+		subs[userID], _ = gn.Sub("g1", userID)
+	}
+	subs["bob on a tablet"], _ = gn.Sub("g1", "bob")
+	subs["other game"], _ = gn.Sub("g2", "cid")
+	_, leave := gn.Sub("g1", "dan")
+	leave()
 
-	subCh, _ := notifier.Sub("some-game-id", "some-user-id")
+	gn.Pub("g1", "ann", testNotif("first"))
+	gn.PubAll("g1", testNotif("second"))
 
-	// important note if you don't want to block publishing process use go routines!
-	go func() {
-		notifier.Pub("some-game-id", "other-user-id", testNotif{notiftype: "test-1", content: "content-1"})
-		notifier.Pub("some-game-id", "other-user-id", testNotif{notiftype: "test-2", content: "content-2"})
-		notifier.Pub("some-game-id", "other-user-id", testNotif{notiftype: "test-3", content: "content-3"})
-		close(subCh)
-	}()
-
-	msgCounter := 0
-	for msg := range subCh {
-		msgCounter += 1
-
-		expectedNotifType := fmt.Sprintf("test-%d", msgCounter)
-		notifType := msg.GetType()
-		if expectedNotifType != notifType {
-			t.Errorf("expected %s notif type but got %s", expectedNotifType, notifType)
+	for who, want := range map[string][]string{
+		"ann": {"second"}, "bob": {"first", "second"}, "bob on a tablet": {"first", "second"}, "other game": {},
+	} {
+		got := []string{}
+		for len(subs[who]) > 0 {
+			got = append(got, (<-subs[who]).GetType())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s got %v, want %v", who, got, want)
 		}
 	}
-
-	if 3 != msgCounter {
-		t.Errorf("expected to receive 3 messages but got %d", msgCounter)
-
+	if online := gn.Subs("g1"); !slices.Equal(online, []string{"ann", "bob"}) {
+		t.Errorf("online = %v, want ann and bob once", online)
 	}
 }
 
-func TestGameNotifierSubs(t *testing.T) {
+func TestGameNotifier_SlowSubscriberIsDroppedWithoutBlocking(t *testing.T) {
+	gn := service.NewGameNotifier()
+	slow, unsubSlow := gn.Sub("g", "slow")
+	fast, _ := gn.Sub("g", "fast")
 
-	notifier := service.NewGameNotifier()
-	_, _ = notifier.Sub("some-game-id", "user-1")
-	_, _ = notifier.Sub("some-game-id", "user-2")
-	_, _ = notifier.Sub("some-game-id", "user-3")
-	_, _ = notifier.Sub("other-game-id", "user-4")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 1000 {
+			gn.PubAll("g", testNotif("x"))
+			<-fast
+		}
+		for range slow {
+		}
+	}()
+	wait(t, done, "the publisher, and the channel of the slow subscriber to be closed")
 
-	subs := notifier.Subs("some-game-id")
-
-	if len(subs) != 3 {
-		t.Errorf("expected to have 3 subscribers but got %d", len(subs))
+	if subs := gn.Subs("g"); len(subs) != 1 || subs[0] != "fast" {
+		t.Errorf("subs = %v, want only fast", subs)
 	}
-
-	expectedUser := "user-1"
-	if subs[0] != expectedUser {
-		t.Errorf("expected user '%s' but got %s", expectedUser, subs[0])
-	}
-
-	expectedUser = "user-2"
-	if subs[1] != expectedUser {
-		t.Errorf("expected user '%s' but got %s", expectedUser, subs[1])
-	}
-
-	expectedUser = "user-3"
-	if subs[2] != expectedUser {
-		t.Errorf("expected user '%s' but got %s", expectedUser, subs[2])
-	}
+	unsubSlow()
 }

@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// serve runs the game until ctx is done. It needs nothing but the binary: the
-// database is created, migrated and filled with words on the way up.
 func serve(ctx context.Context, args []string) error {
 	cfg, err := parseServeFlags(args)
 	if err != nil {
@@ -25,9 +23,7 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("invalid -addr: %w", err)
 	}
-
-	// Claim the port first: a second copy must fail before it touches the db.
-	ln, err := net.Listen("tcp", cfg.addr)
+	ln, err := listen(ctx, cfg.addr)
 	if err != nil {
 		return err
 	}
@@ -76,11 +72,9 @@ type serveConfig struct {
 	timings  usecase.Timings
 }
 
-// minPhase keeps a typo like "-turn 0" from spinning the game loop.
-const minPhase = 100 * time.Millisecond
+const shortestPhase = 100 * time.Millisecond
 
-func parseServeFlags(args []string) (serveConfig, error) {
-	cfg := serveConfig{timings: usecase.DefaultTimings}
+func serveFlags(cfg *serveConfig) *flag.FlagSet {
 	t := &cfg.timings
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.StringVar(&cfg.db, "db", "emojix.db", "sqlite file")
@@ -89,15 +83,21 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
 	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
 	fs.DurationVar(&t.Rejoin, "rejoin", t.Rejoin, "how long a player may be disconnected before losing the seat")
+	return fs
+}
+
+func parseServeFlags(args []string) (serveConfig, error) {
+	cfg := serveConfig{timings: usecase.DefaultTimings}
+	t := &cfg.timings
+	fs := serveFlags(&cfg)
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
-	// flag stops at the first stray argument and would ignore the rest.
 	if fs.NArg() > 0 {
 		return cfg, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
-	if t.Turn < minPhase || t.Pick < minPhase || t.Rejoin < minPhase || t.Gap < 0 {
-		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", minPhase)
+	if t.Turn < shortestPhase || t.Pick < shortestPhase || t.Rejoin < shortestPhase || t.Gap < 0 {
+		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", shortestPhase)
 	}
 	return cfg, nil
 }
@@ -110,4 +110,12 @@ func getLocalIP() string {
 	}
 	defer conn.Close()
 	return conn.LocalAddr().(*net.UDPAddr).IP.String()
+}
+
+func listen(ctx context.Context, addr string) (net.Listener, error) {
+	lc := net.ListenConfig{
+		Control:         dropSilentPeers,
+		KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 4},
+	}
+	return lc.Listen(ctx, "tcp", addr)
 }
