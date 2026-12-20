@@ -1,5 +1,5 @@
 import { devices, expect } from '@playwright/test';
-import { findTeller, guess, joinByLink, openGameOptions, pickWord, shownWord, test, wordOptions } from './helpers';
+import { findTeller, guess, joinByLink, openGameOptions, pickWord, shownWord, startButton, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const tinyPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -63,6 +63,7 @@ test('a family plays with its own words, after fixing the list', async ({ newPla
   await expect(friend.getByLabel('Words', { exact: true }).getByRole('option').first()).toHaveText('Family mix');
   await expect(friend.getByLabel('Your own words')).toHaveValue('');
   await joinByLink(friend, host.url());
+  await startButton(host).click();
   const { teller, guessers } = await findTeller([host, friend]);
   expect(words).toEqual(expect.arrayContaining(await wordOptions(teller).allInnerTexts()));
   const word = await pickWord(teller, guessers);

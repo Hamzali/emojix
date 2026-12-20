@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const tenWords = "one, two, three, four, five, six, seven, eight, nine, ten"
@@ -85,6 +86,8 @@ func TestOwnWords_SayWhatIsWrong(t *testing.T) {
 
 func TestOwnWords_BelongToTheGameAndItsRematch(t *testing.T) {
 	g := newEndingGame(t, 3, 1, "ann", "bob")
+	g.rejoin = time.Hour // nobody has the new games' pages open
+	g.boot()
 	listID, words, err := g.ownGame(tenWords)
 	if err != nil || len(words) != 10 {
 		t.Fatalf("words = %v, %v", words, err)
@@ -98,6 +101,9 @@ func TestOwnWords_BelongToTheGameAndItsRematch(t *testing.T) {
 	}
 
 	g.join("bob")
+	if err := g.uc.StartGame(ctx, g.id, "ann"); err != nil {
+		t.Fatal(err)
+	}
 	played := []string{g.pick("ann")}
 	g.endTurn()
 	played = append(played, g.pick("bob"))
