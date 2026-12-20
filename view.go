@@ -16,7 +16,7 @@ import (
 var templateFS embed.FS
 
 type htmlView struct {
-	index, game, failure *template.Template
+	index, game, failure, admin *template.Template
 }
 
 func NewHTMLView() *htmlView {
@@ -27,6 +27,7 @@ func NewHTMLView() *htmlView {
 		index:   page("template/index.gohtml", "template/profile-form-def.gohtml"),
 		game:    page("template/game.gohtml", "template/*-def.gohtml"),
 		failure: page("template/error.gohtml"),
+		admin:   page("template/admin.gohtml"),
 	}
 }
 

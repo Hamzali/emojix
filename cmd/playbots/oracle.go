@@ -200,7 +200,7 @@ func (o *oracle) read(id string) (*truth, error) {
 		t.scores = append(t.scores, s)
 		return err
 	}, id)
-	each(`SELECT id FROM words WHERE retired = 0 AND list_id IN (SELECT id FROM word_lists WHERE id = ? OR mix_id = ?)`, func(rows *sql.Rows) error {
+	each(`SELECT id FROM words WHERE retired = 0 AND list_id IN (SELECT id FROM word_lists WHERE id = ? OR (mix_id = ? AND hidden = 0))`, func(rows *sql.Rows) error {
 		var word string
 		err := rows.Scan(&word)
 		t.words = append(t.words, word)

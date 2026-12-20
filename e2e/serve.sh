@@ -12,4 +12,5 @@ mkdir -p "$run"
 cd "$dir/.."
 go build -o "$run/emojix" ./cmd/emojix
 echo "server log: $run/server.log"
-exec "$run/emojix" serve -addr "127.0.0.1:$port" -db "$run/emojix.db" "$@" 2>"$run/server.log"
+echo "e2e admin password" >"$run/admin-password"
+exec "$run/emojix" serve -addr "127.0.0.1:$port" -db "$run/emojix.db" -admin-password-file "$run/admin-password" "$@" 2>"$run/server.log"

@@ -17,14 +17,18 @@ type Game struct {
 }
 
 type WordList struct {
-	ID    string
-	Title string
+	ID     string
+	Title  string
+	Hidden bool
+	MixID  string
+	Words  int
 }
 
 type Word struct {
 	ID     string
 	ListID string
 	Word   string
+	Hidden bool
 
 	Alternatives []string
 }

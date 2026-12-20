@@ -1,0 +1,98 @@
+{{ define "title" }}Emojix admin{{ end }}
+
+{{ define "styles" }}
+  <link rel="stylesheet" href="/static/style/index.css" />
+  <link rel="stylesheet" href="/static/style/admin.css" />
+{{ end }}
+
+{{ define "base" }}
+  <main class="content admin">
+    <div class="window">
+      <div class="bar admin-bar">
+        <span>{{ if .List.ID }}{{ .List.Title }}{{ else }}Word lists{{ end }}</span>
+        {{ if .LoggedIn }}
+          <form method="post" action="/admin/logout"><button type="submit" class="btn-secondary">Log out</button></form>
+        {{ end }}
+      </div>
+      <div class="window-content admin-content">
+        {{ if .Error }}<p class="field-error" role="alert">{{ .Error }}</p>{{ end }}
+        {{ if not .LoggedIn }}
+          {{ template "login" . }}
+        {{ else if .List.ID }}
+          {{ template "list" . }}
+        {{ else }}
+          {{ template "lists" . }}
+        {{ end }}
+      </div>
+    </div>
+  </main>
+{{ end }}
+
+{{ define "login" }}
+  <form method="post" action="/admin/login" class="lobby-form">
+    <div class="field">
+      <label for="password">Admin password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
+    </div>
+    <button type="submit" class="btn-primary">Log in</button>
+  </form>
+{{ end }}
+
+{{ define "lists" }}
+  <form method="post" action="/admin/lists" class="admin-row">
+    <label for="new-title" class="admin-sr">New list</label>
+    <input id="new-title" name="title" placeholder="New list name" required />
+    <button type="submit">Add list</button>
+  </form>
+  <ul class="admin-items">
+    {{ range .Lists }}
+      <li{{ if .Hidden }} class="admin-hidden"{{ end }}>
+        <a href="/admin/lists/{{ .ID }}">{{ .Title }}</a>
+        <span class="field-help">{{ .Words }} words{{ if .Hidden }} · hidden{{ end }}{{ if .MixTitle }} · in {{ .MixTitle }}{{ end }}</span>
+      </li>
+    {{ end }}
+  </ul>
+{{ end }}
+
+{{ define "list" }}
+  <a href="/admin">All lists</a>
+  <form method="post" action="/admin/lists/{{ .List.ID }}" class="admin-row">
+    <label for="title" class="admin-sr">Name</label>
+    <input id="title" name="title" value="{{ .List.Title }}" required />
+    <button type="submit">Rename</button>
+  </form>
+  <form method="post" action="/admin/lists/{{ .List.ID }}" class="admin-row">
+    <span class="field-help">{{ .List.Words }} words{{ if .List.Hidden }} · hidden from players{{ else }} · offered to players{{ end }}{{ if .MixTitle }} · in {{ .MixTitle }}{{ end }}</span>
+    {{ if .List.Hidden }}
+      <button type="submit" name="hidden" value="0">Show to players</button>
+    {{ else }}
+      <button type="submit" name="hidden" value="1" class="btn-secondary">Hide from players</button>
+    {{ end }}
+  </form>
+  {{ if .Members }}<p class="field-help">A mix of {{ range $i, $m := .Members }}{{ if $i }}, {{ end }}{{ $m }}{{ end }}.</p>{{ end }}
+
+  <form method="post" action="/admin/lists/{{ .List.ID }}/words" class="lobby-form">
+    <div class="field">
+      <label for="words">Add words</label>
+      <textarea id="words" name="words" rows="4" dir="auto" placeholder="One per line, up to {{ .MaxWords }}">{{ .NewWords }}</textarea>
+    </div>
+    <button type="submit" class="btn-primary">Add words</button>
+  </form>
+
+  <ul class="admin-items">
+    {{ range .Words }}
+      <li{{ if .Hidden }} class="admin-hidden"{{ end }}>
+        <form method="post" action="/admin/words/{{ .ID }}" class="admin-row">
+          <input type="hidden" name="list-id" value="{{ $.List.ID }}" />
+          <input name="word" value="{{ .Word }}" aria-label="Word" dir="auto" required />
+          <button type="submit" class="btn-secondary">Save</button>
+          {{ if .Hidden }}
+            <button type="submit" name="hidden" value="0" aria-label="Show {{ .Word }}">Show</button>
+          {{ else }}
+            <button type="submit" name="hidden" value="1" aria-label="Hide {{ .Word }}" class="btn-secondary">Hide</button>
+          {{ end }}
+        </form>
+      </li>
+    {{ end }}
+  </ul>
+{{ end }}

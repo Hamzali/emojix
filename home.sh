@@ -7,6 +7,7 @@ port=${HOME_PORT:-9000}
 [[ $port =~ ^[0-9]+$ ]] || { echo "HOME_PORT must be a number, got '$port'" >&2; exit 2; }
 data=${HOME_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/emojix}
 db=$data/family.db
+password_file=$data/admin-password
 backups_to_keep=10
 
 if [ -n "$(ss -tlnH "( sport = :$port )")" ]; then
@@ -20,6 +21,7 @@ umask 077
 mkdir -p "$data/backups"
 exec 9>"$data/lock"
 flock -n 9 || { echo "already running with this database, on another port" >&2; exit 1; }
+[ -s "$password_file" ] || head -c 18 /dev/urandom | base64 | tr '+/' '-_' >"$password_file"
 go build -o "$data/emojix" ./cmd/emojix
 
 if [ -s "$db" ]; then
@@ -33,4 +35,5 @@ if [ -s "$db" ]; then
 fi
 
 echo "database: $db"
-exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db"
+echo "admin: http://localhost:$port/admin, password in $password_file"
+exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db" -admin-password-file "$password_file"
