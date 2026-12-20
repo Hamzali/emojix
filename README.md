@@ -10,7 +10,17 @@ go run ./cmd/emojix serve           # http://localhost:9000
 go run ./cmd/emojix dev             # serve + reload on source changes
 ```
 
+### With family, on the home Wi-Fi
+
+```bash
+./home.sh   # builds, backs up the database, serves on port 9000 until Ctrl-C
+```
+
+Needs `sqlite3`. The database and the last 10 backups are in `~/.local/share/emojix`.
+
 ## Test
+
+`tools/check.sh` runs all of this and the browser suite side by side.
 
 ```bash
 gofmt -l .
