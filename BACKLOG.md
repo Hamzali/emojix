@@ -34,6 +34,11 @@ From screenshots of every screen:
 | #31 | One text box instead of two; "So close!"; letters appear as time runs out; the teller sees the guesses |
 | #32 | Seven word lists for families, your own words, other names count ("fireman" for Firefighter), New game fits on a phone |
 | #34 | A teller who does nothing for 30 s ends the turn; "Skip my turn"; notices that say why something happened; phones recover by themselves |
+| #35 | Your own chat lines never vanish or appear twice on bad Wi-Fi |
+| #36 | After each turn the word, its emojis and the points; at the end every story of the game and awards; sounds, confetti and a "Your turn!" screen |
+| #37 | Relaxed, Normal or Fast; the screen stays on (https only); a phone that comes back is up to date at once |
+| #38 | Nobody is missing from your player list after a short connection loss |
+| #39 | Reactions (😂 ❤️ 👏 🤯 🥳), "Most loved story", 3 extra points for the first right guess, totals after each turn |
 
 ### Decisions
 
@@ -120,6 +125,26 @@ Pace (#37)
 | Relaxed (120 s), Normal (80 s), Fast (48 s) for each game | one speed; free numbers | children and grandparents need longer, teenagers get bored |
 | The screen stays on while playing, over https only | tricks with hidden videos | browsers allow it only over https |
 | A phone that comes back redraws at once | wait for the connection to notice | a sleeping phone isn't told that its connection died |
+
+Reconnecting (#38)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| The stream has an event id, so the server knows a reopened one from a new one | a full redraw at every reconnect | three small requests instead of a page, and typed text stays |
+| One redraw after a proxy's error closed the stream | ignore it | Caddy answers 502 while the game restarts |
+
+Found by the bots, not by a person: somebody leaves, your connection drops, they come back, you reconnect. They stayed missing from your list.
+
+Reactions and the race (#39)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| Reactions for those who solved the word, and for everyone after the turn | for everyone, always | a laugh right after a guess is a hint; the server never sends them to players still guessing |
+| 🥳 | 🤔 | every reaction counts as "loved" |
+| "Most loved story", decided by reactions | a vote at the end | no extra step; a child or a grandparent can win it without typing fast |
+| Equally loved: the teller with the fewest points wins | share it | shared awards felt empty |
+| 3 extra points for the first right guess | steeper time points | guesses at 9 s and 17 s gave 14 and 13 points, and a game ended 63 to 62 to 61 |
+| At most two players share an award | three | fewer, clearer awards |
 
 ### Left for later
 
