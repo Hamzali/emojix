@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -52,7 +52,6 @@ func TestGuessPoints(t *testing.T) {
 	}
 }
 
-// goodGame is a finished game of two players and one round.
 func goodGame() *truth {
 	start := time.Now().Add(-time.Minute)
 	at := func(sec int) time.Time { return start.Add(time.Duration(sec) * time.Second) }
@@ -65,7 +64,7 @@ func goodGame() *truth {
 		},
 		messages: []message{{id: "m", turn: "1", player: "b", text: "matrix", created: at(6)}},
 		scores: []score{
-			{message: "m", turn: "1", player: "b", points: 13, created: at(6)}, // half the time left, and the first
+			{message: "m", turn: "1", player: "b", points: 13, created: at(6)},
 			{message: "m", turn: "1", player: "a", points: 5, created: at(6)},
 		},
 	}
@@ -131,11 +130,10 @@ func TestCheckRules(t *testing.T) {
 	}
 }
 
-// serveGame runs the real server behind a proxy that can tamper with answers.
 func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "game.db")
-	plainDB, err := sql.Open("sqlite", file)
+	plainDB, err := repository.OpenWithoutForeignKeys(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,50 +181,44 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, pace: "normal", maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
 }
 
-// long is for tests that play for half a minute. Playing with the command finds
-// the same and more.
 func long(t *testing.T) {
 	if os.Getenv("PLAYBOTS_LONG") == "" {
 		t.Skip("set PLAYBOTS_LONG=1 to run it")
 	}
 }
 
-func TestBotsPlayAGame(t *testing.T) {
-	t.Parallel()
-	cfg := serveGame(t, func(*http.Response) error { return nil })
-	cfg.players, cfg.maxLatency, cfg.ownWords = 2, time.Second, true
-	var out bytes.Buffer
-	if err := play(t.Context(), cfg, &out); err != nil {
-		t.Fatalf("%v\n%s", err, &out)
-	}
-	if !strings.Contains(out.String(), "1 of 1 games") || !strings.Contains(out.String(), "seed 7") {
-		t.Errorf("summary:\n%s", &out)
-	}
-}
-
 func TestBotsPlayWholeGames(t *testing.T) {
-	long(t)
 	t.Parallel()
-	for name, chaos := range map[string]bool{"calm": false, "chaos": true} {
+	for name, tc := range map[string]struct {
+		players, games  int
+		chaos, ownWords bool
+		slow            bool
+	}{
+		"own words": {players: 2, games: 1, ownWords: true},
+		"calm":      {players: 2, games: 2, slow: true},
+		"chaos":     {players: 3, games: 2, chaos: true, slow: true},
+	} {
 		t.Run(name, func(t *testing.T) {
+			if tc.slow {
+				long(t)
+			}
 			t.Parallel()
 			cfg := serveGame(t, func(*http.Response) error { return nil })
-			cfg.games, cfg.chaos = 2, chaos
-			if !chaos {
-				cfg.players = 2
+			cfg.players, cfg.games, cfg.chaos, cfg.ownWords = tc.players, tc.games, tc.chaos, tc.ownWords
+			if !tc.slow {
+				cfg.maxLatency = time.Second
 			}
 			var out bytes.Buffer
 			if err := play(t.Context(), cfg, &out); err != nil {
 				t.Fatalf("%v\n%s", err, &out)
 			}
-			if !strings.Contains(out.String(), "2 of 2 games") || !strings.Contains(out.String(), "seed 7") {
+			if summary := fmt.Sprintf("%d of %d games", tc.games, tc.games); !strings.Contains(out.String(), summary) || !strings.Contains(out.String(), "seed 7") {
 				t.Errorf("summary:\n%s", &out)
 			}
 		})
 	}
 }
 
-// rewrite changes the HTML of answers to GET requests on paths that match.
 func rewrite(path, old, with string) func(*http.Response) error {
 	match, from := regexp.MustCompile(path), regexp.MustCompile(old)
 	return func(resp *http.Response) error {
@@ -281,7 +273,6 @@ func TestBotsNoticeBrokenGames(t *testing.T) {
 	}
 }
 
-// withoutChat renames the chat events, so that no page listens to them.
 type withoutChat struct{ io.ReadCloser }
 
 func (w *withoutChat) Read(p []byte) (int, error) {
@@ -290,7 +281,6 @@ func (w *withoutChat) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// A bot that is still on its way has no page yet.
 func TestBotsStopWhenARuleIsBrokenEarly(t *testing.T) {
 	t.Parallel()
 	cfg := serveGame(t, func(resp *http.Response) error {
@@ -428,21 +418,17 @@ func TestLeaksAreFound(t *testing.T) {
 		{"Philosopher's Stone", `<p data-x="philosopher&#39;s  stone">`, screen{}, true},
 		{"Philosopher's Stone", `<p>the stone of a philosopher</p>`, screen{}, false},
 		{"Taken", `<p>mistaken</p>`, screen{}, false},
-		{"Home", `<a>Home</a>`, screen{}, false}, // a button on every page
+		{"Home", `<a>Home</a>`, screen{}, false},
 		{"Home", `<a>Home</a><p>home</p>`, screen{lines: []chatLine{{text: "is it home?"}}}, true},
 		{"Zorro", `<p>***</p>`, screen{phase: phasePlaying, mask: "Z****"}, true},
 		{"Terminator 2", `<p>** 2</p>`, screen{phase: phasePlaying, mask: "********** *"}, false},
 	} {
-		r := &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}
-		b := &bot{r: r, userID: "guesser"}
-		b.checkLeak("the page", tc.body, tc.s, game(tc.word))
-		if leak := len(r.broken) > 0; leak != tc.leak {
-			t.Errorf("%q in %q: leak %v, want %v", tc.word, tc.body, leak, tc.leak)
-		}
-		teller := &bot{r: &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}, userID: "t"}
-		teller.checkLeak("the page", tc.body, tc.s, game(tc.word))
-		if len(teller.r.broken) > 0 {
-			t.Errorf("%q: the teller may see it", tc.word)
+		for player, mayLeak := range map[string]bool{"guesser": tc.leak, "t": false} {
+			r := &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}
+			(&bot{r: r, userID: player}).checkLeak("the page", tc.body, tc.s, game(tc.word))
+			if leak := len(r.broken) > 0; leak != mayLeak {
+				t.Errorf("%q in %q seen by %s: leak %v, want %v", tc.word, tc.body, player, leak, mayLeak)
+			}
 		}
 	}
 }

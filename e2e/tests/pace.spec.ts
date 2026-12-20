@@ -1,9 +1,6 @@
-import { devices, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { pace } from '../playwright.config';
-import { findTeller, joinByLink, openGameOptions, pickWord, startButton, test } from './helpers';
-
-const { defaultBrowserType, ...phone } = devices['Pixel 7'];
-const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
+import { findTeller, joinByLink, openGameOptions, pickWord, smallPhone, startButton, test } from './helpers';
 
 test('a family picks the relaxed pace and gets more time', async ({ newPlayer }) => {
   const host = await newPlayer(smallPhone);

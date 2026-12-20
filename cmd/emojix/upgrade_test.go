@@ -12,9 +12,7 @@ import (
 	"testing/fstest"
 )
 
-// TestUpgradeExistingDatabase boots on a database made before WAL, ended_at, the
-// corrected words and the waiting room, with games in it.
-func TestUpgradeExistingDatabase(t *testing.T) {
+func TestUpgradeDatabaseFromBeforeWALEndedAtSpellingAndWaitingRoom(t *testing.T) {
 	old := fstest.MapFS{}
 	err := fs.WalkDir(emojix.DatabaseFS(), "migrations", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.Contains(path, "1767100000_") || strings.Contains(path, "1768000000_") {
@@ -56,7 +54,6 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// What serve does, twice: the second boot must be a no-op.
 	for range 2 {
 		if err := withMigrator(path, upAndSeed); err != nil {
 			t.Fatalf("upgrade: %v", err)
@@ -77,7 +74,7 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		if _, err := games.SendMessage(t.Context(), "g1", "t1", "u1", "still works"); err != nil {
 			t.Error(err)
 		}
-		for id, started := range map[string]bool{"g1": true, "g2": false} { // only g1 has a turn
+		for id, started := range map[string]bool{"g1": true, "g2": false} {
 			if game, err := games.FindByID(t.Context(), id); err != nil || game.StartedAt.IsZero() == started {
 				t.Errorf("game %s: started at %v, %v", id, game.StartedAt, err)
 			}

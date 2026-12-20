@@ -5,9 +5,7 @@ words are inside the binary. `serve` creates or updates the database on boot.
 
 You need a domain pointing at the machine and ports 80 and 443 open. HTTPS is
 required: `ENV=prod` makes cookies `Secure`, and browsers drop those over http.
-It also lets the game keep a phone's screen on while a game is played: browsers
-offer that only over https. On a plain http home network, screens go dark as
-usual; a phone catches up when it comes back, but may have to join again.
+Browsers also keep a phone's screen on only over https.
 
 ## Build
 
@@ -107,9 +105,4 @@ Players who first came while the new version ran are not in the restored
 database. They get a new user on their next visit, without their name, avatar
 and games.
 
-## Not tested
-
-There was no server to try this on. The binary, `/healthz`, shutdown and
-`.backup` were checked on a desktop under this unit's sandbox settings. The
-dedicated user, `/var/lib/emojix`, the root steps for install, update and roll
-back, ARM, and the Caddy and nginx parts have never been run for real.
+These steps have not been run on a real server yet.

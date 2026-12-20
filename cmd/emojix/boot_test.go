@@ -14,8 +14,6 @@ import (
 	"emojix"
 )
 
-// bootAndStop runs the real server on dbPath from an empty directory, waits
-// until it is healthy, then shuts it down.
 func bootAndStop(t *testing.T, dbPath string) {
 	t.Helper()
 	inEmptyDir(t)
@@ -107,9 +105,7 @@ func TestServe_bootsFromNothingAndKeepsDataOnRestart(t *testing.T) {
 	}
 }
 
-// A database from the first release, with turns that messages point at, must
-// survive the migration that rebuilds game_turns.
-func TestServe_upgradesOldDatabaseWithData(t *testing.T) {
+func TestServe_upgradesDatabaseOfTheFirstReleaseWithMessagesOnTurns(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "old.db")
 	const first = "1761420367_init.sql"
 	schema, err := fs.ReadFile(emojix.DatabaseFS(), "migrations/"+first)
@@ -140,8 +136,7 @@ func TestServe_upgradesOldDatabaseWithData(t *testing.T) {
 	}
 }
 
-// A second copy started by mistake must not touch the database.
-func TestServe_claimsPortBeforeDatabase(t *testing.T) {
+func TestServe_secondCopyOnTakenPortLeavesDatabaseAlone(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -156,8 +151,7 @@ func TestServe_claimsPortBeforeDatabase(t *testing.T) {
 	}
 }
 
-// Another writer (a backup, a second start) must delay the boot, not fail it.
-func TestMigrateWaitsForLockedDatabase(t *testing.T) {
+func TestMigrateWaitsForAnotherWriterInsteadOfFailing(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "x.db")
 	if err := migrate([]string{"fresh", "-db", dbPath}); err != nil {
 		t.Fatal(err)
@@ -186,7 +180,6 @@ func TestServe_failsLoudlyOnUnusableDatabase(t *testing.T) {
 	}
 }
 
-// inEmptyDir proves that nothing is read from the repo at run time.
 func inEmptyDir(t *testing.T) {
 	t.Helper()
 	old, err := os.Getwd()
