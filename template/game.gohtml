@@ -533,12 +533,20 @@
         // The server refuses live updates for someone who was dropped from the
         // game (e.g. the laptop slept). Loading the page joins again; the fetch
         // makes sure the server answers before we leave the current page.
+        let closed = false;
         document.body.addEventListener("htmx:sseError", async (e) => {
           if (e.detail.source.readyState !== EventSource.CLOSED) return;
+          closed = true;
           try {
             const res = await fetch(location.href);
             if (res.status < 500) location.reload();
           } catch (_) {} // offline: htmx keeps retrying and we get here again
+        });
+        // htmx opens a new stream then, which the server can't tell from that of a
+        // page just loaded.
+        document.body.addEventListener("htmx:sseOpen", () => {
+          if (closed) htmx.trigger(".redraw", "retry");
+          closed = false;
         });
       }
     </script>

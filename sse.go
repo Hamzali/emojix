@@ -90,6 +90,11 @@ func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []
 			break
 		}
 	}
+	// The versions are those of the loaded page. If it lost its stream since, it may
+	// show something in between: a player who left and is back would stay missing.
+	reopened := r.Header.Get("Last-Event-ID") != ""
+	renamed = reopened || namesVersion(gs) != r.URL.Query().Get("n")
+	hinted = reopened || hintsVersion(gs) != r.URL.Query().Get("h")
 	// Own lines too: the answer to sending them may have gone to the board before.
-	return gs.Messages, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
+	return gs.Messages, false, renamed, hinted
 }

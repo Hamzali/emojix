@@ -158,7 +158,7 @@ func TestServe_shutdownEndsOpenStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != "event: init\n" {
+	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != "id: open\n" {
 		t.Fatalf("stream did not open: %q, %v", line, err)
 	}
 
