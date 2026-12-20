@@ -8,6 +8,7 @@ import {
   joinByLink,
   messages,
   pickWord,
+  say,
   startButton,
   startGame,
   test,
@@ -55,6 +56,18 @@ test('a whole turn is playable on a phone', async ({ newPlayer }) => {
   await expectFits(teller);
   await expectReachable(teller.getByLabel('Word', { exact: true }));
   await expectReachable(guessInput(guesser), guesser.getByRole('button', { name: 'Guess' }));
+});
+
+test('the teller starts without lines from before the turn', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  await say(guessers[0], 'hurry up');
+  await expect(messages(teller)).toContainText('hurry up');
+
+  await pickWord(teller, guessers);
+  await expect(messages(teller)).not.toContainText('hurry up');
+  await guess(guessers[0], 'nonsense');
+
+  await expect(messages(teller).getByRole('paragraph')).toHaveText([/nonsense/]);
 });
 
 test('the teller sees the guesses next to the picker', async ({ newPlayer }) => {

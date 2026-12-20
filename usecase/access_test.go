@@ -565,3 +565,41 @@ func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
 		}
 	}
 }
+
+// While telling, older lines would pass for guesses of the new word.
+func TestGameState_TellerSeesOnlyTheRunningTurn(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Skyfall")
+	if err := tb.uc.Message(ctx, tb.gameID, "bob", "before"); err != nil {
+		t.Fatal(err)
+	}
+	tb.pick(t)
+	lines := func(player string) string {
+		t.Helper()
+		s, err := tb.uc.GameState(ctx, tb.gameID, player)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, m := range s.Messages {
+			all = append(all, m.Content)
+		}
+		return strings.Join(all, ", ")
+	}
+	if got := lines("ann"); got != "" {
+		t.Errorf("teller starts with %q", got)
+	}
+	if _, err := tb.guess("bob", "alien"); err != nil {
+		t.Fatal(err)
+	}
+	if got := lines("ann"); got != "alien" {
+		t.Errorf("teller sees %q, want the guess", got)
+	}
+	if got := lines("cem"); got != "before, alien" {
+		t.Errorf("guesser sees %q, want everything", got)
+	}
+	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
+	if got := lines("ann"); got != "before, alien" {
+		t.Errorf("after the turn the teller sees %q, want everything", got)
+	}
+}

@@ -321,6 +321,11 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	gameState.TurnEnded = allGuessed || turnOver
+	if gameState.IsTeller && !gameState.TurnEnded {
+		// While telling, older lines would pass for guesses of this word.
+		messages = slices.DeleteFunc(messages, func(m model.Message) bool { return m.CreatedAt.Before(latestTurn.StartedAt) })
+		gameState.Messages = chatLines(messages, scores, players, currentUserID)
+	}
 	gameState.Word = gameWord
 
 	return gameState, nil
@@ -537,6 +542,9 @@ const (
 	GuessCorrect
 	// GuessClose is a near miss. The other guessers don't see it.
 	GuessClose
+	// GuessWordy is the answer itself with a few words around it ("is it Heat?").
+	// Like a near miss, only its author and the teller know.
+	GuessWordy
 	// GuessAsChat is a line with too many words for a guess, posted as chat. If it
 	// mentions the answer the other guessers don't get it, and as that would
 	// confirm the answer, the result does not tell.
@@ -594,14 +602,10 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if !guessedWord {
 		// Wrong guesses are shown to everyone, except what would give the answer
 		// away. That is not stored either: every player can load the chat.
-		if tooManyWords(content, gameWord) {
-			result = GuessAsChat
-		} else if nearMiss(content, gameWord) {
-			result = GuessClose
-		}
+		result = judgeWrongGuess(content, gameWord)
 		if givesAway(content, gameWord) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
-				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose, OnlyFor: turn.TellerID,
+				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
 			return result, nil
 		}

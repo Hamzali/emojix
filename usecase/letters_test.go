@@ -30,7 +30,7 @@ func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 		// shown checks everything a guesser can load, and returns the word they see.
 		shown := func(elapsed time.Duration, want int) string {
 			t.Helper()
-			tb.clock.offset = elapsed
+			tb.clock.offset.Store(int64(elapsed))
 			var words []string
 			for _, player := range []string{"bob", "cem", "bob"} {
 				s, err := tb.uc.GameState(ctx, tb.gameID, player)
@@ -145,11 +145,19 @@ func TestGuess_NearMissStaysWithTheGuesserAndTheTeller(t *testing.T) {
 	}{
 		{"Skyfall", "skyfal", usecase.GuessClose, false},
 		{"Skyfall", "alien", usecase.GuessWrong, true},
-		{"Heat", "alien-heat-taken", usecase.GuessWrong, false},
-		{"The Matrix", "matrix reloaded", usecase.GuessClose, false},
+		{"Heat", "alien-heat-taken", usecase.GuessWordy, false},
+		{"The Matrix", "matrix reloaded", usecase.GuessWordy, false},
 		{"Skyfall", "is it alien", usecase.GuessAsChat, true},
-		{"Skyfall", "is it skyfal", usecase.GuessAsChat, false},
-		{"Skyfall", "is it skyfall", usecase.GuessAsChat, false},
+		{"Skyfall", "is it skyfal", usecase.GuessClose, false},
+		// The answer with a few words around it is as good as right.
+		{"Skyfall", "is it skyfall?", usecase.GuessWordy, false},
+		{"The Raid", "I think it's the raid", usecase.GuessWordy, false},
+		{"The Lord of the Rings", "is it the lord of the rings", usecase.GuessWordy, false},
+		// A list of titles gets no answer.
+		{"Skyfall", "alien heat taken speed skyfall", usecase.GuessAsChat, false},
+		{"Skyfall", "alien heat taken speed skyfal", usecase.GuessAsChat, false},
+		{"Skyfall", "alien-heat-taken-speed-skyfall", usecase.GuessWrong, false},
+		{"The Raid", "the aid", usecase.GuessClose, false},
 		{"Blade Runner", "alien heat taken speed", usecase.GuessAsChat, true},
 		{"Blade Runner", "the running man", usecase.GuessWrong, true},
 		{"Blade Runner", "the blade runner", usecase.GuessCorrect, true},
