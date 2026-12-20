@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 )
 
-// MaxMessageRunes limits a chat message or a guess.
 const MaxMessageRunes = 200
 
 var (
@@ -24,19 +23,11 @@ var (
 	ErrSpoiler           = errors.New("message contains the answer")
 )
 
-// Disconnects: an action that arrived is carried out in full even if the player
-// is gone by then. Stopping halfway could store a message nobody is told about,
-// or a pick that never starts the turn. Waiting is bounded by the busy timeout.
-
-// tooManyWords reports whether a guess can't be the answer by its length. It
-// counts words like the page does, ignoring a leading article.
 func tooManyWords(guess, word string) bool {
 	_, want := wordShape(word)
 	return len(withoutArticle(strings.Fields(strings.ToLower(guess)))) > want
 }
 
-// CheckPlayer returns ErrUserNotInGame unless userID is an active player of gameID.
-// Once the game is finished, everyone who played counts, also without a seat.
 func (e *emojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) error {
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
@@ -49,7 +40,6 @@ func (e *emojixUsecase) CheckPlayer(ctx context.Context, gameID, userID string) 
 	return err
 }
 
-// playerTurn returns the latest turn of a game that userID is playing.
 func (e *emojixUsecase) playerTurn(ctx context.Context, gameID, userID string) (model.GameTurn, error) {
 	if err := e.CheckPlayer(ctx, gameID, userID); err != nil {
 		return model.GameTurn{}, err
@@ -61,8 +51,6 @@ func (e *emojixUsecase) playerTurn(ctx context.Context, gameID, userID string) (
 	return turn, err
 }
 
-// turnOver reports whether the word of a turn can no longer be guessed. A turn
-// still waiting for the pick is not over.
 func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
 	if turn.StartedAt.IsZero() {
 		return false
@@ -70,8 +58,6 @@ func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
 	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.paced(turn.Pace).Turn))
 }
 
-// checkTurnOpen re-reads the turn inside the guess transaction, so a guess can't
-// slip in after another one ended the turn.
 func (e *emojixUsecase) checkTurnOpen(ctx context.Context, gameRepo repository.GameRepository, gameID, turnID string) error {
 	turn, err := gameRepo.GetLatestTurn(ctx, gameID)
 	if err != nil {
@@ -83,32 +69,33 @@ func (e *emojixUsecase) checkTurnOpen(ctx context.Context, gameRepo repository.G
 	return nil
 }
 
-// solvedTurn reports whether userID already guessed the word of a turn.
 func solvedTurn(scores []model.Score, turnID, userID string) bool {
 	return slices.ContainsFunc(scores, func(s model.Score) bool {
 		return s.TurnID == turnID && s.PlayerID == userID
 	})
 }
 
-// correctGuesses returns the IDs of the messages that scored as a guess. Text is
-// never compared with the word: that would point out the answer in older chat.
-// The teller also gets rows: a bonus on the guesser's message, and a negative
-// one on their own chat in games from before the hint board.
-func correctGuesses(messages []model.Message, scores []model.Score) map[string]bool {
-	author := map[string]string{}
-	for _, m := range messages {
-		author[m.ID] = m.PlayerID
-	}
+func anyoneSolved(scores []model.Score, turnID string) bool {
+	return slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == turnID })
+}
+
+func allGuessed(players []model.Player, scores []model.Score, turn model.GameTurn) bool {
+	guessers := slices.DeleteFunc(slices.Clone(players), func(p model.Player) bool { return p.ID == turn.TellerID })
+	return len(guessers) > 0 && !slices.ContainsFunc(guessers, func(p model.Player) bool {
+		return !solvedTurn(scores, turn.ID, p.ID)
+	})
+}
+
+func correctGuesses(scores []model.Score) map[string]bool {
 	correct := map[string]bool{}
 	for _, s := range scores {
-		if s.Score > 0 && author[s.MessageID] == s.PlayerID {
+		if s.Score > 0 {
 			correct[s.MessageID] = true
 		}
 	}
 	return correct
 }
 
-// checkContent trims player input and rejects what is empty or too long.
 func checkContent(content string) (string, error) {
 	content = strings.TrimSpace(content)
 	if content == "" {

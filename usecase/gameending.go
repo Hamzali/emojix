@@ -10,7 +10,6 @@ import (
 
 const DefaultRounds = 2
 
-// RoundOptions are the game lengths a host can choose from.
 var RoundOptions = []int{1, 2, 3, 5}
 
 var (
@@ -25,13 +24,11 @@ type GameOverNotification struct{}
 func (n *GameOverNotification) GetType() string { return "gameover" }
 func (n *GameOverNotification) GetData() string { return "" }
 
-// PlayAgainNotification tells the final screens that the rematch exists.
 type PlayAgainNotification struct{}
 
 func (n *PlayAgainNotification) GetType() string { return "playagain" }
 func (n *PlayAgainNotification) GetData() string { return "" }
 
-// byJoinOrder returns the players sorted by when they joined.
 func byJoinOrder(players []model.Player) []model.Player {
 	sorted := slices.Clone(players)
 	slices.SortStableFunc(sorted, func(a, b model.Player) int {
@@ -40,8 +37,6 @@ func byJoinOrder(players []model.Player) []model.Player {
 	return sorted
 }
 
-// roundsTold is how far each player got: the turns they told plus the rounds
-// they missed. Turn order, round display and game end all go by it.
 func roundsTold(players []model.Player, turns map[string]int) map[string]int {
 	told := map[string]int{}
 	for _, p := range players {
@@ -50,28 +45,16 @@ func roundsTold(players []model.Player, turns map[string]int) map[string]int {
 	return told
 }
 
-// roundsMissed is the RoundsMissed of a player who sits down now, so that they
-// tell from the current round on. That is the lowest count among those seated,
-// but never the current round itself: its last teller alone would already count
-// as "everyone", and the newcomer would lose a turn they can still have.
 func roundsMissed(userID string, players, seated []model.Player, turns map[string]int) int {
 	told := roundsTold(players, turns)
 	target := currentRound(told) - 1
 	for _, p := range seated {
 		target = min(target, told[p.ID])
 	}
-	missed := 0
-	for _, p := range players {
-		if p.ID == userID {
-			missed = p.RoundsMissed
-		}
-	}
-	return max(missed, target-turns[userID])
+	newcomer, _ := findPlayer(players, userID)
+	return max(newcomer.RoundsMissed, target-turns[userID])
 }
 
-// nextTeller picks the player who told the fewest times, ties by join order.
-// The last teller only goes again when nobody else has a turn left.
-// ok is false when everyone has told for all rounds (or nobody is there).
 func nextTeller(active []model.Player, told map[string]int, rounds int, last string) (teller model.Player, ok bool) {
 	for _, p := range byJoinOrder(active) {
 		if told[p.ID] >= rounds {
@@ -84,7 +67,6 @@ func nextTeller(active []model.Player, told map[string]int, rounds int, last str
 	return teller, ok
 }
 
-// tooManyTurns caps a game where players keep coming and going.
 func tooManyTurns(turns map[string]int, rounds int) bool {
 	total := 0
 	for _, n := range turns {
@@ -93,7 +75,6 @@ func tooManyTurns(turns map[string]int, rounds int) bool {
 	return total >= rounds*maxRoomCapacity
 }
 
-// currentRound is the furthest anyone got, so a late joiner does not turn it back.
 func currentRound(told map[string]int) int {
 	round := 0
 	for _, n := range told {
@@ -102,8 +83,6 @@ func currentRound(told map[string]int) int {
 	return round
 }
 
-// noTurnsLeft reports whether the game is over for these players: each of them
-// told all rounds, or the turn cap is reached.
 func (e *emojixUsecase) noTurnsLeft(ctx context.Context, gameID string, players []model.Player) (bool, error) {
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
@@ -117,10 +96,7 @@ func (e *emojixUsecase) noTurnsLeft(ctx context.Context, gameID string, players 
 	return !more || tooManyTurns(turns, game.Rounds), nil
 }
 
-// finishGame persists the end before stopping the loop; on error the loop still
-// runs. It also closes a turn cut off by a restart, so nobody scores on it later.
-// Callers hold startMu.
-func (e *emojixUsecase) finishGame(ctx context.Context, gameID string) error {
+func (e *emojixUsecase) finishGameLocked(ctx context.Context, gameID string) error {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -138,14 +114,11 @@ func (e *emojixUsecase) finishGame(ctx context.Context, gameID string) error {
 	return nil
 }
 
-// isFinished is for callers that behave as before when the game can't be read.
 func (e *emojixUsecase) isFinished(ctx context.Context, gameID string) bool {
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	return err == nil && !game.FinishedAt.IsZero()
 }
 
-// finalState is the final screen. Everybody who played is ranked, also those who
-// left, so it stays the same on every reload. Anyone with the link may see it.
 func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, currentUserID string) (model.GameState, error) {
 	state := model.GameState{
 		GameID:        game.ID,
@@ -176,7 +149,7 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	}
 	for _, turn := range turns {
 		if turn.EndReason != "" {
-			continue // cut short before anything was told
+			continue
 		}
 		recap := turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID)
 		recap.Loved = reactions[turn.ID]
@@ -192,12 +165,11 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	return state, nil
 }
 
-// chatLines turns stored messages into what currentUserID sees, oldest first.
 func chatLines(messages []model.Message, scores []model.Score, players []model.Player, currentUserID string) []model.GameStateMessage {
-	correct := correctGuesses(messages, scores)
+	correct := correctGuesses(scores)
 	lines := []model.GameStateMessage{}
 	for _, msg := range messages {
-		author, _ := findPlayer(players, msg.PlayerID) // includes players who left
+		author, _ := findPlayer(players, msg.PlayerID)
 		line := model.GameStateMessage{
 			ID:       msg.ID,
 			Me:       msg.PlayerID == currentUserID,
@@ -214,7 +186,6 @@ func chatLines(messages []model.Message, scores []model.Score, players []model.P
 	return lines
 }
 
-// rank numbers a leaderboard already sorted by score.
 func rank(sorted []model.LeaderboardEntry) []model.Standing {
 	standings := make([]model.Standing, len(sorted))
 	for i, entry := range sorted {
@@ -227,10 +198,8 @@ func rank(sorted []model.LeaderboardEntry) []model.Standing {
 	return standings
 }
 
-// PlayAgain returns the one rematch of a finished game, creating it for the first
-// player who asks.
 func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error) {
-	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	ctx = context.WithoutCancel(ctx)
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrGameNotFound
@@ -268,14 +237,12 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 		return "", err
 	}
 	if !first {
-		// Someone else was faster: drop ours and join theirs.
 		game, err := gameRepo.FindByID(ctx, gameID)
 		return game.NextGameID, err
 	}
 	if err := gameRepo.AddPlayer(ctx, next.ID, userID); err != nil {
 		return "", err
 	}
-	// No waiting room: the group is there already.
 	if err := gameRepo.StartGame(ctx, next.ID); err != nil {
 		return "", err
 	}

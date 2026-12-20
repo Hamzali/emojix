@@ -9,25 +9,20 @@ import (
 	"time"
 )
 
-// seat is one player's place in one game.
 type seat struct{ gameID, userID string }
 
-// seatWatcher knows which seats have an open event stream. Streams come and go
-// with every page refresh, so a seat is released only once it had none for the
-// whole Timings.Rejoin, with at most one release pending per seat.
 type seatWatcher struct {
 	mu    sync.Mutex
 	seats map[seat]*seatPresence
 }
 
 type seatPresence struct {
-	streams     int
-	absentSince time.Time // when the last stream closed
-	pending     bool      // a goroutine is waiting to release the seat
+	streams        int
+	absentSince    time.Time
+	releasePending bool
 }
 
-// get returns the presence of s. Callers hold mu.
-func (w *seatWatcher) get(s seat) *seatPresence {
+func (w *seatWatcher) getLocked(s seat) *seatPresence {
 	if w.seats == nil {
 		w.seats = map[seat]*seatPresence{}
 	}
@@ -40,40 +35,35 @@ func (w *seatWatcher) get(s seat) *seatPresence {
 func (e *emojixUsecase) streamOpened(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	e.seats.get(s).streams++
+	e.seats.getLocked(s).streams++
 }
 
 func (e *emojixUsecase) streamClosed(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	p := e.seats.get(s)
-	p.streams--
-	if p.streams > 0 {
-		return
-	}
-	p.absentSince = e.clock.Now()
-	if !p.pending {
-		p.pending = true
-		go e.releaseWhenGone(s, p)
+	p := e.seats.getLocked(s)
+	if p.streams--; p.streams == 0 {
+		e.startAbsenceLocked(s, p)
 	}
 }
 
-// seatAbsent starts the grace period of a seat that has no stream to close:
-// after a server restart, or when it was just taken. Not everyone who loads the
-// page ever connects, e.g. link previews. No-op if it is being watched already.
 func (e *emojixUsecase) seatAbsent(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	if p := e.seats.get(s); p.streams == 0 && !p.pending {
-		p.absentSince = e.clock.Now()
-		p.pending = true
+	if p := e.seats.getLocked(s); p.streams == 0 && !p.releasePending {
+		e.startAbsenceLocked(s, p)
+	}
+}
+
+func (e *emojixUsecase) startAbsenceLocked(s seat, p *seatPresence) {
+	p.absentSince = e.clock.Now()
+	if !p.releasePending {
+		p.releasePending = true
 		go e.releaseWhenGone(s, p)
 	}
 }
 
-// seatWatched reports whether the seat has a stream, or had one just now and
-// started a new grace period.
-func (e *emojixUsecase) seatWatched(s seat) bool {
+func (e *emojixUsecase) cameBack(s seat) bool {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
 	return e.seats.seats[s] != nil
@@ -83,7 +73,7 @@ func (e *emojixUsecase) releaseWhenGone(s seat, p *seatPresence) {
 	for {
 		e.seats.mu.Lock()
 		if p.streams > 0 {
-			p.pending = false
+			p.releasePending = false
 			e.seats.mu.Unlock()
 			return
 		}
@@ -106,17 +96,11 @@ type UserLeftNotification struct{}
 func (gmn *UserLeftNotification) GetType() string { return "left" }
 func (gmn *UserLeftNotification) GetData() string { return "" }
 
-// releaseSeat marks the player as gone and stops the others from playing a turn
-// that has become pointless. No-op if the seat is free already or the player is
-// back.
 func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
-	if e.seatWatched(s) {
-		return nil // came back while this waited for the lock
-	}
-	if e.isFinished(ctx, s.gameID) {
-		return nil // keep who was there at the end
+	if e.cameBack(s) || e.isFinished(ctx, s.gameID) {
+		return nil
 	}
 
 	players, err := e.gameRepo.GetPlayers(ctx, s.gameID)
@@ -130,15 +114,12 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 		return nil
 	}
 	if len(others) == 1 {
-		// The last one waits only if this player or they still have a turn: a lost
-		// connection must not cost it. Who left earlier is not waited for. If this
-		// fails the seat stays taken, so the next page to connect leads here again.
 		over, err := e.noTurnsLeft(ctx, s.gameID, e.filterActivePlayers(players))
 		if err != nil {
 			return err
 		}
 		if over {
-			return e.finishGame(ctx, s.gameID)
+			return e.finishGameLocked(ctx, s.gameID)
 		}
 	}
 	if err := e.gameRepo.SetPlayerState(ctx, s.gameID, s.userID, model.InactivePlayerState); err != nil {
@@ -150,18 +131,13 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 		log.Printf("failed to end the turn of game %q: %v", s.gameID, err)
 	}
 	if len(others) < minPlayersToStart {
-		e.pauseGame(s.gameID)
-	} else if e.seatWatched(s) {
-		// Came back during the release, so connected but without a seat. Loading
-		// the page again takes one, as it does after a pause. Streams opened from
-		// now on see for themselves that the seat is gone.
+		e.pauseGameLocked(s.gameID)
+	} else if e.cameBack(s) {
 		e.gameNotifier.PubAll(s.gameID, &ResyncNotification{})
 	}
 	return nil
 }
 
-// endPointlessTurn ends the running turn if too few players are left to play it,
-// or nobody who still has to guess.
 func (e *emojixUsecase) endPointlessTurn(ctx context.Context, gameID string, active []model.Player) error {
 	if !e.gameLoop.Running(gameID) {
 		return nil
@@ -177,17 +153,14 @@ func (e *emojixUsecase) endPointlessTurn(ctx context.Context, gameID string, act
 	if err != nil {
 		return err
 	}
-	stillGuessing := slices.ContainsFunc(active, func(p model.Player) bool {
-		return p.ID != turn.TellerID && !solvedTurn(scores, turn.ID, p.ID)
-	})
 	pausing := len(active) < minPlayersToStart
-	if stillGuessing && !pausing {
+	if !pausing && !allGuessed(active, scores, turn) {
 		return nil
 	}
 	if err := e.gameRepo.EndTurn(ctx, turn.ID); err != nil {
 		return err
 	}
-	if !pausing { // pausing stops the whole loop
+	if !pausing {
 		e.gameLoop.EndGameTurn(gameID, turn.ID)
 	}
 	return nil

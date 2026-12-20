@@ -8,24 +8,20 @@ import (
 	"time"
 )
 
-// LettersNotification tells the players still guessing to reload the word.
 type LettersNotification struct{}
 
 func (n *LettersNotification) GetType() string { return "letters" }
 func (n *LettersNotification) GetData() string { return "" }
 
-// letterSteps are the moments of a turn at which letters of the word appear, as
-// time since its start. The first is soon after an idle teller would end the
-// turn, see idleAfter.
 func (e *emojixUsecase) letterSteps(turn model.GameTurn) [2]time.Duration {
 	length := e.paced(turn.Pace).Turn
 	return [2]time.Duration{length * 4 / 10, length * 7 / 10}
 }
 
-// lettersShown is how many of a word's letters are shown by now: a few at the
-// first step and up to a third at the second. Words below 4 letters stay hidden.
+const minLettersToReveal = 4
+
 func (e *emojixUsecase) lettersShown(turn model.GameTurn, letters int) int {
-	if letters < 4 || turn.StartedAt.IsZero() {
+	if letters < minLettersToReveal || turn.StartedAt.IsZero() {
 		return 0
 	}
 	steps, most := e.letterSteps(turn), letters/3
@@ -38,9 +34,6 @@ func (e *emojixUsecase) lettersShown(turn model.GameTurn, letters int) int {
 	return 0
 }
 
-// guessersWord is what a player still guessing sees of the word. The letters
-// come in an order drawn from the turn's ID, so everyone gets the same ones, on
-// every load, and none goes away again.
 func (e *emojixUsecase) guessersWord(turn model.GameTurn, word string) string {
 	letters, _ := wordShape(word)
 	h := fnv.New64a()
@@ -53,15 +46,19 @@ func (e *emojixUsecase) guessersWord(turn model.GameTurn, word string) string {
 	return maskExcept(word, shown)
 }
 
-// lettersDue is false if the turn that was waited for is over by now.
+func (e *emojixUsecase) wordShownTo(userID string, turn model.GameTurn, word string, scores []model.Score) string {
+	if userID == turn.TellerID || solvedTurn(scores, turn.ID, userID) {
+		return word
+	}
+	return e.guessersWord(turn, word)
+}
+
 func (e *emojixUsecase) lettersDue(ctx context.Context, gameID string) bool {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	return err == nil && !turn.StartedAt.IsZero() && !e.turnOver(turn) &&
 		e.clock.Now().Sub(turn.StartedAt) >= e.letterSteps(turn)[0]
 }
 
-// nextLetters fires when the next letters of the running turn appear. It is nil,
-// which never fires, if there are none to come.
 func (e *emojixUsecase) nextLetters(ctx context.Context, gameID string) <-chan time.Time {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if err != nil || turn.StartedAt.IsZero() || e.turnOver(turn) {

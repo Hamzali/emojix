@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// Reactions are all cheerful, so each of them says that the story was liked.
-var Reactions = []struct{ Emoji, Label string }{
+type Reaction struct{ Emoji, Label string }
+
+var Reactions = []Reaction{
 	{"😂", "Funny"},
 	{"❤️", "Love it"},
 	{"👏", "Well told"},
@@ -17,40 +18,29 @@ var Reactions = []struct{ Emoji, Label string }{
 	{"🥳", "Party"},
 }
 
-// A player may send a few at once, then one per interval.
 const (
 	reactionBurst    = 5
 	reactionInterval = time.Second
 )
 
-// ErrGuessFirst is returned to players who react to a story they don't know yet.
 var ErrGuessFirst = errors.New("only those who know the word can react")
 
-// ReactionNotification is a reaction to show for a moment.
 type ReactionNotification struct {
 	Emoji   string
-	Avatar  string   // of the sender
-	onlyFor []string // the only players who get it; nil: everyone
+	Avatar  string
+	onlyFor []string
 }
 
 func (n *ReactionNotification) GetType() string { return "reaction" }
 func (n *ReactionNotification) GetData() string {
-	data, _ := json.Marshal(n) // plain strings cannot fail
+	data, _ := json.Marshal(n)
 	return string(data)
 }
 func (n *ReactionNotification) ParseData(data string) error { return json.Unmarshal([]byte(data), n) }
 
-// React shows a reaction to the story of a turn. During the turn only those who
-// know the word can react, and only they see it: a laugh right after a guess
-// would be a hint to the others. Once the turn is over it is for everyone, until
-// the next teller has picked a word. The first one of each player counts for the award; the teller's own do not.
 func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji string) error {
-	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
-	known := false
-	for _, r := range Reactions {
-		known = known || r.Emoji == emoji
-	}
-	if !known {
+	ctx = context.WithoutCancel(ctx)
+	if !slices.ContainsFunc(Reactions, func(r Reaction) bool { return r.Emoji == emoji }) {
 		return ErrNotEmoji
 	}
 	latest, err := e.playerTurn(ctx, gameID, userID)
@@ -65,7 +55,6 @@ func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji
 		}
 		turn = story.GameTurn
 	}
-	// A tap that came late, or there was no story.
 	if turn.ID != turnID || turn.WordID == "" || turn.EndReason != "" || e.isFinished(ctx, gameID) {
 		return nil
 	}
