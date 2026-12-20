@@ -97,7 +97,7 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
   for (const page of guessers) await guess(page, word);
 
   for (const page of [teller, guessers[0]]) {
-    await expect(page.locator('#recap')).toBeVisible();
+    await expect(page.locator('.is-between')).toBeVisible();
     await stayOnThisScreen(page);
   }
   await bar(teller).getByRole('button', { name: 'Well told' }).click();
