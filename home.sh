@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[ $# = 0 ] || { echo "usage: [HOME_PORT=9000] [HOME_DATA=~/.local/share/emojix] ./home.sh" >&2; exit 2; }
+for arg in "$@"; do
+  [[ $arg =~ ^--?(addr|db)(=|$) ]] && { echo "usage: [HOME_PORT=9000] [HOME_DATA=~/.local/share/emojix] ./home.sh [serve flags like -rounds 3 -turn 90s]" >&2; exit 2; }
+done
 cd "$(dirname "$(realpath "$0")")"
 
 port=${HOME_PORT:-9000}
@@ -33,4 +35,4 @@ if [ -s "$db" ]; then
 fi
 
 echo "database: $db"
-exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db"
+exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db" "$@"

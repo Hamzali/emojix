@@ -13,7 +13,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 type fakeUsecase struct {
@@ -27,11 +26,10 @@ func (f fakeUsecase) GetUser(_ context.Context, id string) (model.User, error) {
 	return model.User{ID: id, Nickname: "Ann"}, nil
 }
 func (f fakeUsecase) CheckPlayer(context.Context, string, string) error { return f.err }
-func (f fakeUsecase) TurnLength(string) time.Duration                   { return time.Minute }
 func (f fakeUsecase) ListWordLists(context.Context) ([]model.WordList, error) {
 	return nil, f.err
 }
-func (f fakeUsecase) InitGame(context.Context, string, string, int, string) (model.Game, error) {
+func (f fakeUsecase) InitGame(context.Context, string, string) (model.Game, error) {
 	return model.Game{}, f.err
 }
 func (f fakeUsecase) PlayAgain(context.Context, string, string) (string, error) { return "", f.err }

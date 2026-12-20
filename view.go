@@ -65,7 +65,6 @@ type GamePageViewParam struct {
 	MaskedWord   []string
 	Invite       Invite
 	Joined       bool
-	PaceLabel    string
 	NextIsMe     bool
 	Headline     string
 	Profile      ProfileViewParam

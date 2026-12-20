@@ -102,7 +102,7 @@ func newTable(t *testing.T, word string) *table {
 			RunningMock: func(string) bool { return tb.started },
 		}, tb.clock)
 
-	game, err := tb.uc.InitGame(ctx, "ann", "l", 2, usecase.PaceNormal)
+	game, err := tb.uc.InitGame(ctx, "ann", "l")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,9 +462,9 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 	}{
 		{"new user", func() error { _, err := tb.uc.InitUser(gone); return err }},
 		{"profile", func() error { return tb.uc.UpdateProfile(gone, "eve", "Eve", "🦊") }},
-		{"new game", func() error { _, err := tb.uc.InitGame(gone, "eve", "l", 2, usecase.PaceNormal); return err }},
+		{"new game", func() error { _, err := tb.uc.InitGame(gone, "eve", "l"); return err }},
 		{"own words", func() error {
-			_, err := tb.uc.InitGameWithWords(gone, "eve", tenWords, 2, usecase.PaceNormal)
+			_, err := tb.uc.InitGameWithWords(gone, "eve", tenWords)
 			return err
 		}},
 		{"join", func() error { return tb.uc.JoinGame(gone, tb.gameID, "dan") }},

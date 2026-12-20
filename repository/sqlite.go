@@ -82,22 +82,22 @@ func NewGameRepository(db DBTX) GameRepository {
 }
 
 func gameColumns(g *model.Game) []any {
-	return []any{&g.ID, &g.ListID, &g.Rounds, &g.Pace, TimeColumn(&g.StartedAt), TimeColumn(&g.FinishedAt),
+	return []any{&g.ID, &g.ListID, &g.Rounds, TimeColumn(&g.StartedAt), TimeColumn(&g.FinishedAt),
 		&g.NextGameID, TimeColumn(&g.CreatedAt), TimeColumn(&g.UpdatedAt)}
 }
 
 func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.Game, error) {
 	return findOne(ctx, r.db, gameColumns, `
-		SELECT id, COALESCE(list_id, ''), rounds, pace, started_at, finished_at,
+		SELECT id, COALESCE(list_id, ''), rounds, started_at, finished_at,
 			COALESCE(next_game_id, ''), created_at, updated_at
 		FROM games WHERE id = ?`, id)
 }
 
-func (r *sqliteGameRepository) Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error) {
+func (r *sqliteGameRepository) Create(ctx context.Context, listID string, rounds int) (model.Game, error) {
 	now := time.Now()
-	game := model.Game{ID: generateRandomID(), ListID: listID, Rounds: rounds, Pace: pace, UpdatedAt: now, CreatedAt: now}
-	_, err := r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, rounds, pace, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-		game.ID, listID, rounds, pace, now.UnixMicro(), now.UnixMicro())
+	game := model.Game{ID: generateRandomID(), ListID: listID, Rounds: rounds, UpdatedAt: now, CreatedAt: now}
+	_, err := r.db.ExecContext(ctx, "INSERT INTO games (id, list_id, rounds, updated_at, created_at) VALUES (?, ?, ?, ?, ?)",
+		game.ID, listID, rounds, now.UnixMicro(), now.UnixMicro())
 	if err != nil {
 		return model.Game{}, err
 	}
@@ -172,14 +172,14 @@ func (r *sqliteGameRepository) SendMessage(ctx context.Context, gameID string, t
 func turnColumns(t *model.GameTurn) []any {
 	return []any{&t.ID, &t.GameID, &t.WordID, &t.TellerID, &t.OptionA, &t.OptionB, &t.OptionC, &t.EmojiHint,
 		TimeColumn(&t.CreatedAt), TimeColumn(&t.StartedAt), TimeColumn(&t.EndedAt), TimeColumn(&t.HintedAt),
-		&t.EndReason, &t.AutoPicked, &t.Pace}
+		&t.EndReason, &t.AutoPicked}
 }
 
 func (r *sqliteGameRepository) GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error) {
 	return findOne(ctx, r.db, turnColumns, `
 		SELECT id, game_id, COALESCE(word_id, ''), teller_id, option_a, option_b, option_c, emoji_hint,
 			created_at, started_at, ended_at, hinted_at,
-			end_reason, auto_picked, (SELECT pace FROM games WHERE id = game_id)
+			end_reason, auto_picked
 		FROM game_turns WHERE game_id = ? ORDER BY created_at DESC LIMIT 1`, gameID)
 }
 

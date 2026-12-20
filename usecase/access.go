@@ -55,7 +55,7 @@ func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
 	if turn.StartedAt.IsZero() {
 		return false
 	}
-	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.paced(turn.Pace).Turn))
+	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.timings.Turn))
 }
 
 func (e *emojixUsecase) checkTurnOpen(ctx context.Context, gameRepo repository.GameRepository, gameID, turnID string) error {

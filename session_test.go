@@ -183,20 +183,8 @@ func TestLiveLines_AreSignedWithTheRoomName(t *testing.T) {
 	}
 }
 
-func TestNewGame_Rounds(t *testing.T) {
+func TestNewGame_OnlyFromAnOfferedList(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
-	for rounds, want := range map[string]int{"": usecase.DefaultRounds, "5": 5, "x": 0, "4": 0} {
-		code, game, _ := w.player().do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {rounds}})
-		if want == 0 {
-			if code != 400 {
-				t.Errorf("rounds %q: status %d, want 400", rounds, code)
-			}
-			continue
-		}
-		if got := queryInt(t, w.db, `SELECT rounds FROM games WHERE id = ?`, strings.TrimPrefix(game, "/game/")); got != want {
-			t.Errorf("rounds %q: game of %d, want %d", rounds, got, want)
-		}
-	}
 	for _, list := range []string{"", "nope"} {
 		if code, _, _ := w.player().do("POST", "/game/new", url.Values{"list-id": {list}}); code != 400 {
 			t.Errorf("list %q: status %d, want 400", list, code)

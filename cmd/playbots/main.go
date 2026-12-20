@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +15,6 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,14 +30,13 @@ const (
 )
 
 type config struct {
-	url, db                string
-	players, games, rounds int
-	seed                   uint64
-	chaos, keepGoing       bool
-	ownWords, realGame     bool
-	pace                   string
-	maxLatency, think      time.Duration
-	ignore                 *regexp.Regexp
+	url, db            string
+	players, games     int
+	seed               uint64
+	chaos, keepGoing   bool
+	ownWords, realGame bool
+	maxLatency, think  time.Duration
+	ignore             *regexp.Regexp
 }
 
 func main() {
@@ -60,11 +57,9 @@ func mainWith(ctx context.Context, args []string, out io.Writer) error {
 	fs.StringVar(&cfg.db, "db", "", "the database file of that server; it is only read")
 	fs.IntVar(&cfg.players, "players", 4, "number of bots, 2 to 10")
 	fs.IntVar(&cfg.games, "games", 1, "games to play, each the rematch of the one before")
-	fs.IntVar(&cfg.rounds, "rounds", 0, "rounds per game (default: what the lobby suggests)")
 	fs.Uint64Var(&cfg.seed, "seed", 0, "repeat the choices of an earlier run (default: random)")
 	fs.BoolVar(&cfg.chaos, "chaos", false, "also lose connections, reload, tap twice and join late")
 	fs.BoolVar(&cfg.ownWords, "own-words", false, "play with words the host types, instead of a random list")
-	fs.StringVar(&cfg.pace, "pace", "", "relaxed, normal or fast (default: random)")
 	fs.BoolVar(&cfg.realGame, "real-game", false, "play although people are in a game on this server")
 	fs.BoolVar(&cfg.keepGoing, "keep-going", false, "play on after a broken rule and list them all at the end")
 	fs.Func("ignore", "only count problems that match this `regexp`, for a bug that is known already", func(s string) (err error) {
@@ -276,15 +271,6 @@ func (r *run) createGame(lobby *node) (*page, error) {
 			}
 			f.values.Set("list-id", list)
 			fmt.Fprintf(r.out, "words: %s\n", list)
-		}
-		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "pace" }) {
-			options := sel.tagged("option")
-			pace := cmp.Or(r.cfg.pace, options[host.upTo(len(options)-1)].attr["value"])
-			f.values.Set("pace", pace)
-			fmt.Fprintf(r.out, "pace: %s\n", pace)
-		}
-		if r.cfg.rounds > 0 {
-			f.values.Set("rounds", strconv.Itoa(r.cfg.rounds))
 		}
 		p, _, err := host.load(f.action, f.values, false)
 		if err == nil && p == nil {

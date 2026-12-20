@@ -8,13 +8,8 @@ import (
 	"slices"
 )
 
-const DefaultRounds = 2
-
-var RoundOptions = []int{1, 2, 3, 5}
-
 var (
-	ErrInvalidRounds = errors.New("invalid number of rounds")
-	ErrGameNotOver   = errors.New("the game is not over yet")
+	ErrGameNotOver = errors.New("the game is not over yet")
 
 	errGameOver = errors.New("no turns left to play")
 )
@@ -218,7 +213,7 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	defer uow.Rollback()
 	gameRepo := uow.GameRepository()
 
-	next, err := gameRepo.Create(ctx, game.ListID, game.Rounds, game.Pace)
+	next, err := gameRepo.Create(ctx, game.ListID, game.Rounds)
 	if err != nil {
 		return "", err
 	}

@@ -396,7 +396,7 @@ test('a name saved during a turn shows up when the turn ends', async ({ newPlaye
 });
 
 test('a game ends with a ranking and both players land in the rematch', async ({ newPlayer }) => {
-  const players = await startGame(newPlayer, 2, { rounds: 1 });
+  const players = await startGame(newPlayer, 2);
   const { teller: loser, guessers } = await findTeller(players);
   const [winner] = guessers;
   const word = await pickWord(loser, guessers);

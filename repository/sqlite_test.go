@@ -230,7 +230,7 @@ func TestTurns(t *testing.T) {
 	db := newTestDB(t)
 	seedGame(t, db)
 	repo, ctx := NewGameRepository(db), t.Context()
-	game, err := repo.Create(ctx, "l1", 2, "fast")
+	game, err := repo.Create(ctx, "l1", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestTurns(t *testing.T) {
 
 	skipped := addTurn(t, repo, game.ID, "u2")
 	got = latestTurn(t, repo, game.ID)
-	want := model.GameTurn{ID: skipped.ID, GameID: game.ID, Pace: "fast", TellerID: "u2", OptionA: "w1", OptionB: "w2", OptionC: "w1", CreatedAt: got.CreatedAt}
+	want := model.GameTurn{ID: skipped.ID, GameID: game.ID, TellerID: "u2", OptionA: "w1", OptionB: "w2", OptionC: "w1", CreatedAt: got.CreatedAt}
 	if got != want || got.CreatedAt.Before(told.CreatedAt) {
 		t.Errorf("new turn = %+v, want %+v", got, want)
 	}
@@ -317,7 +317,7 @@ func TestGameFromStartToRematch(t *testing.T) {
 	repo, ctx := NewGameRepository(db), t.Context()
 	newGame := func() model.Game {
 		t.Helper()
-		game, err := repo.Create(ctx, "l1", 3, "fast")
+		game, err := repo.Create(ctx, "l1", 3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -334,7 +334,7 @@ func TestGameFromStartToRematch(t *testing.T) {
 	created, next, tooLate := newGame(), newGame(), newGame()
 	game := stored(created.ID)
 	now := created.CreatedAt.Truncate(time.Microsecond)
-	if want := (model.Game{ID: created.ID, ListID: "l1", Rounds: 3, Pace: "fast", CreatedAt: now, UpdatedAt: now}); game != want {
+	if want := (model.Game{ID: created.ID, ListID: "l1", Rounds: 3, CreatedAt: now, UpdatedAt: now}); game != want {
 		t.Errorf("new game = %+v, want %+v", game, want)
 	}
 	if err := errors.Join(repo.StartGame(ctx, game.ID), repo.FinishGame(ctx, game.ID)); err != nil {
@@ -367,7 +367,7 @@ func TestRollbackDiscardsChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	game, err := uow.GameRepository().Create(t.Context(), "l1", 2, "normal")
+	game, err := uow.GameRepository().Create(t.Context(), "l1", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
