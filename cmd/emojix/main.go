@@ -3,14 +3,17 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"emojix/usecase"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
+		usage(os.Stderr)
 		os.Exit(2)
 	}
 	var err error
@@ -26,10 +29,10 @@ func main() {
 	case "stats":
 		err = stats(context.Background(), os.Stdout, os.Args[2:])
 	case "help", "-h", "--help":
-		usage()
+		usage(os.Stderr)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
-		usage()
+		usage(os.Stderr)
 		os.Exit(2)
 	}
 	if err != nil {
@@ -38,8 +41,8 @@ func main() {
 	}
 }
 
-func usage() {
-	fmt.Fprintf(os.Stderr, `usage: emojix <command>
+func usage(w io.Writer) {
+	fmt.Fprintf(w, `usage: emojix <command>
 
 commands:
   serve              start the game server (sets up or updates the db first)
@@ -47,15 +50,16 @@ commands:
   dev                serve with auto-reload on source changes
   stats              show what happened in the games of a db, without changing it
 
-flags (serve, migrate, dev, stats):
+flags (migrate, stats):
   -db string   sqlite file (default emojix.db)
-
-flags (serve, dev):
-  -addr string             listen address (default 0.0.0.0:9000)
-  -turn, -pick, -gap dur   game pacing (default 80s, 20s, 8s)
 
 flags (stats):
   -turns       also list every turn
   -names       show nicknames
+
+flags (serve, dev):
 `)
+	fs := serveFlags(&serveConfig{timings: usecase.DefaultTimings})
+	fs.SetOutput(w)
+	fs.PrintDefaults()
 }
