@@ -84,10 +84,6 @@ func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []
 			break
 		}
 	}
-	for _, m := range gs.Messages {
-		if !m.Me { // own lines are added by the response to sending them
-			missed = append(missed, m)
-		}
-	}
-	return missed, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
+	// Own lines too: the answer to sending them may have gone to the board before.
+	return gs.Messages, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
 }

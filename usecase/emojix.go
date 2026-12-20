@@ -612,14 +612,18 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		result = judgeWrongGuess(content, word)
 		if anyAnswer(word, content, givesAway) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
-				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
+				ID: model.LineID(ctx), UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
 			return result, nil
 		}
 	}
 
 	msg, err := gameRepo.SendMessage(ctx, gameID, turnID, userID, content)
-	if err != nil {
+	sentAgain := errors.Is(err, repository.ErrLineStored)
+	if sentAgain && !guessedWord {
+		return result, nil
+	}
+	if err != nil && !sentAgain {
 		return GuessWrong, err
 	}
 
@@ -647,7 +651,13 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	// Duplicate correct guess (double click): nothing is stored or announced
 	// again, the SendMessage above is rolled back.
 	if solvedTurn(scores, turnID, userID) {
+		if sentAgain {
+			return GuessCorrect, nil // the first answer got lost
+		}
 		return GuessWrong, ErrAlreadyGuessed
+	}
+	if sentAgain {
+		return GuessWrong, err // the id of some other line
 	}
 
 	// Count active non-teller players who already guessed this turn. Teller
@@ -855,6 +865,9 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 	}
 
 	msg, err := e.gameRepo.SendMessage(ctx, gameID, turn.ID, userID, content)
+	if errors.Is(err, repository.ErrLineStored) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

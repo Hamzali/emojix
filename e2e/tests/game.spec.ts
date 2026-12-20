@@ -255,6 +255,63 @@ test('quick lines all arrive in order while answers are slow', async ({ newPlaye
   await expect(messages(other)).toContainText('and chatting on');
 });
 
+// A line and the board that a pick brings can overtake each other in any way.
+for (const late of ['board', 'line'] as const) {
+  test(`your own line stays when the ${late} comes late`, async ({ newPlayer }) => {
+    const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+    const [slow, other] = guessers;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = () => {};
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    await slow.route(late === 'board' ? /\/game\/[^/]+$/ : /\/message$/, async (route) => {
+      const response = late === 'board' ? await route.fetch() : undefined;
+      held();
+      await released;
+      await route.fulfill({ response: response ?? (await route.fetch()) });
+    });
+
+    if (late === 'line') await say(slow, 'wait for me');
+    const picked = pickWord(teller, late === 'line' ? guessers : [other]);
+    await holding;
+    if (late === 'board') {
+      await say(slow, 'wait for me');
+      await expect(messages(other)).toContainText('wait for me');
+    }
+    await picked;
+    release();
+
+    await expect(guessInput(slow)).toBeVisible();
+    await expect(messages(other)).toContainText('wait for me');
+    await guess(slow, 'nonsense');
+    await expect(messages(slow).getByRole('paragraph')).toHaveText([/nonsense/, /wait for me/]);
+  });
+}
+
+test('sending a line again after a lost answer does not double it', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer));
+  const [guesser] = guessers;
+  await pickWord(teller, guessers);
+  let lost = false;
+  await guesser.route(/\/guess$/, async (route) => {
+    if (lost) return route.continue();
+    lost = true;
+    await route.fetch(); // the server has it
+    await route.abort();
+  });
+
+  await guess(guesser, 'nonsense');
+  await expect(guesser.getByText("Can't reach the server")).toBeVisible();
+  await expect(guessInput(guesser)).toHaveValue('nonsense');
+  await guesser.getByRole('button', { name: 'Guess' }).click();
+  await expect(guesser.getByText('Nope')).toBeVisible();
+  await guess(guesser, 'nonsense'); // meant as a second one
+
+  for (const page of [teller, guesser]) {
+    await expect(messages(page).getByRole('paragraph')).toHaveText([/nonsense/, /nonsense/]);
+  }
+});
+
 test('a half typed guess ends with its turn, half typed chat does not', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 4));
   const [solver, guesser, chatter] = guessers;
