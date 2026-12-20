@@ -50,6 +50,16 @@ func (h releaseHook) SetPlayerState(ctx context.Context, gameID, player string, 
 
 func newSeatGame(t *testing.T, players int) *seatGame {
 	t.Helper()
+	g := newWaitingGame(t, players)
+	if players > 1 {
+		g.start(g.players[0])
+	}
+	return g
+}
+
+// newWaitingGame is a seatGame that nobody started yet.
+func newWaitingGame(t *testing.T, players int) *seatGame {
+	t.Helper()
 	db, err := repository.InitSqliteDB(filepath.Join(t.TempDir(), "seats.db"))
 	if err != nil {
 		t.Fatal(err)

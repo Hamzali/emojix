@@ -13,6 +13,11 @@ import (
 // is stopped, also while the handler runs.
 type OnTurnEndHandler func(ctx context.Context, gameID string)
 
+// OnPickTimeoutHandler is called in the GameLoop's goroutine when turnID was not
+// picked in time. The turn still waits: the handler may call BeginTurn, and if
+// nobody has by the time it returns, the turn is over.
+type OnPickTimeoutHandler func(ctx context.Context, gameID, turnID string)
+
 // Clock interface for time-based operations. Allows deterministic testing.
 type Clock interface {
 	After(d time.Duration) <-chan time.Time
@@ -40,8 +45,9 @@ var ErrTurnOver = errors.New("turn is no longer waiting for a pick")
 // another turn.
 type GameLoop interface {
 	// Start begins the game loop for a game, which then waits for NextTurn.
-	// pickDuration bounds the wait for BeginTurn; on expiry OnTurnEnd runs so the
-	// next teller can be seated. turnDuration bounds play after BeginTurn.
+	// pickDuration bounds the wait for BeginTurn; on expiry OnPickTimeout may still
+	// begin the turn, else OnTurnEnd runs so the next teller can be seated.
+	// turnDuration bounds play after BeginTurn.
 	// Logs a warning and returns early if gameID already has an active loop.
 	Start(ctx context.Context, gameID string, turnDuration, pickDuration time.Duration)
 
@@ -65,6 +71,10 @@ type GameLoop interface {
 	// SetOnTurnEndHandler sets the handler called when a turn ends.
 	// Must be called before Start.
 	SetOnTurnEndHandler(handler OnTurnEndHandler)
+
+	// SetOnPickTimeoutHandler sets the optional handler called when a pick is due.
+	// Must be called before Start.
+	SetOnPickTimeoutHandler(handler OnPickTimeoutHandler)
 
 	// StopGame cancels a specific game's loop (e.g., game ended, all players left).
 	StopGame(gameID string)
@@ -101,10 +111,11 @@ type runningGame struct {
 }
 
 type gameLoop struct {
-	mu        sync.Mutex
-	games     map[string]*runningGame
-	clock     Clock
-	onTurnEnd OnTurnEndHandler
+	mu            sync.Mutex
+	games         map[string]*runningGame
+	clock         Clock
+	onTurnEnd     OnTurnEndHandler
+	onPickTimeout OnPickTimeoutHandler
 }
 
 // NewRealClock creates a new RealClock that uses real time.
@@ -118,6 +129,10 @@ func NewGameLoop(clock Clock) GameLoop {
 
 func (l *gameLoop) SetOnTurnEndHandler(handler OnTurnEndHandler) {
 	l.onTurnEnd = handler
+}
+
+func (l *gameLoop) SetOnPickTimeoutHandler(handler OnPickTimeoutHandler) {
+	l.onPickTimeout = handler
 }
 
 func (l *gameLoop) Running(gameID string) bool {
@@ -243,9 +258,12 @@ func (l *gameLoop) run(ctx context.Context, gameID string, g *runningGame) {
 		case <-ctx.Done():
 		case <-t.began:
 		case <-t.pickTimer:
+			if l.onPickTimeout != nil && ctx.Err() == nil {
+				l.onPickTimeout(ctx, gameID, t.id)
+			}
 		}
 
-		// A pick that got in before the timeout wins; a later one is rejected.
+		// A pick that got in before this point wins; a later one is rejected.
 		t.mu.Lock()
 		playing := t.phase == turnPlaying
 		if !playing {

@@ -2,6 +2,7 @@
   <link rel="stylesheet" href="/static/style/game.css" />
   <script defer src="/static/script/emoji-picker.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
+  <link rel="stylesheet" href="/static/style/waiting-room.css" />
 {{ end }}
 
 {{ define "base" }}
@@ -15,7 +16,7 @@
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
   {{ $guessing := and $playing (not .IsTeller) (not $hasGuessed) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -37,6 +38,7 @@
           Edit me
         </button>
       </div>
+      {{ if not .WaitingRoom }}
       <section
         class="players"
         hx-get="/game/{{ .GameID }}/leaderboard"
@@ -44,6 +46,7 @@
       >
         {{ template "leaderboard" . }}
       </section>
+      {{ end }}
     </aside>
     {{ end }}
 
@@ -54,6 +57,8 @@
         {{ end }}
         {{ if .Finished }}
           {{ template "game-over" . }}
+        {{ else if .WaitingRoom }}
+          {{ template "waiting-room" . }}
         {{ else if .WaitingForPlayers }}
           <p class="pick-wait">Waiting for players…</p>
           <p class="pick-wait">
@@ -87,7 +92,7 @@
                 data-duration="{{ .TurnDuration.Milliseconds }}"
               ></div>
             </div>
-            <span class="turn-timer-text" aria-hidden="true">0:10</span>
+            <span class="turn-timer-text" aria-hidden="true">0:20</span>
           </div>
           {{ if .IsTeller }}
             <p class="pick-prompt">Pick a word to tell</p>
@@ -111,6 +116,7 @@
                 </form>
               {{ end }}
             </div>
+            <p class="pick-wait">Can't decide? When the time is up, one is picked for you.</p>
           {{ else }}
             {{ if .TellerNickname }}
               <p
@@ -150,7 +156,7 @@
                 data-duration="{{ .TurnDuration.Milliseconds }}"
               ></div>
             </div>
-            <span class="turn-timer-text" aria-hidden="true">1:00</span>
+            <span class="turn-timer-text" aria-hidden="true">1:20</span>
           </div>
 
           <div
@@ -173,6 +179,7 @@
         {{ end }}
       </section>
 
+      {{ if not .WaitingRoom }}
       <section class="chat">
         {{ if $telling }}
           {{/* Filled and driven by emoji-picker.js, which also keeps its state across
@@ -241,6 +248,7 @@
           {{ end }}
         </div>
       </section>
+      {{ end }}
     </div>
 
     <div
@@ -302,7 +310,7 @@
         const text = root.querySelector(".turn-timer-text");
         if (bar) {
           const startMs = parseInt(bar.dataset.start, 10);
-          const durationMs = parseInt(bar.dataset.duration || "60000", 10);
+          const durationMs = parseInt(bar.dataset.duration || "80000", 10);
           if (!isNaN(startMs) && durationMs > 0) {
             function formatRemaining(ms) {
               const secs = Math.max(0, Math.ceil(ms / 1000));

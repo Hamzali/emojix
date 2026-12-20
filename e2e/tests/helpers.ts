@@ -11,6 +11,10 @@ export const messages = (page: Page): Locator => page.locator('#messages');
 // The player's own entry is the <strong> one.
 export const playerRows = (page: Page): Locator => page.locator('.players').getByRole('listitem');
 
+// Who is in the waiting room, and the button that ends it.
+export const gathered = (page: Page): Locator => page.locator('#gathered').getByRole('listitem');
+export const startButton = (page: Page): Locator => page.getByRole('button', { name: 'Start game' });
+
 type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
 
 // One context per player: separate cookies mean separate users. They are closed
@@ -54,6 +58,8 @@ export async function startGame(
     await joinByLink(friend, host.url());
     pages.push(friend);
   }
+  for (const page of pages) await expect(gathered(page)).toHaveCount(players);
+  await startButton(host).click();
   for (const page of pages) await expect(playerRows(page)).toHaveCount(players);
   return pages;
 }

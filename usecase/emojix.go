@@ -35,6 +35,7 @@ type EmojixUsecase interface {
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
 	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
+	StartGame(ctx context.Context, gameID, userID string) error
 	PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error)
 	PickWord(ctx context.Context, gameID string, userID string, wordID string) error
 	Guess(ctx context.Context, gameID string, userID string, word string) (GuessResult, error)
@@ -54,7 +55,7 @@ type EmojixUsecase interface {
 // tests can play whole games in seconds.
 type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
-	Pick time.Duration // skip the teller if they don't pick in time
+	Pick time.Duration // after it a word is picked for the teller
 	Gap  time.Duration // pause between turns
 	// Rejoin is how long a seated player may stay disconnected before losing
 	// the seat. Zero means the default.
@@ -62,8 +63,8 @@ type Timings struct {
 }
 
 var DefaultTimings = Timings{
-	Turn: 60 * time.Second,
-	Pick: 10 * time.Second,
+	Turn: 80 * time.Second,
+	Pick: 20 * time.Second,
 	Gap:  5 * time.Second,
 
 	Rejoin: 30 * time.Second,
@@ -105,6 +106,7 @@ func NewEmojixUsecase(
 	gameLoop.SetOnTurnEndHandler(func(ctx context.Context, gameID string) {
 		uc.onTurnEnd(ctx, gameID)
 	})
+	gameLoop.SetOnPickTimeoutHandler(uc.onPickTimeout)
 
 	return uc
 }
@@ -205,6 +207,10 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		return gameState, err
 	}
 
+	if game.StartedAt.IsZero() {
+		return e.waitingRoom(gameID, currentUserID, activePlayers), nil
+	}
+
 	messages, err := e.gameRepo.GetMessages(ctx, gameID)
 	if err != nil {
 		return gameState, err
@@ -262,7 +268,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		gameState.TurnStartedAt = latestTurn.CreatedAt
 		gameState.TurnDuration = e.timings.Pick
 		if e.pickExpired(latestTurn) {
-			// Too late to pick: between turns, so no options either.
+			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
 			return gameState, nil
 		}
@@ -431,10 +437,7 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	if err = uow.Commit(); err != nil {
 		return model.Game{}, err
 	}
-
-	// Solo host waits; loop starts once a second player joins.
-	e.tryStartGame(ctx, game.ID)
-
+	e.seatAbsent(seat{game.ID, userID})
 	return game, nil
 }
 
@@ -478,22 +481,11 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
 	}
-	if e.pickExpired(turn) {
-		return ErrPickTooLate
-	}
-
-	err = e.gameLoop.BeginTurn(gameID, turn.ID, func() error {
-		return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID)
-	})
+	err = e.beginTurn(ctx, turn, wordID)
 	if errors.Is(err, service.ErrTurnOver) {
 		return ErrPickTooLate
 	}
-	if err != nil {
-		return err
-	}
-
-	e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
-	return nil
+	return err
 }
 
 type GameMsgNotification struct {

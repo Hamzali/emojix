@@ -36,6 +36,9 @@ type GamePageViewParam struct {
 	TurnStartedAt     time.Time
 	TurnDuration      time.Duration
 	AwaitingPick      bool
+	WaitingRoom       bool
+	CanStart          bool
+	Invite            Invite // only in the waiting room
 	WaitingForPlayers bool
 	LeftPlayers       []string
 	IsTeller          bool
@@ -131,6 +134,7 @@ func NewHTMLView() View {
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
 		"template/game-over-def.gohtml",
+		"template/waiting-room-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-word.gohtml",

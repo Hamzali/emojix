@@ -49,6 +49,6 @@ flags (serve, migrate, dev):
 
 flags (serve, dev):
   -addr string             listen address (default 0.0.0.0:9000)
-  -turn, -pick, -gap dur   game pacing (default 60s, 10s, 5s)
+  -turn, -pick, -gap dur   game pacing (default 80s, 20s, 5s)
 `)
 }
