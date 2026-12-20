@@ -208,9 +208,14 @@ func TestAdminChangesToSeededContent_SurviveARestart(t *testing.T) {
 	if err != nil || list.Title != title || !list.Hidden {
 		t.Errorf("list = %+v, %v", list, err)
 	}
+	renamed := false
 	for _, w := range kept {
-		if w.ID == "a01" && w.Word != word || w.ID == "a02" && !w.Hidden || w.Word == "Die Hard" {
-			t.Errorf("after a restart: %+v", w)
+		renamed = renamed || w.Word == word && !w.Hidden
+		if (w.ID == "a01" || w.ID == "a02") && !w.Hidden {
+			t.Errorf("shown again after a restart: %+v", w)
 		}
+	}
+	if !renamed {
+		t.Errorf("the rename is lost after a restart: %+v", kept)
 	}
 }

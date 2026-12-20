@@ -11,6 +11,7 @@ Multiplayer emoji charades. One player tells a word with emojis, the others gues
 Serves the game to phones on the same Wi-Fi, port 9000, until Ctrl-C. Needs Go and `sqlite3`.
 The database and its last 10 backups are in `~/.local/share/emojix`.
 Word lists are managed at `/admin`, or through `/api/admin/` with `Authorization: Bearer <password>`; the password is in `~/.local/share/emojix/admin-password`.
+Plain http at home sends that password unencrypted, so log in only on your home Wi-Fi (or once https is set up).
 
 To host it on a server, see [deploy](deploy/README.md).
 

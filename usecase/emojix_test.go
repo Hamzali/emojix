@@ -245,7 +245,7 @@ func TestPlayAgain_TheSecondPressJoinsTheFirstRematch(t *testing.T) {
 	uow := &repotest.MockUnitOfWorkFactory{NewMock: func(context.Context) (repository.UnitOfWork, error) {
 		return &repotest.MockUnitOfWork{GameRepositoryMock: games, CommitMock: ok, RollbackMock: ok}, nil
 	}}
-	uc := usecase.NewEmojixUsecase(nil, games, nil, uow, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
+	uc := usecase.NewEmojixUsecase(nil, games, &repotest.MockWordRepository{}, uow, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 	if next, err := uc.PlayAgain(ctx, "g", "bob"); err != nil || next != "first" {
 		t.Errorf("next = %q, %v, want the first rematch", next, err)
 	}

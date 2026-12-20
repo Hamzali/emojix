@@ -51,7 +51,7 @@ func TestAdminPasswordFile(t *testing.T) {
 		t.Errorf("without a file: %v, %v", admin, err)
 	}
 	admin, err := newAdmin(write("good", "correct horse battery\n"), nil)
-	if err != nil || admin.CheckPassword("correct horse battery") != nil {
+	if err != nil || admin.CheckPassword("correct horse battery", "home") != nil {
 		t.Errorf("the password with its line end: %v", err)
 	}
 	for name, path := range map[string]string{"missing": filepath.Join(dir, "nope"), "empty": write("empty", "\n"), "short": write("short", "1234")} {

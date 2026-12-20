@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -48,7 +49,7 @@ type WordChange struct {
 }
 
 type AdminUsecase interface {
-	CheckPassword(password string) error
+	CheckPassword(password, client string) error
 	Token() string
 	ValidToken(token string) bool
 
@@ -78,18 +79,16 @@ func NewAdminUsecase(password string, words repository.WordRepository, uows repo
 	}
 }
 
-const everyone = ""
-
-func (a *adminUsecase) CheckPassword(password string) error {
+func (a *adminUsecase) CheckPassword(password, client string) error {
 	now := a.clock.Now()
-	if a.guesses.full(everyone, now) {
+	if a.guesses.full(client, now) {
 		return ErrTooFast
 	}
 	given := sha256.Sum256([]byte(password))
 	if subtle.ConstantTimeCompare(given[:], a.password[:]) == 1 {
 		return nil
 	}
-	if err := a.guesses.allow(everyone, now); err != nil {
+	if err := a.guesses.allow(client, now); err != nil {
 		return err
 	}
 	return ErrWrongPassword
@@ -223,11 +222,56 @@ func cleanWord(word string) (string, error) {
 	return word, nil
 }
 
-func checkNew(word string, taken []model.Word) error {
-	if slices.ContainsFunc(taken, func(w model.Word) bool { return strings.EqualFold(w.Word, word) }) {
-		return ContentError(fmt.Sprintf("“%s” is in the list already.", word))
+type answers map[string]string
+
+func (taken answers) add(w model.Word, listTitle string) {
+	where := listTitle
+	if w.Hidden {
+		where += ", hidden"
+	}
+	for _, name := range w.Answers() {
+		for _, a := range acceptedAnswers(name) {
+			taken[a] = fmt.Sprintf("“%s” (%s)", w.Word, where)
+		}
+	}
+}
+
+func (taken answers) check(word string) error {
+	for _, a := range acceptedAnswers(word) {
+		if other, ok := taken[a]; ok {
+			return ContentError(fmt.Sprintf("“%s” is there already as %s.", word, other))
+		}
 	}
 	return nil
+}
+
+func takenAnswers(ctx context.Context, words repository.WordRepository, list model.WordList, exceptID string) (answers, error) {
+	lists, err := words.AllLists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mix := cmp.Or(list.MixID, list.ID)
+	taken := answers{}
+	for _, l := range lists {
+		if l.ID != list.ID && (list.MixID == "" || l.MixID != mix) {
+			continue
+		}
+		listWords, err := words.ListWords(ctx, l.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range listWords {
+			if w.ID != exceptID {
+				taken.add(w, l.Title)
+			}
+		}
+	}
+	return taken, nil
+}
+
+func hasMembers(ctx context.Context, words repository.WordRepository, listID string) (bool, error) {
+	lists, err := words.AllLists(ctx)
+	return slices.ContainsFunc(lists, func(l model.WordList) bool { return l.MixID == listID }), err
 }
 
 func (a *adminUsecase) AddWords(ctx context.Context, listID string, given []string) (added []model.Word, err error) {
@@ -238,10 +282,18 @@ func (a *adminUsecase) AddWords(ctx context.Context, listID string, given []stri
 		return nil, ContentError(fmt.Sprintf("That's more than %d words. Add them in parts.", MaxOwnWords))
 	}
 	err = a.change(ctx, func(words repository.WordRepository) error {
-		if _, err := findList(ctx, words, listID); err != nil {
+		list, err := findList(ctx, words, listID)
+		if err != nil {
 			return err
 		}
-		taken, err := words.ListWords(ctx, listID)
+		mix, err := hasMembers(ctx, words, listID)
+		if err != nil {
+			return err
+		}
+		if mix {
+			return ContentError(fmt.Sprintf("“%s” takes its words from its lists. Add them to one of those.", list.Title))
+		}
+		taken, err := takenAnswers(ctx, words, list, "")
 		if err != nil {
 			return err
 		}
@@ -251,10 +303,10 @@ func (a *adminUsecase) AddWords(ctx context.Context, listID string, given []stri
 			if err != nil {
 				return err
 			}
-			if err := checkNew(word, taken); err != nil {
+			if err := taken.check(word); err != nil {
 				return err
 			}
-			taken = append(taken, model.Word{Word: word})
+			taken.add(model.Word{Word: word}, list.Title)
 			texts = append(texts, word)
 		}
 		ids, err := words.AddWords(ctx, listID, texts)
@@ -282,25 +334,46 @@ func (a *adminUsecase) UpdateWord(ctx context.Context, id string, change WordCha
 		if err != nil {
 			return err
 		}
-		if change.Word != nil {
-			if word.Word, err = cleanWord(*change.Word); err != nil {
-				return err
-			}
-			others, err := words.ListWords(ctx, list.ID)
-			if err != nil {
-				return err
-			}
-			if err := checkNew(word.Word, slices.DeleteFunc(others, func(w model.Word) bool { return w.ID == id })); err != nil {
-				return err
-			}
-		}
+		hiding := change.Hidden != nil && *change.Hidden && !word.Hidden
 		if change.Hidden != nil {
 			word.Hidden = *change.Hidden
 		}
-		if err := words.UpdateWord(ctx, id, word.Word, word.Hidden); err != nil {
+		text := word.Word
+		if change.Word != nil {
+			if text, err = cleanWord(*change.Word); err != nil {
+				return err
+			}
+		}
+		if text == word.Word {
+			if err := words.UpdateWord(ctx, id, word.Word, word.Hidden); err != nil {
+				return err
+			}
+		} else if word, err = renameWord(ctx, words, list, word, text); err != nil {
 			return err
+		}
+		if !hiding {
+			return nil
 		}
 		return stillPlayable(ctx, words, list)
 	})
 	return word, err
+}
+
+func renameWord(ctx context.Context, words repository.WordRepository, list model.WordList, old model.Word, text string) (model.Word, error) {
+	taken, err := takenAnswers(ctx, words, list, old.ID)
+	if err != nil {
+		return old, err
+	}
+	if err := taken.check(text); err != nil {
+		return old, err
+	}
+	if err := words.UpdateWord(ctx, old.ID, old.Word, true); err != nil {
+		return old, err
+	}
+	ids, err := words.AddWords(ctx, list.ID, []string{text})
+	if err != nil {
+		return old, err
+	}
+	renamed := model.Word{ID: ids[0], ListID: list.ID, Word: text, Hidden: old.Hidden}
+	return renamed, words.UpdateWord(ctx, renamed.ID, text, renamed.Hidden)
 }

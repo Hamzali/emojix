@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -65,7 +66,7 @@ func adminError(err error) (int, string) {
 	case errors.Is(err, usecase.ErrWrongPassword):
 		return http.StatusUnauthorized, "Wrong password."
 	case errors.Is(err, usecase.ErrTooFast):
-		return http.StatusTooManyRequests, "Too many wrong passwords. Wait a minute and try again."
+		return http.StatusTooManyRequests, "Too many wrong passwords. Wait a few seconds and try again."
 	case errors.Is(err, usecase.ErrMessageTooLong):
 		return http.StatusRequestEntityTooLarge, "That's too much at once. Send it in parts."
 	case errors.Is(err, errBadJSON):
@@ -141,7 +142,7 @@ func (e *webServer) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		e.renderAdmin(w, status, adminPageData{Error: msg})
 		return
 	}
-	if err := e.admin.CheckPassword(r.PostForm.Get("password")); err != nil {
+	if err := e.admin.CheckPassword(r.PostForm.Get("password"), client(r)); err != nil {
 		status, msg := adminError(err)
 		e.renderAdmin(w, status, adminPageData{Error: msg})
 		return
@@ -267,12 +268,19 @@ func (e *webServer) AdminAddWords(w http.ResponseWriter, r *http.Request) {
 func (e *webServer) AdminUpdateWord(w http.ResponseWriter, r *http.Request) {
 	listID := r.PostForm.Get("list-id")
 	text, hidden := formChange(r.PostForm, "word")
-	if _, err := e.admin.UpdateWord(r.Context(), r.PathValue("id"), usecase.WordChange{Word: text, Hidden: hidden}); err != nil {
+	_, err := e.admin.UpdateWord(r.Context(), r.PathValue("id"), usecase.WordChange{Word: text, Hidden: hidden})
+	switch {
+	case err != nil && listID == "":
+		status, msg := adminError(err)
+		e.renderAdminLists(w, r, status, msg)
+	case err != nil:
 		status, msg := adminError(err)
 		e.renderAdminList(w, r, listID, status, msg, "")
-		return
+	case listID == "":
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, adminListURL(listID), http.StatusSeeOther)
 	}
-	http.Redirect(w, r, adminListURL(listID), http.StatusSeeOther)
 }
 
 type apiError struct {
@@ -328,7 +336,7 @@ func (e *webServer) adminAPI(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, apiError{"Send the admin password as Authorization: Bearer <password>."})
 			return
 		}
-		if err := e.admin.CheckPassword(password); err != nil {
+		if err := e.admin.CheckPassword(password, client(r)); err != nil {
 			writeAPIError(w, err)
 			return
 		}
@@ -447,4 +455,12 @@ func (e *webServer) APIRemoveWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func client(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

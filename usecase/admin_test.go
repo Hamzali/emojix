@@ -1,6 +1,7 @@
 package usecase_test
 
 import (
+	"database/sql"
 	"emojix/model"
 	"emojix/repository"
 	"emojix/service/servicetest"
@@ -18,6 +19,7 @@ type adminDesk struct {
 	admin usecase.AdminUsecase
 	game  usecase.EmojixUsecase
 	clock *shiftedClock
+	db    *sql.DB
 }
 
 func newAdminDesk(t *testing.T) *adminDesk {
@@ -36,6 +38,7 @@ func newAdminDesk(t *testing.T) *adminDesk {
 		game: usecase.NewEmojixUsecase(repository.NewUserRepository(db), repository.NewGameRepository(db), words,
 			repository.NewUnitOfWorkFactory(db), &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, clock),
 		clock: clock,
+		db:    db,
 	}
 }
 
@@ -74,23 +77,26 @@ func hide(b bool) usecase.WordChange { return usecase.WordChange{Hidden: &b} }
 
 func TestAdminPassword(t *testing.T) {
 	d := newAdminDesk(t)
-	if err := d.admin.CheckPassword("open sesame"); err != nil {
+	if err := d.admin.CheckPassword("open sesame", "home"); err != nil {
 		t.Errorf("right password: %v", err)
 	}
-	if err := d.admin.CheckPassword("open sesam"); !errors.Is(err, usecase.ErrWrongPassword) {
+	if err := d.admin.CheckPassword("open sesam", "home"); !errors.Is(err, usecase.ErrWrongPassword) {
 		t.Errorf("wrong password: %v", err)
 	}
 	var err error
 	for range 20 {
-		if err = d.admin.CheckPassword("guess"); errors.Is(err, usecase.ErrTooFast) {
+		if err = d.admin.CheckPassword("guess", "mallory"); errors.Is(err, usecase.ErrTooFast) {
 			break
 		}
 	}
-	if err := d.admin.CheckPassword("open sesame"); !errors.Is(err, usecase.ErrTooFast) {
+	if err := d.admin.CheckPassword("open sesame", "mallory"); !errors.Is(err, usecase.ErrTooFast) {
 		t.Errorf("after many wrong guesses the right one is tried: %v", err)
 	}
+	if err := d.admin.CheckPassword("open sesame", "home"); err != nil {
+		t.Errorf("someone else's guessing locks the admin out: %v", err)
+	}
 	d.clock.offset.Add(int64(time.Hour))
-	if err := d.admin.CheckPassword("open sesame"); err != nil {
+	if err := d.admin.CheckPassword("open sesame", "mallory"); err != nil {
 		t.Errorf("an hour later: %v", err)
 	}
 }
@@ -227,5 +233,59 @@ func TestAdmin_CannotReachPlayersOwnWords(t *testing.T) {
 	lists, err := d.admin.Lists(ctx)
 	if err != nil || slices.ContainsFunc(lists, func(l model.WordList) bool { return l.ID == "own" }) {
 		t.Errorf("lists = %+v, %v", lists, err)
+	}
+}
+
+func TestAdminRename_IsANewWordSoOldTurnsKeepTheirs(t *testing.T) {
+	d := newAdminDesk(t)
+	list := d.newList("Animals", 1)
+	if _, err := d.db.Exec("INSERT INTO words (id, list_id, word, hint, alternatives) VALUES ('dino', ?, 'Dinosaur', '🦖', 'Dino|T-Rex')", list.ID); err != nil {
+		t.Fatal(err)
+	}
+	cat := "Cat"
+	renamed, err := d.admin.UpdateWord(ctx, "dino", usecase.WordChange{Word: &cat})
+	if err != nil || renamed.ID == "dino" || renamed.Word != "Cat" || len(renamed.Alternatives) != 0 || renamed.Hidden {
+		t.Fatalf("renamed %+v, %v", renamed, err)
+	}
+	_, words, err := d.admin.List(ctx, list.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range words {
+		switch w.ID {
+		case "dino":
+			if w.Word != "Dinosaur" || !w.Hidden {
+				t.Errorf("the old word is %+v", w)
+			}
+		case renamed.ID:
+			if len(w.Alternatives) != 0 {
+				t.Errorf("Cat is still guessed as %v", w.Alternatives)
+			}
+		}
+	}
+	if len(words) != 3 {
+		t.Errorf("words = %+v", words)
+	}
+	if same, err := d.admin.UpdateWord(ctx, renamed.ID, usecase.WordChange{Word: &cat, Hidden: new(bool)}); err != nil || same.ID != renamed.ID {
+		t.Errorf("saving the same text made a new word: %+v, %v", same, err)
+	}
+}
+
+func TestAdminDuplicates_AreTheAnswersTheGameTakesAsOne(t *testing.T) {
+	d := newAdminDesk(t)
+	if _, err := d.db.Exec(`INSERT INTO word_lists (id, title, mix_id) VALUES ('mix', 'Mix', NULL), ('sea', 'Sea', 'mix'), ('farm', 'Farm', 'mix');
+		INSERT INTO words (id, list_id, word, hint, alternatives) VALUES ('t', 'sea', 'Sea turtle', '', ''), ('h', 'farm', 'Horse', '', 'Pony')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ list, word string }{{"sea", "Sea-turtle"}, {"farm", "sea turtle"}, {"farm", "pony"}} {
+		if _, err := d.admin.AddWords(ctx, tc.list, []string{tc.word}); !errors.As(err, new(usecase.ContentError)) {
+			t.Errorf("%s in %s: %v", tc.word, tc.list, err)
+		}
+	}
+	if _, err := d.admin.AddWords(ctx, "mix", []string{"Whale"}); !errors.As(err, new(usecase.ContentError)) {
+		t.Errorf("added straight to a mix: %v", err)
+	}
+	if _, err := d.admin.AddWords(ctx, "farm", []string{"Turtle"}); err != nil {
+		t.Errorf("a different word: %v", err)
 	}
 }

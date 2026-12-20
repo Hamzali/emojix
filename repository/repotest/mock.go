@@ -153,6 +153,10 @@ func (m *MockWordRepository) FindByID(ctx context.Context, id string) (model.Wor
 	return m.FindByIDMock(ctx, id)
 }
 
+func (m *MockWordRepository) FindList(context.Context, string) (model.WordList, error) {
+	return model.WordList{}, sql.ErrNoRows
+}
+
 func (m *MockWordRepository) GetLists(ctx context.Context) ([]model.WordList, error) {
 	if m.GetListsMock != nil {
 		return m.GetListsMock(ctx)

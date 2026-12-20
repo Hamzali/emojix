@@ -663,3 +663,18 @@ func TestInitGame_RejectsOtherRounds(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayAgain_OnAListHiddenSinceMovesToAnOfferedOne(t *testing.T) {
+	g := newEndingGame(t, 9, 1, "ann", "bob")
+	g.endTurn()
+	g.endTurn()
+	g.exec("INSERT INTO word_lists (id, title, position) VALUES ('family', 'Family mix', 1)")
+	g.exec("UPDATE word_lists SET hidden = 1 WHERE id = 'l'")
+	next, err := g.uc.PlayAgain(ctx, g.id, "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := g.count("SELECT COUNT(*) FROM games WHERE id = '" + next + "' AND list_id = 'family'"); n != 1 {
+		t.Error("the rematch is not on the offered list")
+	}
+}

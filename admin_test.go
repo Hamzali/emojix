@@ -105,8 +105,8 @@ func TestAdminAPI_ManagesListsAndWords(t *testing.T) {
 	}
 	var word apiWord
 	api(t, h, "PATCH", "/api/admin/words/"+added[0].ID, `{"word":"Ali"}`, http.StatusOK, &word)
-	if word.Word != "Ali" || word.Hidden {
-		t.Errorf("renamed %+v", word)
+	if word.Word != "Ali" || word.Hidden || word.ID == added[0].ID {
+		t.Errorf("renamed %+v, want a new word", word)
 	}
 	api(t, h, "DELETE", "/api/admin/words/"+added[1].ID, "", http.StatusNoContent, nil)
 	api(t, h, "DELETE", "/api/admin/words/"+added[2].ID, "", http.StatusUnprocessableEntity, nil)
@@ -119,7 +119,7 @@ func TestAdminAPI_ManagesListsAndWords(t *testing.T) {
 			hidden++
 		}
 	}
-	if len(words) != 11 || hidden != 1 || words[0].Word != "Ali" {
+	if len(words) != 12 || hidden != 2 || words[0].Word != "Ali" {
 		t.Errorf("words %+v", words)
 	}
 	var lists []apiList
@@ -168,6 +168,9 @@ func TestAdminPage_LogInAndOut(t *testing.T) {
 	}
 	if w := send(h, "POST", "/admin/lists", "title=Cousins", asAdmin); w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/admin/lists/") {
 		t.Errorf("create: %d %v", w.Code, w.Header())
+	}
+	if w := send(h, "POST", "/admin/words/w1", "word=Apricot", asAdmin); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin" {
+		t.Errorf("a word without its list: %d %v", w.Code, w.Header())
 	}
 	if w := send(h, "POST", "/admin/logout", "", asAdmin); w.Code != http.StatusSeeOther || len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge >= 0 {
 		t.Errorf("logout: %d %v", w.Code, w.Result().Cookies())
