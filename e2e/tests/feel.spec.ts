@@ -1,6 +1,6 @@
 import { devices, expect, type Page } from '@playwright/test';
 import { pace } from '../playwright.config';
-import { findTeller, guess, guessInput, hostGame, joinByLink, pickWord, sendHint, standings, startButton, startGame, test, wordOptions } from './helpers';
+import { findTeller, guess, guessInput, hints, hostGame, joinByLink, pickWord, sendHint, standings, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -155,4 +155,53 @@ test('the final screen shows every word with its emojis', async ({ newPlayer }) 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('button', { name: 'Play again' })).toBeInViewport({ ratio: 0.95 });
   }
+});
+
+test('after a pick the search is empty, and its results stay until something is typed', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
+  await pickWord(teller, guessers);
+  const search = teller.getByRole('searchbox', { name: 'Search emojis' });
+  const grid = teller.getByRole('group', { name: 'Emojis' });
+
+  await sendHint(teller, 'robot');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused(); // the keyboard stays open
+  await guess(guessers[0], 'nothing like it'); // a message, and the page redraws on a reconnect
+  await teller.evaluate(() => (window as any).htmx.trigger('.redraw', 'retry'));
+  await teller.waitForTimeout(500);
+  await grid.getByRole('button', { name: 'robot', exact: true }).click(); // the same one again
+  await expect(hints(teller)).toHaveText(['🤖', '🤖']);
+
+  await search.press('Enter'); // nothing typed, nothing sent
+  await search.pressSequentially('pizza');
+  await search.press('Enter');
+  await expect(hints(teller)).toHaveText(['🤖', '🤖', '🍕']);
+  await expect(search).toHaveValue('');
+  await teller.getByRole('button', { name: 'Smileys & Emotion' }).click();
+  await expect(grid.getByRole('button', { name: 'grinning face', exact: true })).toBeVisible();
+});
+
+for (const width of [360, 390]) {
+  test(`"Your turn!" keeps clear of the card's edges at ${width} px`, async ({ newPlayer }) => {
+    const { teller } = await findTeller(await startGame(newPlayer, 2, { device: { ...phone, viewport: { width, height: 780 } } }));
+    await expect(teller.locator('.chat')).toBeHidden(); // an empty box would only be noise
+    const [text, card] = await teller.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.my-turn')!);
+      document.querySelectorAll('.my-turn').forEach((el) => ((el as HTMLElement).style.animation = 'none'));
+      return [range.getBoundingClientRect().width, document.querySelector('.stage')!.clientWidth];
+    });
+    expect(text * 1.06).toBeLessThan(card - 16); // at its widest, mid-wiggle
+  });
+}
+
+test('a note about a chat line does not look like an error', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2));
+  await pickWord(teller, guessers);
+  await sendHint(teller, 'pizza');
+  await guess(guessers[0], 'this is clearly much longer than any answer could be');
+  const note = guessers[0].getByText('Posted as chat');
+  await expect(note).toBeVisible();
+  const colour = await note.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.body).color]);
+  expect(colour[0]).toBe(colour[1]);
 });

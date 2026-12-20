@@ -20,13 +20,18 @@ html:not(.is-muted) .mute-off {
 /* ── your turn ────────────────────────────────────────── */
 .my-turn {
   margin: 0;
-  font-size: clamp(2.2rem, 13.5vw, 4.5rem);
+  font-size: clamp(2rem, 11.5vw, 4.5rem);
   text-align: center;
   white-space: nowrap;
 }
 
 .is-my-turn .stage {
   background: var(--ui-yellow);
+}
+
+/* Nothing to type and nothing said yet: just an empty box. */
+.is-my-turn .chat:not(:has(.msg)) {
+  display: none;
 }
 
 .is-my-turn .pick-wait {
@@ -40,10 +45,10 @@ html:not(.is-muted) .mute-off {
 
 @keyframes nudge {
   30% {
-    transform: scale(1.12) rotate(-3deg);
+    transform: scale(1.06) rotate(-3deg);
   }
   60% {
-    transform: scale(1.06) rotate(3deg);
+    transform: scale(1.03) rotate(3deg);
   }
 }
 

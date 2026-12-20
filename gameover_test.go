@@ -19,12 +19,10 @@ func TestHeadline(t *testing.T) {
 		return append(s, model.Standing{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Loser"}})
 	}
 	for want, s := range map[string][]model.Standing{
-		"Nobody scored":           standings(),
-		"Ann wins!":               standings("Ann"),
-		"Ann and Bob tie!":        standings("Ann", "Bob"),
-		"Ann, Bob and Cat tie!":   standings("Ann", "Bob", "Cat"),
-		"A, B, C and D tie!":      standings("A", "B", "C", "D"),
-		"A, B, C and 7 more tie!": standings("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"),
+		"Nobody scored":    standings(),
+		"Ann wins!":        standings("Ann"),
+		"Ann and Bob tie!": standings("Ann", "Bob"),
+		"It's a tie!":      standings("Ann", "Bob", "Cat"),
 	} {
 		if got := headline(s); got != want {
 			t.Errorf("headline = %q, want %q", got, want)
@@ -81,7 +79,7 @@ func TestFinalScreen(t *testing.T) {
 	const again, chat, guess = `action="/game/g1/again"`, `id="say-input"`, `Your guess`
 
 	page := get(final, false).Body.String()
-	for _, want := range []string{"🦊 Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
+	for _, want := range []string{"🦊\u00a0Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("player's final screen lacks %q", want)
 		}

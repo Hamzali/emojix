@@ -367,11 +367,11 @@
           if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) e.target.remove();
         });
         // htmx fires these on the form that was sent, so each form shows its own.
-        const showFlash = (form, text, ms) => {
+        const showFlash = (form, text, ms, kind = "") => {
           const flash = form.querySelector(".guess-flash");
           if (!flash) return;
           flash.hidden = false;
-          flash.classList.remove("is-close");
+          flash.className = `guess-flash ${kind}`;
           flash.textContent = text;
           clearTimeout(flash._t);
           flash._t = setTimeout(() => hideFlash(form), ms);
@@ -390,15 +390,12 @@
           // A refusal of the guess before this one is still to be read.
           if (e.target.querySelector(".guess-flash")?.hidden) showFlash(e.target, "Nope", 1200);
         });
-        const cheer = (text) => (e) => {
-          showFlash(e.target, text, 4000);
-          e.target.querySelector(".guess-flash")?.classList.add("is-close");
-        };
+        const cheer = (text) => (e) => showFlash(e.target, text, 4000, "is-close");
         document.body.addEventListener("closeguess", cheer("So close!"));
         document.body.addEventListener("wordyguess", cheer("So close! Type only the answer."));
         document.body.addEventListener("notaguess", (e) => {
           const n = e.target.dataset.words;
-          showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000);
+          showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000, "is-info");
         });
         document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
         htmx.config.timeout = 10000;

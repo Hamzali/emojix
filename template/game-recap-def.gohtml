@@ -1,5 +1,5 @@
-{{/* A player by avatar and name. */}}
-{{ define "who" }}<span class="avatar" aria-hidden="true">{{ .Avatar }}</span> <bdi>{{ .Nickname }}</bdi>{{ end }}
+{{/* A player by avatar and name, kept on one line. */}}
+{{ define "who" }}<span class="avatar" aria-hidden="true">{{ .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
 
 {{ define "recap" }}
   {{/* Redraws itself only for new names, like the final screen. */}}
