@@ -48,6 +48,7 @@
   const names = new Map(); // every emoji that can be sent, skin tones included
   let tone = TONES.includes(saved.get("emojix-tone")) ? saved.get("emojix-tone") : "";
   let tab = "";
+  let picked = ""; // the search a pick emptied; its results stay to tap again
 
   let loading;
   function load() {
@@ -103,7 +104,7 @@
 
   function draw() {
     const root = picker();
-    const query = root.querySelector(".picker-search").value;
+    const query = root.querySelector(".picker-search").value || picked;
     const searching = words(query).length > 0;
     root.querySelector("[data-tone]").textContent = "✋" + tone;
     root.querySelector(".picker-tabs").replaceChildren(
@@ -152,6 +153,7 @@
 
   async function setup() {
     const kept = before.turn === picker().dataset.turn ? before : {};
+    if (before.turn !== picker().dataset.turn) picked = "";
     if (kept.query) picker().querySelector(".picker-search").value = kept.query;
     try {
       await load();
@@ -199,6 +201,10 @@
 
   function send(text) {
     post("", { emoji: text });
+    // Ready for the next word. The grid stays as it is until something is typed.
+    const search = picker().querySelector(".picker-search");
+    picked = search.value || picked;
+    search.value = "";
     // The Recent tab is redrawn when opened, so keys don't move under a finger.
     saved.set("emojix-recent", [text, ...recents().filter((t) => t !== text)].slice(0, RECENT_MAX));
   }
@@ -214,6 +220,7 @@
       post(edit);
     } else if (newTab) {
       tab = newTab;
+      picked = "";
       picker().querySelector(".picker-search").value = "";
       draw();
       picker().querySelector('[aria-pressed="true"]').focus();
@@ -233,7 +240,9 @@
   });
 
   document.addEventListener("input", (event) => {
-    if (event.target.matches?.(".picker-search") && groups.length) draw();
+    if (!event.target.matches?.(".picker-search")) return;
+    picked = "";
+    if (groups.length) draw();
   });
 
   document.addEventListener("keydown", (event) => {

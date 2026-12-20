@@ -251,7 +251,7 @@ func TestE2EInitNewGameGuessFlow(t *testing.T) {
 	if loc := resp.Header.Get("Location"); loc != "" {
 		t.Errorf("Location = %q, want no redirect to loading", loc)
 	}
-	if !strings.Contains(string(body), "Next turn") {
+	if !strings.Contains(string(body), "next-up") {
 		t.Errorf("game page missing inline next-turn waiting content")
 	}
 

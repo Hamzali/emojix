@@ -143,10 +143,6 @@
     font-size: 0.8rem;
   }
 
-  .player-list .player-status:empty {
-    display: none;
-  }
-
   .player-list .score {
     min-width: 0;
   }
@@ -156,13 +152,10 @@
   }
 
   .player-list .player-nick {
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* Just the mask on the corner of the avatar, so that the name fits. Screen
-     readers still read the word. */
+  /* On the corner of the avatar, so that the name fits. */
   .player-list .player {
     position: relative;
   }
@@ -172,11 +165,9 @@
     bottom: 0;
     left: 0.1rem;
     padding: 0.05rem;
-    font-size: 0;
   }
 
   .player-list .teller-badge::before {
-    content: "🎭" / "";
     font-size: 0.55rem;
   }
 }
@@ -283,6 +274,10 @@
     background: transparent;
     border-color: transparent;
   }
+
+  .player .score {
+    grid-column: 3;
+  }
 }
 
 .player.is-me {
@@ -326,19 +321,28 @@
   font-weight: 800;
 }
 
+/* Names wrap between words, so that the "(2)" of a duplicate shows; a word too
+   long for a line is cut off. */
+.player-list .player-nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+/* Just the mask, to leave room for the name. Screen readers read the word. */
 .teller-badge {
-  display: inline-block;
   flex-shrink: 0;
-  padding: 0.05rem 0.35rem;
+  padding: 0.1rem 0.2rem;
   border-radius: 999px;
   border: 1.5px solid var(--stroke-black);
   background: var(--ui-blue);
-  color: white;
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: lowercase;
+  font-size: 0;
   line-height: 1.2;
+}
+
+.teller-badge::before {
+  content: "🎭" / "";
+  font-size: 0.8rem;
 }
 
 .player-status {
@@ -346,6 +350,10 @@
   text-align: center;
   font-weight: 800;
   color: transparent;
+}
+
+.player-status:empty {
+  display: none;
 }
 
 .player.is-guessed .player-status {
@@ -368,6 +376,11 @@
 }
 
 /* ── stage ────────────────────────────────────────────── */
+/* Lines with a name in them: the widest one is wider than a small phone. */
+.stage p {
+  overflow-wrap: anywhere;
+}
+
 .hint-board {
   display: grid;
   place-items: center;
@@ -552,6 +565,10 @@
   background: var(--bg-surface);
 }
 
+.say-form .guess-flash.is-info {
+  color: var(--text-primary);
+}
+
 .say-form .guess-flash.is-close {
   font-size: 1.05rem;
   color: var(--text-primary);
@@ -706,10 +723,6 @@
 
   .root.is-over .board {
     grid-column: 1;
-  }
-
-  .root.is-over .stage {
-    max-height: 75%;
   }
 }
 
@@ -975,6 +988,15 @@
     line-height: 1.25rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Leaves room for the guess, the part the teller needs. */
+  .is-telling .msg-name {
+    display: inline-block;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
   }
 
   /* The on-screen keyboard covers half the page: give results the room. */

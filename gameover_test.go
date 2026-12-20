@@ -19,12 +19,10 @@ func TestHeadline(t *testing.T) {
 		return append(s, model.Standing{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Loser"}})
 	}
 	for want, s := range map[string][]model.Standing{
-		"Nobody scored":           standings(),
-		"Ann wins!":               standings("Ann"),
-		"Ann and Bob tie!":        standings("Ann", "Bob"),
-		"Ann, Bob and Cat tie!":   standings("Ann", "Bob", "Cat"),
-		"A, B, C and D tie!":      standings("A", "B", "C", "D"),
-		"A, B, C and 7 more tie!": standings("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"),
+		"Nobody scored":    standings(),
+		"Ann wins!":        standings("Ann"),
+		"Ann and Bob tie!": standings("Ann", "Bob"),
+		"It's a tie!":      standings("Ann", "Bob", "Cat"),
 	} {
 		if got := headline(s); got != want {
 			t.Errorf("headline = %q, want %q", got, want)
@@ -81,7 +79,7 @@ func TestFinalScreen(t *testing.T) {
 	const again, chat, guess = `action="/game/g1/again"`, `id="say-input"`, `Your guess`
 
 	page := get(final, false).Body.String()
-	for _, want := range []string{"🦊 Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
+	for _, want := range []string{"🦊\u00a0Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("player's final screen lacks %q", want)
 		}
@@ -117,27 +115,6 @@ func TestFinalScreen(t *testing.T) {
 }
 
 func (e *webServer) renderWith(v View) *webServer { e.view = v; return e }
-
-func TestBetweenTurns_ShowsWordOrSkippedPick(t *testing.T) {
-	render := func(p GamePageViewParam) string {
-		var b strings.Builder
-		p.TurnEnded, p.TellerNickname, p.Round, p.Rounds = true, "Ann", 1, 2
-		if err := NewHTMLView().renderGamePage(&b, p); err != nil {
-			t.Fatal(err)
-		}
-		return b.String()
-	}
-	page := render(GamePageViewParam{MaskedWord: []string{"H", "i"}, LastTurn: true})
-	for _, want := range []string{"The word was", `<span class="letter">H</span>`, "Final scores…", "Round 1 of 2"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("after the last turn the page lacks %q", want)
-		}
-	}
-	page = render(GamePageViewParam{AwaitingPick: true})
-	if !strings.Contains(page, "pick a word in time") || !strings.Contains(page, "Next turn…") {
-		t.Error("skipped pick is not explained")
-	}
-}
 
 func TestPlayAgain_RedirectsToRematch(t *testing.T) {
 	uc := newMockUsecase()

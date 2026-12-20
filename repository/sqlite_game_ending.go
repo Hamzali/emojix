@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"emojix/model"
 	"time"
 )
 
@@ -49,4 +50,27 @@ func (r *sqliteGameRepository) SetNextGame(ctx context.Context, gameID, nextGame
 func (r *sqliteGameRepository) SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE players SET rounds_missed = ? WHERE game_id = ? AND player_id = ?`, rounds, gameID, userID)
 	return err
+}
+
+func (r *sqliteGameRepository) GetPlayedTurns(ctx context.Context, gameID string) ([]model.PlayedTurn, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.id, t.teller_id, t.emoji_hint, t.started_at, t.end_reason, w.word
+		FROM game_turns t JOIN words w ON w.id = t.word_id
+		WHERE t.game_id = ? AND t.started_at IS NOT NULL ORDER BY t.created_at`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	turns := []model.PlayedTurn{}
+	for rows.Next() {
+		var t model.PlayedTurn
+		var startedAt int64
+		if err := rows.Scan(&t.ID, &t.TellerID, &t.EmojiHint, &startedAt, &t.EndReason, &t.Word); err != nil {
+			return nil, err
+		}
+		t.StartedAt = time.UnixMicro(startedAt)
+		turns = append(turns, t)
+	}
+	return turns, rows.Err()
 }
