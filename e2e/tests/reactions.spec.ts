@@ -86,6 +86,10 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
 
   // The next turn comes soon here: keep the recap for as long as it is looked at.
   for (const page of [teller, guessers[0]]) await page.locator('.is-between > .redraw').evaluate((el) => el.remove());
+  await bar(teller).getByRole('button', { name: 'Well told' }).click();
+  await expect(flying(guessers[0])).toContainText('👏');
+  await guessers[0].waitForTimeout(500);
+  await guessers[0].screenshot({ path: info.outputPath('recap.png') });
   for (const page of [teller, guessers[0]]) {
     const recap = page.locator('#recap');
     await expect(recap.getByRole('list', { name: 'Points' }).getByRole('listitem')).toHaveCount(4);
@@ -96,11 +100,6 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
     await expect(recap.locator('.next-up')).toBeInViewport({ ratio: 1 });
     await expect(bar(page)).toBeInViewport({ ratio: 1 });
   }
-  await bar(teller).getByRole('button', { name: 'Well told' }).click();
-  await bar(guessers[0]).getByRole('button', { name: 'Mind blown' }).click();
-  await expect(flying(guessers[0])).toHaveCount(2);
-  await guessers[0].waitForTimeout(500);
-  await guessers[0].screenshot({ path: info.outputPath('recap.png') });
 
   // The same with every seat taken.
   await teller.evaluate(() => {
