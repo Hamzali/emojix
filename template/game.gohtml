@@ -18,7 +18,7 @@
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
   {{ $guessing := and $playing (not .IsTeller) (not .Solved) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if .TurnEnded }} is-between{{ end }}"
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if or .TurnEnded .RecapStays }} is-between{{ end }}"
     {{ with .Moment }}data-moment="{{ . }}" data-moment-id="{{ $.MomentID }}"{{ end }}
     {{ if $guessing }}data-hurry="guess"{{ else if .MyPick }}data-hurry="pick"{{ end }} data-turn="{{ .TurnID }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ if .TurnID }} data-playing{{ end }}{{ end }}
     hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
@@ -78,7 +78,11 @@
         {{ else if .TurnEnded }}
           {{ template "turn-cut" . }}
           {{ template "recap" . }}
-          {{ if .CanReact }}{{ template "reaction-bar" . }}{{ end }}
+          {{ template "reaction-bar" . }}
+        {{ else if .RecapStays }}
+          {{ template "recap" . }}
+          {{ template "picking" . }}
+          {{ template "reaction-bar" . }}
         {{ else if .AwaitingPick }}
           {{ if .MyPick }}<h1 class="my-turn">Your turn!</h1>{{ end }}
           <div class="turn-timer-row">
@@ -183,7 +187,7 @@
             {{ template "reaction-bar" . }}
           {{ end }}
         {{ end }}
-        {{ if .TurnID }}<div class="reactions" aria-hidden="true" sse-swap="reaction" hx-swap="beforeend"></div>{{ end }}
+        {{ if $playing }}{{ template "reactions" }}{{ end }}
       </section>
 
       {{ if not .WaitingRoom }}

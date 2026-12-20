@@ -26,7 +26,7 @@ func (g *endingGame) took(player string, seconds float64) {
 func describe(r model.TurnRecap) string {
 	s := fmt.Sprintf("%s %v by %s +%d:", r.Word, r.Hints, r.Teller.Nickname, r.TellerPoints)
 	for _, p := range r.Solvers {
-		s += fmt.Sprintf(" %s %ds +%d", p.Nickname, p.Seconds, p.Points)
+		s += fmt.Sprintf(" %s %.0fs +%d", p.Nickname, p.Took.Seconds(), p.Points)
 		if p.Extra > 0 {
 			s += fmt.Sprintf(" +%d first", p.Extra)
 		}
@@ -42,7 +42,7 @@ func TestRecap_AfterATurn(t *testing.T) {
 	word := g.pick("ann")
 	g.hint("ann", "🍕", "🚀")
 	g.guess("bob", word)
-	g.took("bob", 0.2)
+	g.took("bob", 1.2)
 	for _, player := range []string{"ann", "bob", "cat"} {
 		if s := g.state(player); s.Recap.Word != "" || s.Recap.Teller.ID != "" || s.NextTeller.ID != "" {
 			t.Errorf("%s gets a recap of the running turn: %+v", player, s.Recap)
@@ -52,7 +52,7 @@ func TestRecap_AfterATurn(t *testing.T) {
 	g.took("cat", 41.2)
 
 	s := g.state("bob")
-	// Fastest first, and nobody needs zero seconds.
+	// Fastest first.
 	if got, want := describe(s.Recap), word+" [🍕 🚀] by ann +10: bob 1s +15 +3 first (me) cat 41s +15"; !s.TurnEnded || got != want {
 		t.Errorf("recap = %q, want %q", got, want)
 	}
@@ -147,5 +147,75 @@ func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
 	s := g.state("ann")
 	if len(s.Gallery) != 2 || s.Gallery[0].Word != guessed || s.Gallery[1].Word != told {
 		t.Errorf("gallery = %+v, want %s and %s", s.Gallery, guessed, told)
+	}
+}
+
+// While the next teller picks, the others go on reading about the last story.
+func TestRecap_StaysWhileTheNextTellerPicks(t *testing.T) {
+	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+	for _, player := range []string{"ann", "bob", "cat"} {
+		if s := g.state(player); !s.AwaitingPick || s.Recap.Word != "" {
+			t.Errorf("%s, first turn: recap = %+v", player, s.Recap)
+		}
+	}
+	word := g.pick("ann")
+	g.hint("ann", "🍕")
+	g.guess("cat", word)
+	g.took("cat", 4)
+	told := g.state("ann").TurnID
+	g.endTurn()
+
+	for _, player := range []string{"ann", "cat"} {
+		s := g.state(player)
+		me := map[string]string{"cat": " (me)"}[player]
+		if got, want := describe(s.Recap), word+" [🍕] by ann +5: cat 4s +15 +3 first"+me; got != want || s.Recap.TurnID != told {
+			t.Errorf("%s: recap = %q of %q, want %q of %q", player, got, s.Recap.TurnID, want, told)
+		}
+		if !s.AwaitingPick || s.TurnEnded || s.TurnID == told || s.TellerNickname != "bob" || len(s.WordOptions) != 0 || s.Word != "" || s.LetterCount != 0 {
+			t.Errorf("%s: state = %+v", player, s)
+		}
+	}
+	if s := g.state("bob"); len(s.WordOptions) != 3 || s.Recap.Word != "" {
+		t.Errorf("who picks: %d options, recap %+v", len(s.WordOptions), s.Recap)
+	}
+
+	// Reactions still count for that story, until the next one begins.
+	if err := g.uc.React(ctx, g.id, "cat", told, "😂"); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.uc.React(ctx, g.id, "ann", told, "😂"); err != nil {
+		t.Fatal(err)
+	}
+	g.waitFor("reaction")
+	if n := g.count("SELECT COUNT(*) FROM reactions WHERE turn_id = '" + told + "' AND player_id = 'cat'"); n != 1 || g.count("SELECT COUNT(*) FROM reactions") != 1 {
+		t.Error("want the reaction of cat, and not that of the teller")
+	}
+	g.pick("bob")
+	if s := g.state("cat"); s.Recap.Word != "" {
+		t.Errorf("recap during the next turn: %+v", s.Recap)
+	}
+	if err := g.uc.React(ctx, g.id, "bob", told, "😂"); err != nil || g.count("SELECT COUNT(*) FROM reactions") != 1 {
+		t.Errorf("a reaction that came too late counts, err = %v", err)
+	}
+}
+
+func TestRecap_NotAfterATurnWithoutAStory(t *testing.T) {
+	for name, play := range map[string]func(g *endingGame){
+		"no word": func(g *endingGame) { g.endTurn() },
+		"skipped": func(g *endingGame) {
+			g.pick("ann")
+			if err := g.uc.SkipTurn(ctx, g.id, "ann", g.state("ann").TurnID); err != nil {
+				t.Fatal(err)
+			}
+			g.endTurn()
+		},
+		// A restart replaces the running turn: its word may come again.
+		"cut off": func(g *endingGame) { g.pick("ann"); g.loop.FireOnTurnEnd(ctx, g.id) },
+	} {
+		g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+		play(g)
+		if s := g.state("cat"); !s.AwaitingPick || s.TellerNickname != "bob" || s.Recap.Word != "" || s.Recap.TurnID != "" {
+			t.Errorf("%s: teller = %s, recap = %+v", name, s.TellerNickname, s.Recap)
+		}
 	}
 }

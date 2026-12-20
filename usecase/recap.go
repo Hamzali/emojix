@@ -2,9 +2,11 @@ package usecase
 
 import (
 	"cmp"
+	"context"
+	"database/sql"
 	"emojix/model"
+	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +16,7 @@ import (
 // It gives the answer away, so it is only for turns that are over. players
 // includes those who left.
 func turnRecap(turn model.GameTurn, word string, scores []model.Score, players []model.Player, currentUserID string) model.TurnRecap {
-	recap := model.TurnRecap{Word: word, Hints: strings.Fields(turn.EmojiHint)}
+	recap := model.TurnRecap{TurnID: turn.ID, Word: word, Hints: strings.Fields(turn.EmojiHint)}
 	recap.Teller, _ = findPlayer(players, turn.TellerID)
 	for _, s := range scores {
 		switch {
@@ -23,13 +25,11 @@ func turnRecap(turn model.GameTurn, word string, scores []model.Score, players [
 			recap.TellerPoints += s.Score
 		case s.Score > 0:
 			solver, _ := findPlayer(players, s.PlayerID)
-			took := s.CreatedAt.Sub(turn.StartedAt)
 			recap.Solvers = append(recap.Solvers, model.Solver{
-				Player:  solver,
-				Me:      s.PlayerID == currentUserID,
-				Took:    took,
-				Seconds: wholeSeconds(took),
-				Points:  s.Score,
+				Player: solver,
+				Me:     s.PlayerID == currentUserID,
+				Took:   s.CreatedAt.Sub(turn.StartedAt),
+				Points: s.Score,
 			})
 		}
 	}
@@ -41,7 +41,21 @@ func turnRecap(turn model.GameTurn, word string, scores []model.Score, players [
 	return recap
 }
 
-func wholeSeconds(d time.Duration) int { return max(1, int(math.Round(d.Seconds()))) }
+// storyBefore returns the turn before the latest one, if its story was told to
+// the end. It is still talked about while the next teller picks a word.
+func (e *emojixUsecase) storyBefore(ctx context.Context, latest model.GameTurn) (story model.PlayedTurn, ok bool, err error) {
+	story, err = e.gameRepo.GetTurnBefore(ctx, latest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return story, false, nil
+	}
+	if err != nil || story.Word == "" || story.EndReason != "" {
+		return story, false, err
+	}
+	// After a restart a new turn takes the place of the running one, whose word
+	// is to stay a secret.
+	over := !story.EndedAt.IsZero() || !latest.CreatedAt.Before(story.StartedAt.Add(e.paced(latest.Pace).Turn))
+	return story, over, nil
+}
 
 // contender is one try at an award; the lowest value wins, then the lowest tie.
 type contender struct {

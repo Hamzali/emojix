@@ -74,7 +74,7 @@ type Timings struct {
 var DefaultTimings = Timings{
 	Turn: 80 * time.Second,
 	Pick: 20 * time.Second,
-	Gap:  8 * time.Second, // long enough to read the recap and laugh about it
+	Gap:  6 * time.Second, // for the next teller to read the recap; the others keep it longer
 
 	Rejoin: 30 * time.Second,
 }
@@ -310,8 +310,13 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 				return gameState, err
 			}
 			gameState.WordOptions = opts
+			return gameState, nil
 		}
-		return gameState, nil
+		story, ok, err := e.storyBefore(ctx, latestTurn)
+		if ok {
+			gameState.Recap = turnRecap(story.GameTurn, story.Word, scores, players, currentUserID)
+		}
+		return gameState, err
 	}
 
 	word, err := e.wordRepo.FindByID(ctx, latestTurn.WordID)
@@ -782,6 +787,12 @@ func (e *emojixUsecase) gapAfter(ctx context.Context, gameID string) time.Durati
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if err == nil && (turn.WordID == "" || turn.EndReason != "") {
 		return min(shortGap, e.timings.Gap)
+	}
+	// Nobody picks a word after the last turn, so the recap gets more time here.
+	if players, err := e.gameRepo.GetPlayers(ctx, gameID); err == nil {
+		if over, err := e.noTurnsLeft(ctx, gameID, e.filterActivePlayers(players)); err == nil && over {
+			return e.timings.Gap * 4 / 3
+		}
 	}
 	return e.timings.Gap
 }

@@ -1,5 +1,5 @@
 import { devices, expect, type Page } from '@playwright/test';
-import { findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test } from './helpers';
+import { findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -145,4 +145,74 @@ test('the story that others reacted to wins an award', async ({ newPlayer }, inf
     expect(lines.every((n) => n === 1), text).toBe(true);
     await title.screenshot({ path: info.outputPath(`title-${lines.length}.png`) });
   }
+});
+
+test('the recap stays for the others while the next teller picks', async ({ newPlayer }, info) => {
+  const players = [await newPlayer(smallPhone)];
+  await hostGame(players[0]);
+  while (players.length < 3) {
+    players.push(await newPlayer(smallPhone));
+    await joinByLink(players.at(-1)!, players[0].url());
+  }
+  await rename(players[0], 'Grandma'); // who comes first tells first
+  await startButton(players[0]).click();
+  const { teller, guessers } = await findTeller(players);
+  await expect(guessers[0].getByText('Waiting for')).toBeVisible(); // nothing to look back on yet
+  const word = await pickWord(teller, guessers);
+  await sendHint(teller, 'pizza');
+  await guess(guessers[0], word);
+  await expect(bar(guessers[0])).toBeVisible();
+  await expect(guessers[0].getByText("Did you like Grandma's story?")).toBeInViewport({ ratio: 1 });
+  await guessers[0].screenshot({ path: info.outputPath('solver.png') });
+  await guess(guessers[1], word);
+
+  const next = await findTeller(players);
+  const reader = guessers.find((p) => p !== next.teller)!;
+  expect(next.guessers).toContain(teller); // the other one who reads on
+  await expect(next.teller.locator('#recap')).toHaveCount(0);
+  for (const again of [false, true]) {
+    if (again) await reader.reload();
+    await expect(reader.getByRole('heading', { name: word })).toBeInViewport({ ratio: 1 });
+    await expect(reader.locator('.picking')).toContainText(/is picking a word…\s*0:0\d/);
+    await expect(reader.locator('.picking')).toBeInViewport({ ratio: 1 });
+    await expect(bar(reader)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(reader.getByText("Did you like Grandma's story?")).toBeVisible();
+  await expect(teller.getByText('Did you like')).toHaveCount(0);
+  await expect(teller.locator('.picking')).toBeVisible();
+
+  // Over the picture, not over names and points.
+  await bar(reader).getByRole('button', { name: 'Funny' }).click();
+  for (const page of [reader, teller]) await expect(flying(page)).toContainText('😂');
+  await reader.waitForTimeout(500);
+  await reader.screenshot({ path: info.outputPath('picking.png') });
+  const [lowest, list] = await reader.evaluate(() => [
+    document.querySelector('#recap .reactions')!.getBoundingClientRect().bottom,
+    document.querySelector('.recap-players')!.getBoundingClientRect().top,
+  ]);
+  expect(lowest).toBeLessThanOrEqual(list);
+  await expect(flying(next.teller)).toHaveCount(0);
+
+  const options = (await wordOptions(next.teller).allInnerTexts()).map((w) => w.trim());
+  const source = await (await reader.request.get(reader.url())).text();
+  for (const option of options) expect(source).not.toContain(option);
+  await pickWord(next.teller, next.guessers);
+  for (const page of next.guessers) await expect(page.locator('#recap')).toHaveCount(0);
+});
+
+test('the countdown goes on when names are redrawn while the next teller picks', async ({ newPlayer }) => {
+  const players = await startGame(newPlayer, 2);
+  const { teller, guessers } = await findTeller(players);
+  await guess(guessers[0], await pickWord(teller, guessers));
+  const line = teller.locator('.picking');
+  await expect(line).toBeVisible();
+  const redrawn = teller.waitForResponse((r) => r.request().headers()['hx-trigger'] === 'recap');
+  await teller.evaluate(() => {
+    for (const el of document.querySelectorAll('#recap, .picking-name')) (window as any).htmx.trigger(el, 'sse:profile');
+  });
+  await redrawn;
+  await teller.waitForTimeout(200);
+  const time = () => line.locator('.turn-timer-text').textContent();
+  const before = await time();
+  await expect.poll(time).not.toBe(before);
 });

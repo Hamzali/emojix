@@ -56,7 +56,7 @@ test('the end of a turn shows the word, its emojis and who got it', async ({ new
     const recap = page.locator('#recap');
     await expect(recap.getByRole('heading', { name: word })).toBeInViewport({ ratio: 1 });
     await expect(recap.getByText('🍕')).toBeInViewport({ ratio: 1 });
-    await expect(recap.getByText(/^\d+ s$/)).toBeInViewport({ ratio: 1 });
+    await expect(recap.getByText('first +3')).toBeInViewport({ ratio: 1 });
   }
   await expect(guesser.getByText("You're next!")).toBeVisible();
 });
@@ -245,7 +245,7 @@ test('the widest names stay inside their cards on every screen of a small phone'
     expect.soft(text!.x + text!.width, 'the guess next to the name').toBeLessThanOrEqual(line!.x + line!.width);
     await check(`telling-${turn}`, teller);
     await guess(guessers[0], word);
-    await expect(teller.locator('#recap .recap-time')).toBeVisible();
+    await expect(teller.locator('#recap .recap-first')).toBeVisible();
     await check(`recap-${turn}`, teller);
   }
   await expect(pages[0].locator('#final .gallery')).toBeVisible();

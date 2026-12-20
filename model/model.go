@@ -117,6 +117,7 @@ type Standing struct {
 
 // TurnRecap tells how a turn went. It holds the answer.
 type TurnRecap struct {
+	TurnID       string
 	Word         string // empty if none was picked
 	Hints        []string
 	Teller       Player
@@ -128,11 +129,10 @@ type TurnRecap struct {
 // Solver is a player who guessed the word of a turn.
 type Solver struct {
 	Player
-	Me      bool
-	Took    time.Duration
-	Seconds int // the same for people, at least 1
-	Points  int
-	Extra   int // on top of Points, for the first right guess
+	Me     bool
+	Took   time.Duration
+	Points int
+	Extra  int // on top of Points, for the first right guess
 }
 
 // Award is a friendly mention on the final screen. Those who tie share it.
