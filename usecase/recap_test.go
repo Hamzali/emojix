@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// hint puts emojis on the teller's board.
 func (g *endingGame) hint(teller string, emojis ...string) {
 	g.t.Helper()
 	for _, e := range emojis {
@@ -16,7 +15,6 @@ func (g *endingGame) hint(teller string, emojis ...string) {
 	}
 }
 
-// took makes it look as if player needed that long for the running turn.
 func (g *endingGame) took(player string, seconds float64) {
 	g.t.Helper()
 	g.exec(`UPDATE game_scores SET created_at = (SELECT started_at FROM game_turns WHERE id = turn_id) + ?
@@ -52,7 +50,6 @@ func TestRecap_AfterATurn(t *testing.T) {
 	g.took("cat", 41.2)
 
 	s := g.state("bob")
-	// Fastest first.
 	if got, want := describe(s.Recap), word+" [🍕 🚀] by ann +10: bob 1s +15 +3 first (me) cat 41s +15"; !s.TurnEnded || got != want {
 		t.Errorf("recap = %q, want %q", got, want)
 	}
@@ -68,13 +65,13 @@ func TestRecap_AfterATurn(t *testing.T) {
 func TestRecap_NobodyGotItAndNoWord(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob")
 	word := g.pick("ann")
-	g.exec("UPDATE game_turns SET started_at = started_at - 61000000")
+	g.letTimeRunOut()
 	if got := describe(g.state("bob").Recap); got != word+" [] by ann +0:" {
 		t.Errorf("recap = %q", got)
 	}
 	g.endTurn()
 
-	g.exec("UPDATE game_turns SET created_at = created_at - 61000000") // bob does not pick
+	g.letTimeRunOut()
 	s := g.state("ann")
 	if !s.TurnEnded || s.Recap.Word != "" || !s.LastTurn || s.NextTeller.ID != "" {
 		t.Errorf("after the last turn, skipped: %+v", s)
@@ -130,7 +127,6 @@ func TestFinalState_GalleryAndAwards(t *testing.T) {
 	}
 }
 
-// A word nobody told is no part of the game to look back on.
 func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
 	g.pick("ann")
@@ -139,7 +135,7 @@ func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
 	}
 	g.endTurn()
 	guessed := g.pick("bob")
-	g.guess("cat", guessed) // without any emoji
+	g.guess("cat", guessed)
 	g.endTurn()
 	told := g.pick("cat")
 	g.endTurn()
@@ -150,7 +146,6 @@ func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
 	}
 }
 
-// While the next teller picks, the others go on reading about the last story.
 func TestRecap_StaysWhileTheNextTellerPicks(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
 	for _, player := range []string{"ann", "bob", "cat"} {
@@ -179,7 +174,6 @@ func TestRecap_StaysWhileTheNextTellerPicks(t *testing.T) {
 		t.Errorf("who picks: %d options, recap %+v", len(s.WordOptions), s.Recap)
 	}
 
-	// Reactions still count for that story, until the next one begins.
 	if err := g.uc.React(ctx, g.id, "cat", told, "😂"); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +203,6 @@ func TestRecap_NotAfterATurnWithoutAStory(t *testing.T) {
 			}
 			g.endTurn()
 		},
-		// A restart replaces the running turn: its word may come again.
 		"cut off": func(g *endingGame) { g.pick("ann"); g.loop.FireOnTurnEnd(ctx, g.id) },
 	} {
 		g := newEndingGame(t, 9, 1, "ann", "bob", "cat")

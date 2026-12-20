@@ -21,16 +21,16 @@ func TestReactions_DecideTheMostLovedStory(t *testing.T) {
 	g.hint("ann", "🍕")
 	g.guess("bob", first)
 	firstTurn := g.state("ann").TurnID
-	react("bob", firstTurn, "😂") // during the turn
+	react("bob", firstTurn, "😂")
 	react("bob", firstTurn, "👏")
 	g.guess("cat", first)
-	react("ann", firstTurn, "🥳") // her own story
+	react("ann", firstTurn, "🥳")
 	g.endTurn()
 
 	second := g.pick("bob")
 	g.hint("bob", "🐝", "🚀")
 	secondTurn := g.state("bob").TurnID
-	react("cat", firstTurn, "😂") // a late tap, for neither
+	react("cat", firstTurn, "😂")
 	if err := g.uc.React(ctx, g.id, "cat", secondTurn, "😂"); !errors.Is(err, usecase.ErrGuessFirst) {
 		t.Errorf("while guessing: err = %v", err)
 	}
@@ -43,7 +43,7 @@ func TestReactions_DecideTheMostLovedStory(t *testing.T) {
 	if err := g.uc.SkipTurn(ctx, g.id, "cat", g.state("cat").TurnID); err != nil {
 		t.Fatal(err)
 	}
-	react("ann", g.state("ann").TurnID, "😂") // nothing was told
+	react("ann", g.state("ann").TurnID, "😂")
 	g.endTurn()
 	react("cat", firstTurn, "😂")
 

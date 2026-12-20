@@ -7,7 +7,6 @@ func TestNearMiss(t *testing.T) {
 		guess, word string
 		want        bool
 	}{
-		// a small typo
 		{"skyfal", "Skyfall", true},
 		{"Skyfalls", "Skyfall", true},
 		{"syfkall", "Skyfall", false},
@@ -16,20 +15,17 @@ func TestNearMiss(t *testing.T) {
 		{"the lion kign", "The Lion King", true},
 		{"terminator", "Terminator 2", true},
 		{"washing mashine", "Washing Machine", true},
-		// a short answer with a letter missing or two swapped
 		{"the aid", "The Raid", true},
 		{"rad", "The Raid", true},
 		{"haet", "Heat", true},
 		{"hte", "The", true},
 		{"ca", "Car", false},
-		// a different short word is not close
 		{"said", "The Raid", false},
 		{"cheat", "Heat", false},
 		{"meat", "Heat", false},
 		{"cat", "Car", false},
 		{"house", "Mouse", false},
 		{"it", "Up", false},
-		// most of the words
 		{"dark knight", "The Dark Knight Rises", true},
 		{"gone seconds", "Gone in 60 Seconds", true},
 		{"lord rings", "The Lord of the Rings", true},
@@ -38,7 +34,6 @@ func TestNearMiss(t *testing.T) {
 		{"of the", "The Lord of the Rings", false},
 		{"hard", "Die Hard", false},
 		{"die", "Die Hard", false},
-		// a list of guesses in one is no guess
 		{"alien-heat-skyfall-taken", "Skyfall", false},
 		{"nonsense", "Skyfall", false},
 		{"🔥", "Skyfall", false},

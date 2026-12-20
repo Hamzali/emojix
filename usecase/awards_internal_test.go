@@ -10,8 +10,6 @@ import (
 )
 
 func TestAwards(t *testing.T) {
-	// "ann 3: bob 5.2, cat 7 *2" is a word told by ann with 3 emojis, guessed after
-	// 5.2 s and 7 s, which two players reacted to.
 	game := func(lines ...string) (turns []model.TurnRecap) {
 		for i, line := range lines {
 			line, loved, _ := strings.Cut(line, "*")
@@ -39,7 +37,7 @@ func TestAwards(t *testing.T) {
 	const loved, fast, few = "Most loved story", "Fastest guess", "Fewest emojis"
 	for _, tc := range []struct {
 		name  string
-		rank  string // best player first
+		rank  string
 		turns []model.TurnRecap
 		want  map[string]string
 	}{

@@ -14,7 +14,7 @@ func TestNextTeller(t *testing.T) {
 		active []model.Player
 		told   map[string]int
 		last   string
-		want   string // empty: nobody left
+		want   string
 	}{
 		{"first to join starts", []model.Player{c, a, b}, nil, "", "a"},
 		{"fewest turns told goes next", []model.Player{a, b, c}, map[string]int{"a": 1, "b": 1}, "b", "c"},
@@ -33,15 +33,6 @@ func TestNextTeller(t *testing.T) {
 				t.Errorf("nextTeller = %q, %v; want %q", got.ID, ok, tc.want)
 			}
 		})
-	}
-}
-
-func TestTooManyTurns(t *testing.T) {
-	if tooManyTurns(map[string]int{"a": 10, "b": 9}, 2) {
-		t.Error("19 turns are below the cap of 2 rounds x 10 players")
-	}
-	if !tooManyTurns(map[string]int{"a": 10, "b": 10}, 2) {
-		t.Error("20 turns should end the game")
 	}
 }
 

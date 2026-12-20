@@ -1,15 +1,13 @@
 package usecase_test
 
 import (
-	"context"
 	"emojix/repository"
 	"testing"
 	"time"
 )
 
-// Everyone at the table starts with the same avatar.
 func TestJoinGame_GivesAFreeAvatarUnlessChosen(t *testing.T) {
-	ctx, tb := context.Background(), newTable(t, "Heat")
+	tb := newTable(t, "Heat")
 	avatar := func(id string) string {
 		t.Helper()
 		u, err := repository.NewUserRepository(tb.db).FindByID(ctx, id)
