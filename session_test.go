@@ -1,6 +1,10 @@
 package emojix
 
 import (
+	"context"
+	"emojix/model"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -38,13 +42,9 @@ func TestSessionCookie(t *testing.T) {
 	for env, secure := range map[string]bool{"": false, "prod": true} {
 		t.Setenv("ENV", env)
 		w := newRtWorld(t, calmTimings)
-		resp, _ := w.browserWithoutSession().send("GET", "/init?from=/game/x", nil)
-		c := resp.Cookies()[0]
+		c := w.browserWithoutSession().firstVisit("/init?from=" + url.QueryEscape("/game/x?a=1"))
 		if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge < 30*24*60*60 || c.Secure != secure {
 			t.Errorf("ENV=%q: cookie %s", env, c.Raw)
-		}
-		if loc := resp.Header.Get("Location"); loc != "/game/x" {
-			t.Errorf("goes to %q, want back to the game", loc)
 		}
 	}
 }
@@ -52,8 +52,8 @@ func TestSessionCookie(t *testing.T) {
 func TestNoSession_ComesBackExceptToAPost(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	for _, tc := range []struct{ method, path, want string }{
-		{"GET", "/game/g1/join", "/init?from=/game/g1/join"},
-		{"POST", "/game/new", "/init?from=/"},
+		{"GET", "/game/join?game-id=g1", "/init?from=%2Fgame%2Fjoin%3Fgame-id%3Dg1"},
+		{"POST", "/game/new", "/init?from=%2F"},
 	} {
 		if code, loc, _ := w.browserWithoutSession().do(tc.method, tc.path, nil); code != http.StatusFound || loc != tc.want {
 			t.Errorf("%s %s = %d to %q, want %q", tc.method, tc.path, code, loc, tc.want)
@@ -244,4 +244,66 @@ func TestGuess_SaysHowCloseItWas(t *testing.T) {
 		wantOnPage(t, tc.guess, line, tc.line)
 	}
 	wantOnPage(t, "after the guess", word(), `<span class="letter">S</span>`)
+}
+
+type flakyStore struct {
+	usecase.EmojixUsecase
+	err error
+}
+
+func (f flakyStore) GetUser(context.Context, string) (model.User, error) { return model.User{}, f.err }
+func (f flakyStore) InitUser(context.Context) (model.User, error) {
+	return model.User{ID: "a new player instead of the one in the cookie"}, nil
+}
+
+func TestBusyStore_KeepsThePlayer(t *testing.T) {
+	busy := flakyStore{err: errors.New("database is locked")}
+	for _, path := range []string{"/", "/game/g1", "/init?from=/game/g1"} {
+		w := request(busy, "GET", path, "", nil)
+		if w.Code != http.StatusInternalServerError || len(w.Result().Cookies()) != 0 {
+			t.Errorf("%s: %d to %q, cookies %v; want 500 and the cookie kept", path, w.Code, w.Header().Get("Location"), w.Result().Cookies())
+		}
+	}
+}
+
+func TestStaleCookie_StillJoinsByCode(t *testing.T) {
+	w := newRtWorld(t, calmTimings)
+	host := w.player()
+	game := host.newGame()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, _ := url.Parse(w.ts.URL)
+	jar.SetCookies(site, []*http.Cookie{{Name: userIdCookieKey, Value: "deleted"}})
+	resp, err := (&http.Client{Jar: jar}).Get(w.ts.URL + "/game/join?game-id=" + strings.TrimPrefix(game, "/game/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Request.URL.Path != game {
+		t.Errorf("ended on %s with %d, want the game", resp.Request.URL, resp.StatusCode)
+	}
+}
+
+func TestNoCookies_NoEndlessPlayers(t *testing.T) {
+	w := newRtWorld(t, calmTimings)
+	client := &http.Client{CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		if len(via) > 5 {
+			return errors.New("redirect loop")
+		}
+		return nil
+	}}
+	resp, err := client.Get(w.ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(page), "needs cookies") {
+		t.Errorf("status %d, page %.200s", resp.StatusCode, page)
+	}
+	if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != 0 {
+		t.Errorf("%d players stored for a browser that keeps none", n)
+	}
 }

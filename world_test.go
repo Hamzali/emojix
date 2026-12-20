@@ -109,13 +109,25 @@ func (w *rtWorld) browserWithoutSession() *rtPlayer {
 func (w *rtWorld) player() *rtPlayer {
 	w.t.Helper()
 	p := w.browserWithoutSession()
-	resp, _ := p.send("GET", "/init", nil)
-	if len(resp.Cookies()) != 1 || resp.Cookies()[0].Name != userIdCookieKey {
-		w.t.Fatalf("cookies = %v, want only %s", resp.Cookies(), userIdCookieKey)
-	}
-	p.id = resp.Cookies()[0].Value
+	p.id = p.firstVisit("/init").Value
 	p.headers.Set("Cookie", userIdCookieKey+"="+p.id)
 	return p
+}
+
+func (p *rtPlayer) firstVisit(path string) *http.Cookie {
+	p.w.t.Helper()
+	for range 3 {
+		resp, _ := p.send("GET", path, nil)
+		for _, c := range resp.Cookies() {
+			if c.Name == userIdCookieKey {
+				return c
+			}
+			p.headers.Add("Cookie", c.Name+"="+c.Value)
+		}
+		path = resp.Header.Get("Location")
+	}
+	p.w.t.Fatal("no session")
+	return nil
 }
 
 func (p *rtPlayer) request(ctx context.Context, method, path string, form url.Values) *http.Request {

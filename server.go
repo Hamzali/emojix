@@ -92,29 +92,54 @@ type Session struct {
 }
 
 func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session, error) {
-	cookie, err := r.Cookie(userIdCookieKey)
+	user, err := e.cookieUser(r)
 	if err == nil {
-		var user model.User
-		if user, err = e.emojixUsecase.GetUser(r.Context(), cookie.Value); err == nil {
-			return Session{UserID: cookie.Value, Nickname: user.Nickname, Avatar: user.Avatar}, nil
-		}
+		return Session{UserID: user.ID, Nickname: user.Nickname, Avatar: user.Avatar}, nil
+	}
+	if !errors.Is(err, usecase.ErrUserNotFound) {
+		e.handleError(w, err, "failed to get user")
+		return Session{}, err
 	}
 	returnTo := "/"
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		returnTo = r.URL.Path
+		returnTo = r.URL.RequestURI()
 	}
-	http.Redirect(w, r, "/init?from="+returnTo, http.StatusFound)
+	http.Redirect(w, r, "/init?from="+url.QueryEscape(returnTo), http.StatusFound)
 	return Session{}, err
 }
 
-func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
-	fromUrl := localPath(r.URL.Query().Get("from"))
+func (e *webServer) cookieUser(r *http.Request) (model.User, error) {
+	cookie, err := r.Cookie(userIdCookieKey)
+	if err != nil {
+		return model.User{}, usecase.ErrUserNotFound
+	}
+	user, err := e.emojixUsecase.GetUser(r.Context(), cookie.Value)
+	user.ID = cookie.Value
+	return user, err
+}
 
-	if cookie, err := r.Cookie(userIdCookieKey); err == nil {
-		if _, err := e.emojixUsecase.GetUser(r.Context(), cookie.Value); err == nil {
-			http.Redirect(w, r, fromUrl, http.StatusFound)
+const cookieCheckKey = "cookies"
+
+func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
+	from := localPath(r.URL.Query().Get("from"))
+	_, err := e.cookieUser(r)
+	if err == nil {
+		http.Redirect(w, r, from, http.StatusFound)
+		return
+	}
+	if !errors.Is(err, usecase.ErrUserNotFound) {
+		e.handleError(w, err, "failed to get user")
+		return
+	}
+
+	if _, err := r.Cookie(cookieCheckKey); err != nil {
+		if r.URL.Query().Has(cookieCheckKey) {
+			e.renderPage(w, http.StatusBadRequest, e.view.failure, "Emojix needs cookies to know who you are. Allow them for this site and reload.")
 			return
 		}
+		e.setCookie(w, cookieCheckKey, "1", time.Minute)
+		http.Redirect(w, r, "/init?"+cookieCheckKey+"&from="+url.QueryEscape(from), http.StatusFound)
+		return
 	}
 
 	user, err := e.emojixUsecase.InitUser(r.Context())
@@ -122,14 +147,17 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 		e.handleError(w, err, "failed to init user")
 		return
 	}
+	e.setCookie(w, userIdCookieKey, user.ID, 365*24*time.Hour)
+	e.setCookie(w, cookieCheckKey, "", -time.Second)
+	http.Redirect(w, r, from, http.StatusFound)
+}
 
-	const oneYear = 365 * 24 * 60 * 60
+func (e *webServer) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
 	http.SetCookie(w, &http.Cookie{
-		Name: userIdCookieKey, Value: user.ID,
-		Path: "/", MaxAge: oneYear, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Name: name, Value: value,
+		Path: "/", MaxAge: int(maxAge.Seconds()), HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: os.Getenv("ENV") == "prod",
 	})
-	http.Redirect(w, r, fromUrl, http.StatusFound)
 }
 
 func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {

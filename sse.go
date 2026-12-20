@@ -24,14 +24,11 @@ func (ev sseEvent) String() string {
 }
 
 func (e *webServer) checkSsePlayer(r *http.Request, gameID string) (userID string, err error) {
-	cookie, err := r.Cookie(userIdCookieKey)
+	user, err := e.cookieUser(r)
 	if err != nil {
-		return "", usecase.ErrUserNotFound
-	}
-	if _, err := e.emojixUsecase.GetUser(r.Context(), cookie.Value); err != nil {
 		return "", err
 	}
-	return cookie.Value, e.emojixUsecase.CheckPlayer(r.Context(), gameID, cookie.Value)
+	return user.ID, e.emojixUsecase.CheckPlayer(r.Context(), gameID, user.ID)
 }
 
 func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
