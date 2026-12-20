@@ -39,6 +39,8 @@ From screenshots of every screen:
 | #37 | Relaxed, Normal or Fast; the screen stays on (https only); a phone that comes back is up to date at once |
 | #38 | Nobody is missing from your player list after a short connection loss |
 | #39 | Reactions (😂 ❤️ 👏 🤯 🥳), "Most loved story", 3 extra points for the first right guess, totals after each turn |
+| #40 | While the next teller picks, the others keep the last story on screen and can still react; nothing is cut off on a small laptop window |
+| #33 | Nothing: tools for us. Bots that play whole games and check every rule, and `emojix stats`, which tells from the database where players got stuck |
 
 ### Decisions
 
@@ -146,14 +148,51 @@ Reactions and the race (#39)
 | 3 extra points for the first right guess | steeper time points | guesses at 9 s and 17 s gave 14 and 13 points, and a game ended 63 to 62 to 61 |
 | At most two players share an award | three | fewer, clearer awards |
 
+Waiting for the next teller (#40)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| The last story stays until the word is picked | an empty page; a mini game | up to 20 s of nothing came back every turn; this needed no new screen |
+| 6 s between turns, 8 s after the last one | 8 s always | only the next teller has to hurry now |
+| "Did you like Grandma's story?" | only the buttons | nobody knew what the reactions count for |
+
+Tools (#33)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| The bots have their own copy of the rules | call the game's code | a rule changed by accident is noticed |
+| They refuse to play where people are playing | trust the one who starts them | a check by Claude disturbed the first family game |
+| `stats` reads only, and hides names unless asked | print everything | players' own words and names are private |
+
+### How it was checked
+
+- Every PR was reviewed by an attacker, a reliability tester and a newcomer, except #38 (reliability only, small), #35 (no newcomer, nothing to see) and #33 (reliability only, a tool). #40 got a small layout fix after its reviews.
+- Before each merge: race tests and the browser suite (68 tests by the end of the day).
+- Bots: 23 games on the last two versions without a broken rule. All 7 copies of the game that were broken on purpose were noticed.
+- Not checked by anyone: real phones, Safari and Firefox, sound, vibration, and whether it is fun. Only people can tell.
+
 ### Left for later
 
+Players may notice:
+
+- The very first turn still has an empty wait while the teller picks
+- A teller on a small laptop window sees only a few rows of emojis at a time
+- A reaction can fly over the edge of a long word for a moment
 - A wrong guess close to the word disappears from your own page on a redraw
+- "Fewest emojis" can be won by clearing the board after somebody has solved the word
+- Lists for fans have no other names for their words; irregular plurals are not known
+- If the server was down for longer than a turn had left, that turn's word is shown
+
+For somebody who wants to cheat:
+
 - One line can hold up to four titles, so a guesser can fish a little
 - Limits per browser session can be avoided with a new session
-- Own word lists are never deleted from the database
-- Lists for fans have no other names for their words; irregular plurals are not known
 - A script can work out that one of its chat lines was held back, and so that it held the answer
+
+Housekeeping:
+
+- Own word lists are never deleted from the database
+- The bots don't check the gallery and the awards
 
 ### Questions for the owner
 
