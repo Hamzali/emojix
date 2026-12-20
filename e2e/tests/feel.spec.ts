@@ -245,7 +245,7 @@ test('the widest names stay inside their cards on every screen of a small phone'
     expect.soft(text!.x + text!.width, 'the guess next to the name').toBeLessThanOrEqual(line!.x + line!.width);
     await check(`telling-${turn}`, teller);
     await guess(guessers[0], word);
-    await expect(teller.locator('#recap .solver')).toBeVisible();
+    await expect(teller.locator('#recap .recap-time')).toBeVisible();
     await check(`recap-${turn}`, teller);
   }
   await expect(pages[0].locator('#final .gallery')).toBeVisible();

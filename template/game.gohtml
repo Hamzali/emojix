@@ -77,6 +77,7 @@
         {{ else if .TurnEnded }}
           {{ template "turn-cut" . }}
           {{ template "recap" . }}
+          {{ if .CanReact }}{{ template "reaction-bar" . }}{{ end }}
         {{ else if .AwaitingPick }}
           {{ if .MyPick }}<h1 class="my-turn">Your turn!</h1>{{ end }}
           <div class="turn-timer-row">
@@ -178,8 +179,10 @@
 
           {{ if .Solved }}
             <p class="guessed-note">You got it!{{ with .MyTurnPoints }} <span class="turn-points">+{{ . }}</span>{{ end }}</p>
+            {{ template "reaction-bar" . }}
           {{ end }}
         {{ end }}
+        {{ if .TurnID }}<div class="reactions" aria-hidden="true" sse-swap="reaction" hx-swap="beforeend"></div>{{ end }}
       </section>
 
       {{ if not .WaitingRoom }}

@@ -53,6 +53,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
 	mux.HandleFunc("POST /game/{id}/skip", e.SkipTurn)
+	mux.HandleFunc("POST /game/{id}/react", e.React)
 	mux.HandleFunc("GET /game/{id}/hint", e.HintBoard)
 	mux.HandleFunc("POST /game/{id}/hint", e.AddHint)
 	mux.HandleFunc("POST /game/{id}/hint/undo", e.UndoHint)
@@ -431,6 +432,23 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (e *webServer) React(w http.ResponseWriter, r *http.Request) {
+	session, err := e.getSession(w, r)
+	if err != nil {
+		return
+	}
+	if err := parseForm(r); err != nil {
+		e.rejectInput(w, err, "failed to parse form")
+		return
+	}
+	err = e.emojixUsecase.React(r.Context(), r.PathValue("id"), session.UserID, r.PostForm.Get("turn-id"), r.PostForm.Get("emoji"))
+	if err != nil {
+		e.rejectInput(w, err, "failed to react")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent) // the sender gets it like everyone else
+}
+
 func (e *webServer) Leaderboard(w http.ResponseWriter, r *http.Request) {
 	session, err := e.getSession(w, r)
 	if err != nil {
@@ -578,6 +596,18 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 			}
 			e.signMessage(r, gameID, msgNotif.UserID, &msg)
 			return sendGameMsg(msg)
+		}
+
+		if notifType == "reaction" {
+			reaction := usecase.ReactionNotification{}
+			if err := reaction.ParseData(data); err != nil {
+				return err
+			}
+			var html strings.Builder
+			if err := e.view.renderReaction(&html, reaction); err != nil {
+				return err
+			}
+			return sendSseMsg(notifType, html.String())
 		}
 
 		err := sendSseMsg(notifType, data)

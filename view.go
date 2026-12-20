@@ -3,6 +3,7 @@ package emojix
 import (
 	"embed"
 	"emojix/model"
+	"emojix/usecase"
 	"html/template"
 	"io"
 	"slices"
@@ -93,6 +94,34 @@ func (p GamePageViewParam) me() (me model.LeaderboardEntry) {
 	return me
 }
 
+// RecapRow is a player in the recap.
+type RecapRow struct {
+	model.LeaderboardEntry
+	Leader bool
+	Solved *model.Solver // nil: did not get the word
+}
+
+// RecapRows lists the players by their total, with what the turn brought them.
+func (p GamePageViewParam) RecapRows() (rows []RecapRow) {
+	for _, entry := range p.Leaderboard {
+		row := RecapRow{LeaderboardEntry: entry, Leader: entry.Score > 0 && entry.Score == p.Leaderboard[0].Score}
+		for i, s := range p.Recap.Solvers {
+			if s.ID == entry.PlayerID {
+				row.Solved = &p.Recap.Solvers[i]
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// CanReact is while this player knows the story of the turn and is not telling it.
+func (p GamePageViewParam) CanReact() bool {
+	return p.EndReason == "" && (p.TurnEnded && p.Recap.Word != "" || !p.TurnEnded && p.Solved())
+}
+
+func (GamePageViewParam) Reactions() any { return usecase.Reactions }
+
 // Solved is whether this player guessed the word of the turn.
 func (p GamePageViewParam) Solved() bool {
 	return p.TurnID != "" && !p.IsTeller && p.me().GuessedWord
@@ -182,6 +211,7 @@ type View interface {
 	renderGameMsg(wr io.Writer, params GameMsgViewParam) error
 	renderGameLeaderboard(wr io.Writer, params GameLeaderboardViewParam) error
 	renderProfileForm(wr io.Writer, params ProfileViewParam) error
+	renderReaction(wr io.Writer, reaction usecase.ReactionNotification) error
 }
 
 type htmlView struct {
@@ -193,6 +223,7 @@ type htmlView struct {
 	gameLeaderboardTemplate template.Template
 	errorPageTemplate       template.Template
 	profileFormTemplate     template.Template
+	reactionTemplate        template.Template
 }
 
 func NewHTMLView() View {
@@ -213,6 +244,7 @@ func NewHTMLView() View {
 		"template/skip-turn-def.gohtml",
 		"template/game-over-def.gohtml",
 		"template/game-recap-def.gohtml",
+		"template/reaction-def.gohtml",
 		"template/waiting-room-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
@@ -243,6 +275,11 @@ func NewHTMLView() View {
 		"template/profile-form-def.gohtml",
 	))
 
+	reactionTemplate := *template.Must(template.ParseFS(templateFS,
+		"template/reaction.gohtml",
+		"template/reaction-def.gohtml",
+	))
+
 	return &htmlView{
 		indexPageTemplate:       indexPageTemplate,
 		gamePageTemplate:        gamePageTemplate,
@@ -252,6 +289,7 @@ func NewHTMLView() View {
 		gameLeaderboardTemplate: gameLeaderboardTemplate,
 		errorPageTemplate:       errorPageTemplate,
 		profileFormTemplate:     profileFormTemplate,
+		reactionTemplate:        reactionTemplate,
 	}
 }
 
@@ -277,6 +315,10 @@ func (v *htmlView) renderGameMsg(wr io.Writer, params GameMsgViewParam) error {
 
 func (v *htmlView) renderGameWord(wr io.Writer, params GameWordViewParam) error {
 	return v.gameWordTemplate.Execute(wr, params)
+}
+
+func (v *htmlView) renderReaction(wr io.Writer, reaction usecase.ReactionNotification) error {
+	return v.reactionTemplate.Execute(wr, reaction)
 }
 
 func (v *htmlView) renderProfileForm(wr io.Writer, params ProfileViewParam) error {

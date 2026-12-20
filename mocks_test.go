@@ -156,6 +156,10 @@ func newMockUsecase() *MockEmojixUsecase {
 	return m
 }
 
+func (m *MockEmojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji string) error {
+	return nil
+}
+
 func (m *MockEmojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
 	return m.SkipTurnFn(ctx, gameID, userID, turnID)
 }
@@ -405,6 +409,8 @@ func (m *MockView) renderGameWord(wr io.Writer, params GameWordViewParam) error 
 	}
 	return nil
 }
+
+func (m *MockView) renderReaction(io.Writer, usecase.ReactionNotification) error { return nil }
 
 func (m *MockView) renderGameHint(wr io.Writer, params GameHintViewParam) error {
 	return nil

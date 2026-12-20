@@ -23,63 +23,62 @@ func turnRecap(turn model.GameTurn, word string, scores []model.Score, players [
 			recap.TellerPoints += s.Score
 		case s.Score > 0:
 			solver, _ := findPlayer(players, s.PlayerID)
+			took := s.CreatedAt.Sub(turn.StartedAt)
 			recap.Solvers = append(recap.Solvers, model.Solver{
 				Player:  solver,
 				Me:      s.PlayerID == currentUserID,
-				Seconds: wholeSeconds(s.CreatedAt.Sub(turn.StartedAt)),
+				Took:    took,
+				Seconds: wholeSeconds(took),
 				Points:  s.Score,
 			})
 		}
 	}
-	slices.SortStableFunc(recap.Solvers, func(a, b model.Solver) int { return cmp.Compare(a.Seconds, b.Seconds) })
+	slices.SortStableFunc(recap.Solvers, func(a, b model.Solver) int { return cmp.Compare(a.Took, b.Took) })
+	if len(recap.Solvers) > 0 {
+		recap.Solvers[0].Points -= firstGuessPoints
+		recap.Solvers[0].Extra = firstGuessPoints
+	}
 	return recap
 }
 
 func wholeSeconds(d time.Duration) int { return max(1, int(math.Round(d.Seconds()))) }
 
-// contender is one try at an award; the lowest value wins.
+// contender is one try at an award; the lowest value wins, then the lowest tie.
 type contender struct {
 	player model.Player
 	value  int
+	tie    int
 	word   string
 }
 
-// maxSharedAward is how many players may share an award before it says nothing.
-const maxSharedAward = 3
-
 // awards honours what the ranking does not show. Each one needs something to
-// compare, and is left out when everybody or a crowd would get it.
-func awards(turns []model.TurnRecap, players int) []model.Award {
-	var fastest, storytelling, fewest []contender
-	told := map[string]int{} // teller ID -> index in storytelling
-	for _, turn := range turns {
-		for _, s := range turn.Solvers {
-			fastest = append(fastest, contender{s.Player, s.Seconds, turn.Word})
-		}
-		if turn.Teller.ID == "" {
-			continue // games from before turns had a teller
-		}
-		i, ok := told[turn.Teller.ID]
-		if !ok {
-			i = len(storytelling)
-			told[turn.Teller.ID] = i
-			storytelling = append(storytelling, contender{player: turn.Teller})
-		}
-		storytelling[i].value -= len(turn.Solvers)
-		if len(turn.Solvers) > 0 && len(turn.Hints) > 0 {
-			fewest = append(fewest, contender{turn.Teller, len(turn.Hints), turn.Word})
-		}
+// compare, and is left out if half of the players or a crowd would share it.
+// standings lists everyone who played, best first.
+func awards(turns []model.TurnRecap, standings []model.Standing) []model.Award {
+	list := []model.Award{}
+	if loved := mostLoved(turns, standings); loved != nil {
+		list = append(list, model.Award{Icon: "💖", Title: "Most loved story", Winners: []model.Player{loved.Teller},
+			Detail: strings.TrimSpace("“" + loved.Word + "” " + strings.Join(loved.Hints, ""))})
 	}
 
-	list := []model.Award{}
+	var fastest, fewest []contender
+	for _, turn := range turns {
+		for _, s := range turn.Solvers {
+			fastest = append(fastest, contender{player: s.Player, value: int(s.Took), word: turn.Word})
+		}
+		if turn.Teller.ID != "" && len(turn.Solvers) > 0 && len(turn.Hints) > 0 {
+			fewest = append(fewest, contender{turn.Teller, len(turn.Hints), -len(turn.Solvers), turn.Word})
+		}
+	}
 	add := func(icon, title string, contenders []contender, detail func(word string, value int) string) {
 		if len(contenders) < 2 {
 			return
 		}
-		best := slices.MinFunc(contenders, func(a, b contender) int { return cmp.Compare(a.value, b.value) }).value
+		compare := func(a, b contender) int { return cmp.Or(cmp.Compare(a.value, b.value), cmp.Compare(a.tie, b.tie)) }
+		best := slices.MinFunc(contenders, compare)
 		word, winners := "", []model.Player{}
 		for _, c := range contenders {
-			if c.value != best {
+			if compare(c, best) != 0 {
 				continue
 			}
 			if word == "" {
@@ -91,20 +90,36 @@ func awards(turns []model.TurnRecap, players int) []model.Award {
 				winners = append(winners, c.player)
 			}
 		}
-		if best != 0 && len(winners) <= maxSharedAward && len(winners) < players {
-			list = append(list, model.Award{Icon: icon, Title: title, Winners: winners, Detail: detail(word, best)})
+		if len(winners) <= 2 && 2*len(winners) <= len(standings) {
+			list = append(list, model.Award{Icon: icon, Title: title, Winners: winners, Detail: detail(word, best.value)})
 		}
 	}
-	add("⚡", "Fastest guess", fastest, func(word string, seconds int) string {
-		return fmt.Sprintf("%s in %d s", word, seconds)
-	})
-	add("🎭", "Best storytelling", storytelling, func(_ string, guesses int) string {
-		return counted(-guesses, "right guess", "right guesses")
+	add("⚡", "Fastest guess", fastest, func(word string, took int) string {
+		return fmt.Sprintf("%s in %.1f s", word, time.Duration(took).Seconds())
 	})
 	add("🤏", "Fewest emojis", fewest, func(word string, emojis int) string {
 		return word + " with " + counted(emojis, "emoji", "emojis")
 	})
 	return list
+}
+
+// mostLoved is the story that most players reacted to, nil if there is none. Of
+// equally loved ones it takes that of the teller with the fewest points, who has
+// the least to be glad about otherwise.
+func mostLoved(turns []model.TurnRecap, standings []model.Standing) *model.TurnRecap {
+	place := func(turn model.TurnRecap) int {
+		return slices.IndexFunc(standings, func(s model.Standing) bool { return s.PlayerID == turn.Teller.ID })
+	}
+	var best *model.TurnRecap
+	for i, turn := range turns {
+		if turn.Loved == 0 || turn.Teller.ID == "" {
+			continue
+		}
+		if best == nil || turn.Loved > best.Loved || turn.Loved == best.Loved && place(turn) > place(*best) {
+			best = &turns[i]
+		}
+	}
+	return best
 }
 
 func counted(n int, one, many string) string {

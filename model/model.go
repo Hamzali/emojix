@@ -120,14 +120,17 @@ type TurnRecap struct {
 	Teller       Player
 	TellerPoints int
 	Solvers      []Solver // fastest first
+	Loved        int      // how many players reacted, only when Finished
 }
 
 // Solver is a player who guessed the word of a turn.
 type Solver struct {
 	Player
 	Me      bool
-	Seconds int
+	Took    time.Duration
+	Seconds int // the same for people, at least 1
 	Points  int
+	Extra   int // on top of Points, for the first right guess
 }
 
 // Award is a friendly mention on the final screen. Those who tie share it.

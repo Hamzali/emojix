@@ -280,8 +280,8 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 		s := g.state("bob")
 		// ann told twice and guessed once, bob the other way round.
 		want := []model.Standing{
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 35}, Rank: 1, Winner: true},
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 25}, Rank: 2},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 41}, Rank: 1, Winner: true},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 28}, Rank: 2},
 		}
 		if !s.Finished || s.Spectator || fmt.Sprint(s.Standings) != fmt.Sprint(want) {
 			t.Errorf("%s: finished=%v spectator=%v standings=%+v, want %+v", when, s.Finished, s.Spectator, s.Standings, want)
@@ -596,7 +596,7 @@ func TestLeaderboard_SortedByScoreWithTurnPoints(t *testing.T) {
 	for _, e := range entries {
 		got += fmt.Sprintf("%s %d +%d, ", e.Nickname, e.Score, e.TurnPoints)
 	}
-	if want := "cat 15 +15, ann 5 +5, bob 0 +0, "; got != want {
+	if want := "cat 18 +18, ann 5 +5, bob 0 +0, "; got != want {
 		t.Errorf("leaderboard = %s want %s", got, want)
 	}
 }
