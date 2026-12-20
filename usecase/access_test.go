@@ -99,8 +99,11 @@ func newTable(t *testing.T, word string) *table {
 		if err := tb.uc.JoinGame(ctx, game.ID, id); err != nil {
 			t.Fatal(err)
 		}
-		tb.gameID = game.ID // the loop "runs" from the second player on
 	}
+	if err := tb.uc.StartGame(ctx, game.ID, "ann"); err != nil {
+		t.Fatal(err)
+	}
+	tb.gameID = game.ID // the loop "runs" from now on
 	return tb
 }
 

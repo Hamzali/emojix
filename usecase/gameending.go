@@ -261,6 +261,10 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	if err := gameRepo.AddPlayer(ctx, next.ID, userID); err != nil {
 		return "", err
 	}
+	// No waiting room: the group is there already.
+	if err := gameRepo.StartGame(ctx, next.ID); err != nil {
+		return "", err
+	}
 	if err := uow.Commit(); err != nil {
 		return "", err
 	}

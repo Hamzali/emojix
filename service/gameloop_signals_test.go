@@ -110,3 +110,43 @@ func TestGameLoop_PickBeingStoredBeatsTimeout(t *testing.T) {
 	}
 	assertNotEnded(t, ended, "turn was skipped although the pick succeeded")
 }
+
+// The pick timeout handler may still begin the turn. A tap that gets in first
+// wins, and either way the turn is played once.
+func TestGameLoop_PickTimeoutHandlerCanBeginTheTurn(t *testing.T) {
+	for name, tapFirst := range map[string]bool{"nobody taps": false, "a tap gets in first": true} {
+		t.Run(name, func(t *testing.T) {
+			fc := servicetest.NewFakeClock()
+			gl := service.NewGameLoop(fc)
+			defer gl.Stop()
+			ends, begun := make(chan string, 5), make(chan error, 5)
+			gl.SetOnTurnEndHandler(func(_ context.Context, id string) { ends <- id })
+			gl.SetOnPickTimeoutHandler(func(_ context.Context, gameID, turnID string) {
+				if tapFirst {
+					begin(t, gl, "t1")
+				}
+				begun <- gl.BeginTurn(gameID, turnID, noPick)
+			})
+			gl.Start(context.Background(), "g1", testTurn, testPick)
+			gl.NextTurn("g1", "t1")
+			fc.Advance(testPick)
+			if err := <-begun; (err != nil) != tapFirst {
+				t.Fatalf("BeginTurn in the handler = %v", err)
+			}
+			select {
+			case <-ends:
+				t.Fatal("the turn ended instead of being played")
+			case <-time.After(20 * time.Millisecond):
+			}
+			fc.Advance(testTurn)
+			select {
+			case <-ends:
+			case <-time.After(time.Second):
+				t.Fatal("the turn never ended")
+			}
+			if len(ends) != 0 {
+				t.Error("the turn ended twice")
+			}
+		})
+	}
+}

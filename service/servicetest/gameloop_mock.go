@@ -74,6 +74,8 @@ func (m *MockGameLoop) SetOnTurnEndHandler(handler service.OnTurnEndHandler) {
 	}
 }
 
+func (m *MockGameLoop) SetOnPickTimeoutHandler(service.OnPickTimeoutHandler) {}
+
 // FireOnTurnEnd invokes the handler captured by SetOnTurnEndHandler, if any.
 // It allows tests to drive onTurnEnd deterministically without real timers.
 func (m *MockGameLoop) FireOnTurnEnd(ctx context.Context, gameID string) {

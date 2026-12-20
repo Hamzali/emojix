@@ -266,7 +266,7 @@ func TestJoinGame(t *testing.T) {
 			},
 			AddPlayerMock: func(ctx context.Context, id, playerID string) error { return nil },
 			FindByIDMock: func(ctx context.Context, id string) (model.Game, error) {
-				return model.Game{ID: id, ListID: "list-1", Rounds: 2}, nil
+				return model.Game{ID: id, ListID: "list-1", Rounds: 2, StartedAt: time.Now()}, nil
 			},
 			AddTurnMock: func(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
 				return model.GameTurn{ID: "turn-1", GameID: params.GameID, TellerID: params.TellerID}, nil

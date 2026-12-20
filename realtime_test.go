@@ -110,7 +110,16 @@ func (p *rtPlayer) newGame() string {
 	return loc
 }
 
+// join enters a game and gets it going, if it is not running already.
 func (p *rtPlayer) join(game string) {
+	p.w.t.Helper()
+	p.enter(game)
+	if code, _, _ := p.do("POST", game+"/start", nil); code != http.StatusSeeOther {
+		p.w.t.Fatalf("start status = %d", code)
+	}
+}
+
+func (p *rtPlayer) enter(game string) {
 	p.w.t.Helper()
 	p.game = game
 	if code, _, _ := p.do("GET", game+"/join", nil); code != http.StatusFound {

@@ -127,7 +127,7 @@ func initSession(t *testing.T, ts *httptest.Server, client *http.Client) (cookie
 }
 
 // TestE2EInitNewGameGuessFlow drives a full session through the real stack:
-// init host → create game → second player joins (starts) → pick word → guess → turn ends.
+// init host → create game → second player joins and starts → pick word → guess → turn ends.
 func TestE2EInitNewGameGuessFlow(t *testing.T) {
 	ts, client := newE2EServer(t)
 
@@ -157,19 +157,24 @@ func TestE2EInitNewGameGuessFlow(t *testing.T) {
 		t.Fatalf("GET %s status = %d, want 200", gamePath, resp.StatusCode)
 	}
 	page := string(body)
-	if !strings.Contains(page, "Waiting for players") {
+	if !strings.Contains(page, "at least one more player") {
 		t.Errorf("solo host page missing waiting copy")
 	}
 	if strings.Contains(page, "Pick a word") {
 		t.Errorf("solo host must not see pick UI yet")
 	}
 
-	// 4. Guesser joins — this starts the game.
+	// 4. Guesser joins and presses Start.
 	guesserCookies, guesserNick := initSession(t, ts, client)
 	resp = doWithCookies(t, client, "GET", ts.URL+gamePath+"/join", nil, guesserCookies)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("join status = %d, want 302", resp.StatusCode)
+	}
+	resp = doWithCookies(t, client, "POST", ts.URL+gamePath+"/start", nil, guesserCookies)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("start status = %d, want 303", resp.StatusCode)
 	}
 
 	// 5. Host (teller by join order) sees pick UI with 3 options.

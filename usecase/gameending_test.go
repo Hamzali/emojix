@@ -80,6 +80,11 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 	for _, p := range players[1:] {
 		g.join(p)
 	}
+	if len(players) > 1 {
+		if err := g.uc.StartGame(ctx, g.id, players[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return g
 }
 

@@ -66,45 +66,51 @@ func (e *emojixUsecase) playerConnected(ctx context.Context, gameID string) {
 	}
 }
 
-// tryStartGame starts the loop + first turn when enough players are seated and
-// no loop is running yet. Safe to call on every join and reconnect.
+// tryStartGame gets a started game going (again). Safe to call on every join and
+// reconnect.
 func (e *emojixUsecase) tryStartGame(ctx context.Context, gameID string) {
 	// The game belongs to everyone: don't abort it if this one request goes away.
 	ctx = context.WithoutCancel(ctx)
 
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
+	if err := e.startLoop(ctx, gameID); err != nil {
+		log.Printf("tryStartGame: %v", err)
+	}
+}
+
+// startLoop starts the loop + next turn when the game is started, enough players
+// are seated and no loop is running yet. Callers hold startMu.
+func (e *emojixUsecase) startLoop(ctx context.Context, gameID string) error {
 	if e.gameLoop.Running(gameID) {
-		return
+		return nil
 	}
 	players, err := e.gameRepo.GetPlayers(ctx, gameID)
 	if err != nil {
-		log.Printf("tryStartGame GetPlayers: %v", err)
-		return
+		return err
 	}
 	if len(e.filterActivePlayers(players)) < minPlayersToStart {
-		return
+		return nil
 	}
 	game, err := e.gameRepo.FindByID(ctx, gameID)
 	if err != nil {
-		log.Printf("tryStartGame FindByID: %v", err)
-		return
+		return err
 	}
-	if !game.FinishedAt.IsZero() {
-		return
+	if game.StartedAt.IsZero() || !game.FinishedAt.IsZero() {
+		return nil
 	}
 	// The loop goes first because newGameTurn seats the turn in it.
 	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
 	err = e.newGameTurn(ctx, e.gameRepo, game)
 	if errors.Is(err, errGameOver) {
 		if err = e.finishGame(ctx, gameID); err == nil {
-			return
+			return nil
 		}
 	}
 	if err != nil {
-		log.Printf("tryStartGame newGameTurn: %v", err)
 		e.gameLoop.StopGame(gameID)
-		return
+		return err
 	}
 	e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
+	return nil
 }
