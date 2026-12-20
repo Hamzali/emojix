@@ -93,16 +93,16 @@
     order: 0;
     flex: 0 1 auto;
     min-height: 0;
-    max-height: 58%;
     padding: var(--space-3);
     overflow: auto;
     justify-content: safe center;
   }
 
+  /* Gives way to a high stage, down to the box and the note above it. */
   .chat {
     order: 0;
     flex: 1 1 0;
-    min-height: 12rem;
+    min-height: 7rem;
     overflow: hidden;
   }
 }
@@ -511,8 +511,59 @@
 
   /* From four words on, narrower: the box below has to stay in view. */
   .is-guessing:has(.word:nth-of-type(7)) .word .letter {
-    width: 1.1rem;
-    height: 1.8rem;
+    flex-basis: 1.05rem;
+    width: 1.05rem;
+    height: 1.6rem;
+  }
+
+  .is-guessing:has(.word:nth-of-type(7)) {
+    gap: 0.25rem;
+  }
+}
+
+@media screen and (width < 64rem) and (height < 50rem) {
+  .stage:has(.is-guessing .word:nth-of-type(7)) .round-progress {
+    display: none;
+  }
+}
+
+/* Laptops are wide, but not high: the whole word and some chat have to fit. */
+@media screen and (width >= 64rem) and (height < 50rem) {
+  .stage:has(.hint-board) {
+    gap: 0.4rem;
+    padding-block: var(--space-2);
+  }
+
+  .word-display:has(.word:nth-of-type(7)) {
+    gap: 0.3rem;
+  }
+
+  .word-display:has(.word:nth-of-type(7)) .word {
+    gap: 0.25rem;
+  }
+
+  .word-display:has(.word:nth-of-type(7)) .word .letter {
+    width: 1.3rem;
+    min-width: 0;
+    height: 1.9rem;
+    padding: 0;
+    font-size: 1.3rem;
+  }
+
+  /* The teller knows the word, and needs the room for the emojis to pick from. */
+  .is-telling :is(.round-progress, .word-meta) {
+    display: none;
+  }
+
+  .is-telling .hint-list,
+  .is-telling .hint-list:has(li:nth-child(9)) {
+    font-size: 1.6rem;
+  }
+
+  .is-telling .word-display:has(.word:nth-of-type(7)) .word .letter {
+    width: 1rem;
+    height: 1.5rem;
+    font-size: 1.05rem;
   }
 }
 

@@ -100,6 +100,7 @@ func (p GamePageViewParam) me() (me model.LeaderboardEntry) {
 type RecapRow struct {
 	model.LeaderboardEntry
 	Leader bool
+	Told   int           // points for telling
 	Solved *model.Solver // nil: did not get the word
 }
 
@@ -107,6 +108,9 @@ type RecapRow struct {
 func (p GamePageViewParam) RecapRows() (rows []RecapRow) {
 	for _, entry := range p.Leaderboard {
 		row := RecapRow{LeaderboardEntry: entry, Leader: entry.Score > 0 && entry.Score == p.Leaderboard[0].Score}
+		if entry.PlayerID == p.Recap.Teller.ID {
+			row.Told = p.Recap.TellerPoints
+		}
 		for i, s := range p.Recap.Solvers {
 			if s.ID == entry.PlayerID {
 				row.Solved = &p.Recap.Solvers[i]
@@ -117,9 +121,30 @@ func (p GamePageViewParam) RecapRows() (rows []RecapRow) {
 	return rows
 }
 
-// CanReact is while this player knows the story of the turn and is not telling it.
-func (p GamePageViewParam) CanReact() bool {
-	return p.EndReason == "" && (p.TurnEnded && p.Recap.Word != "" || !p.TurnEnded && p.Solved())
+// RecapStays is while someone else picks the word of the next turn.
+func (p GamePageViewParam) RecapStays() bool {
+	return p.AwaitingPick && !p.TurnEnded && p.Recap.Word != ""
+}
+
+// Story is the turn to react to.
+type Story struct {
+	TurnID string
+	Teller model.Player // without a name if it is this player
+}
+
+// Story is nil unless this player knows the story of a turn.
+func (p GamePageViewParam) Story() *Story {
+	switch {
+	case p.Recap.Word != "" && p.EndReason == "":
+		story := &Story{TurnID: p.Recap.TurnID, Teller: p.Recap.Teller}
+		if story.Teller.ID == p.me().PlayerID {
+			story.Teller = model.Player{}
+		}
+		return story
+	case !p.TurnEnded && p.Solved():
+		return &Story{TurnID: p.TurnID, Teller: model.Player{Nickname: p.TellerNickname}}
+	}
+	return nil
 }
 
 func (GamePageViewParam) Reactions() any { return usecase.Reactions }

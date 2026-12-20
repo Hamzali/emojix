@@ -42,8 +42,8 @@ func (n *ReactionNotification) ParseData(data string) error { return json.Unmars
 
 // React shows a reaction to the story of a turn. During the turn only those who
 // know the word can react, and only they see it: a laugh right after a guess
-// would be a hint to the others. Once the turn is over it is for everyone. The
-// first one of each player counts for the award; the teller's own do not.
+// would be a hint to the others. Once the turn is over it is for everyone, until
+// the next teller has picked a word. The first one of each player counts for the award; the teller's own do not.
 func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	known := false
@@ -53,9 +53,17 @@ func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji
 	if !known {
 		return ErrNotEmoji
 	}
-	turn, err := e.playerTurn(ctx, gameID, userID)
+	latest, err := e.playerTurn(ctx, gameID, userID)
 	if err != nil {
 		return err
+	}
+	turn := latest
+	if turn.WordID == "" && turn.EndedAt.IsZero() {
+		story, ok, err := e.storyBefore(ctx, turn)
+		if err != nil || !ok {
+			return err
+		}
+		turn = story.GameTurn
 	}
 	// A tap that came late, or there was no story.
 	if turn.ID != turnID || turn.WordID == "" || turn.EndReason != "" || e.isFinished(ctx, gameID) {
@@ -63,7 +71,7 @@ func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji
 	}
 
 	notif := &ReactionNotification{Emoji: emoji}
-	if !e.turnOver(turn) {
+	if turn.ID == latest.ID && !e.turnOver(turn) {
 		if userID == turn.TellerID {
 			return ErrTellerNoChat
 		}

@@ -111,7 +111,7 @@
   if (!Array.isArray(felt)) felt = [];
   let latest = { key: "", at: 0 };
   let drawn; // the .root that was handled last
-  let recapped; // the turn whose recap was brought into view
+  let recapped; // the turn whose recap was brought into view, once
   let hurry; // timer
 
   // To the top, with the phone's keyboard out of the way, unless it is in use.
@@ -145,7 +145,7 @@
     if (!root || root === drawn) return;
     drawn = root;
 
-    const { moment, momentId, turn } = root.dataset;
+    const { moment, momentId } = root.dataset;
     if (moment) {
       const key = `${moment}:${momentId}`;
       if (!felt.includes(key)) {
@@ -160,8 +160,10 @@
       if (latest.key === key && elapsed < CELEBRATION_MS) celebrate(root, moment, elapsed);
     }
 
-    if (root.querySelector("#recap") && recapped !== turn) {
-      recapped = turn;
+    const recap = root.querySelector("#recap");
+    const story = recap?.dataset.story ?? root.dataset.turn;
+    if (recap && recapped !== story) {
+      recapped = story;
       bringIntoView();
     }
 
