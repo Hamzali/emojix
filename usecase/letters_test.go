@@ -96,7 +96,11 @@ func TestLetters_AreAnnounced(t *testing.T) {
 	}, clock,
 		usecase.WithTimings(usecase.Timings{Turn: 40 * time.Second}))
 	events := make(chan string, 10)
-	go uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error { events <- typ; return nil })
+	go uc.GameUpdates(ctx, "g", "bob", func(n service.GameNotification) error {
+		typ := n.EventName()
+		events <- typ
+		return nil
+	})
 
 	next := func(want string) {
 		t.Helper()
@@ -119,11 +123,11 @@ func TestLetters_AreAnnounced(t *testing.T) {
 		}
 		t.Fatalf("%d timers, want %d", clock.PendingTimers(), n)
 	}
-	next(usecase.SyncEvent)
-	live <- &usecase.GameJoinNotification{}
+	next(string(usecase.Sync))
+	live <- usecase.Joined
 	next("join")
 	turn.WordID, turn.StartedAt = "w", clock.Now()
-	live <- &usecase.WordPickedNotification{}
+	live <- usecase.WordPicked
 	next("wordpicked")
 	waits(1)
 	clock.Advance(16 * time.Second)
@@ -191,12 +195,13 @@ func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 		uc := usecase.NewEmojixUsecase(nil, games, nil, nil, notifier, &servicetest.MockGameLoop{}, service.NewRealClock())
 		go func() {
 			live <- &usecase.GameMsgNotification{Content: "skyfal", OnlyFor: "ann"}
-			live <- &usecase.GameJoinNotification{}
+			live <- usecase.Joined
 			cancel()
 		}()
 		var got []string
-		_ = uc.GameUpdates(ctx, "g", user, func(typ, _ string) error {
-			if typ != usecase.SyncEvent {
+		_ = uc.GameUpdates(ctx, "g", user, func(n service.GameNotification) error {
+			typ := n.EventName()
+			if typ != string(usecase.Sync) {
 				got = append(got, typ)
 			}
 			return nil
@@ -225,8 +230,9 @@ func TestLetters_AreAnnouncedWhenConnectingRightThen(t *testing.T) {
 	}, clock, usecase.WithTimings(usecase.Timings{Turn: 40 * time.Second}))
 
 	got := ""
-	_ = uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error {
-		if typ == usecase.SyncEvent {
+	_ = uc.GameUpdates(ctx, "g", "bob", func(n service.GameNotification) error {
+		typ := n.EventName()
+		if typ == string(usecase.Sync) {
 			clock.Advance(16 * time.Second)
 			return nil
 		}

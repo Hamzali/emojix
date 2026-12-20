@@ -7,23 +7,11 @@ import (
 	"slices"
 )
 
-const SyncEvent = "sync"
-
 var ErrFellBehind = errors.New("client fell behind on game updates")
-
-type GamePausedNotification struct{}
-
-func (n *GamePausedNotification) GetType() string { return "paused" }
-func (n *GamePausedNotification) GetData() string { return "" }
-
-type ResyncNotification struct{}
-
-func (n *ResyncNotification) GetType() string { return "resync" }
-func (n *ResyncNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) pauseGameLocked(gameID string) {
 	e.gameLoop.StopGame(gameID)
-	e.gameNotifier.PubAll(gameID, &GamePausedNotification{})
+	e.gameNotifier.PubAll(gameID, Paused)
 }
 
 func (e *emojixUsecase) playerConnected(ctx context.Context, gameID string) {
@@ -89,6 +77,6 @@ func (e *emojixUsecase) startLoopLocked(ctx context.Context, gameID string) erro
 		e.gameLoop.StopGame(gameID)
 		return err
 	}
-	e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
+	e.gameNotifier.PubAll(gameID, NewTurn)
 	return nil
 }

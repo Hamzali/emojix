@@ -91,11 +91,6 @@ func (e *emojixUsecase) releaseWhenGone(s seat, p *seatPresence) {
 	}
 }
 
-type UserLeftNotification struct{}
-
-func (gmn *UserLeftNotification) GetType() string { return "left" }
-func (gmn *UserLeftNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
@@ -125,7 +120,7 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	if err := e.gameRepo.SetPlayerState(ctx, s.gameID, s.userID, model.InactivePlayerState); err != nil {
 		return err
 	}
-	e.gameNotifier.Pub(s.gameID, s.userID, &UserLeftNotification{})
+	e.gameNotifier.Pub(s.gameID, s.userID, Left)
 
 	if err := e.endPointlessTurn(ctx, s.gameID, others); err != nil {
 		log.Printf("failed to end the turn of game %q: %v", s.gameID, err)
@@ -133,7 +128,7 @@ func (e *emojixUsecase) releaseSeat(ctx context.Context, s seat) error {
 	if len(others) < minPlayersToStart {
 		e.pauseGameLocked(s.gameID)
 	} else if e.cameBack(s) {
-		e.gameNotifier.PubAll(s.gameID, &ResyncNotification{})
+		e.gameNotifier.PubAll(s.gameID, Resync)
 	}
 	return nil
 }

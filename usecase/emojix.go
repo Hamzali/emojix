@@ -10,7 +10,6 @@ import (
 	"emojix/repository"
 	"emojix/service"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -20,7 +19,7 @@ import (
 	"time"
 )
 
-type GameUpdateHandler = func(notifType string, data string) error
+type GameUpdateHandler = func(service.GameNotification) error
 
 var ErrUserNotFound = errors.New("user not found")
 
@@ -132,7 +131,7 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 	defer e.streamClosed(seat{gameID, userID})
 
 	letters := e.nextLetters(ctx, gameID)
-	if err := handler(SyncEvent, ""); err != nil {
+	if err := handler(Sync); err != nil {
 		return err
 	}
 	e.playerConnected(ctx, gameID)
@@ -141,7 +140,7 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 		select {
 		case <-letters:
 			if e.lettersDue(ctx, gameID) {
-				if err := handler((&LettersNotification{}).GetType(), ""); err != nil {
+				if err := handler(LettersShown); err != nil {
 					return err
 				}
 			}
@@ -151,8 +150,10 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 				return ErrFellBehind
 			}
 			switch n := notif.(type) {
-			case *WordPickedNotification:
-				letters = e.nextLetters(ctx, gameID)
+			case Signal:
+				if n == WordPicked {
+					letters = e.nextLetters(ctx, gameID)
+				}
 			case *GameMsgNotification:
 				if n.OnlyFor != "" && n.OnlyFor != userID {
 					continue
@@ -162,7 +163,7 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 					continue
 				}
 			}
-			err := handler(notif.GetType(), notif.GetData())
+			err := handler(notif)
 			if err != nil {
 				return err
 			}
@@ -434,16 +435,6 @@ var (
 	ErrPickFirst     = errors.New("pick a word before sending hints")
 )
 
-type WordPickedNotification struct{}
-
-func (n *WordPickedNotification) GetType() string { return "wordpicked" }
-func (n *WordPickedNotification) GetData() string { return "" }
-
-type NewTurnNotification struct{}
-
-func (n *NewTurnNotification) GetType() string { return "newturn" }
-func (n *NewTurnNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
 	return e.clock.Now().After(turn.CreatedAt.Add(e.paced(turn.Pace).Pick))
 }
@@ -477,29 +468,10 @@ type GameMsgNotification struct {
 	Content  string
 	IsSystem bool
 	IsClose  bool
-	OnlyFor  string `json:"-"`
+	OnlyFor  string
 }
 
-func (gmn *GameMsgNotification) GetType() string { return "msg" }
-
-func (gmn *GameMsgNotification) GetData() string {
-	data, _ := json.Marshal(gmn)
-	return string(data)
-}
-
-func (gmn *GameMsgNotification) ParseData(data string) error {
-	return json.Unmarshal([]byte(data), gmn)
-}
-
-type GameCorrectGuessNotification struct{}
-
-func (gmn *GameCorrectGuessNotification) GetType() string { return "guessed" }
-func (gmn *GameCorrectGuessNotification) GetData() string { return "" }
-
-type GameTurnEndNotification struct{}
-
-func (gmn *GameTurnEndNotification) GetType() string { return "turnended" }
-func (gmn *GameTurnEndNotification) GetData() string { return "" }
+func (gmn *GameMsgNotification) EventName() string { return "msg" }
 
 type GuessResult int
 
@@ -648,7 +620,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 		ID: msg.ID, UserID: userID, Nickname: currPlayer.Nickname, Content: GotItMessage(currPlayer.Nickname), IsSystem: true,
 	})
-	e.gameNotifier.Pub(gameID, userID, &GameCorrectGuessNotification{})
+	e.gameNotifier.Pub(gameID, userID, Guessed)
 
 	if everyoneGuessed {
 		e.gameLoop.EndGameTurn(gameID, turnID)
@@ -673,7 +645,7 @@ func (e *emojixUsecase) gapAfter(ctx context.Context, gameID string) time.Durati
 }
 
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
-	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
+	e.gameNotifier.PubAll(gameID, TurnEnded)
 	<-e.clock.After(e.gapAfter(ctx, gameID))
 
 	err := e.nextTurn(ctx, gameID)
@@ -717,7 +689,7 @@ func (e *emojixUsecase) nextTurn(ctx context.Context, gameID string) error {
 	if err != nil {
 		return err
 	}
-	e.gameNotifier.PubAll(gameID, &NewTurnNotification{})
+	e.gameNotifier.PubAll(gameID, NewTurn)
 	return nil
 }
 

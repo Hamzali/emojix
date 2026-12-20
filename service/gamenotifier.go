@@ -15,8 +15,7 @@ type GameNotifier interface {
 }
 
 type GameNotification interface {
-	GetType() string
-	GetData() string
+	EventName() string
 }
 
 type gameSub struct {

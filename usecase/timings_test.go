@@ -22,7 +22,7 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 		gotTurn, gotPick = turn, pick
 	}}
 	events := make(chan string, 8)
-	notifier := &servicetest.MockGameNotifier{PubAllMock: func(_ string, n service.GameNotification) { events <- n.GetType() }}
+	notifier := &servicetest.MockGameNotifier{PubAllMock: func(_ string, n service.GameNotification) { events <- n.EventName() }}
 	next := func() string {
 		t.Helper()
 		select {

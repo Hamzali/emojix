@@ -98,7 +98,7 @@ type lateStream struct {
 func (s lateStream) GameUpdates(ctx context.Context, _, _ string, send usecase.GameUpdateHandler) error {
 	select {
 	case <-time.After(s.delay):
-		return send("late", "x")
+		return send(usecase.Hinted)
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -115,7 +115,7 @@ func TestServe_readTimeoutSparesStreams(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), "event: late") {
+	if !strings.Contains(string(body), "event: hint") {
 		t.Errorf("stream was cut by the read timeout, got %q", body)
 	}
 }

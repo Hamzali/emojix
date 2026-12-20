@@ -16,11 +16,6 @@ var (
 	ErrSecondFlag    = errors.New("only one country flag at a time")
 )
 
-type HintNotification struct{}
-
-func (n *HintNotification) GetType() string { return "hint" }
-func (n *HintNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) AddHint(ctx context.Context, gameID, userID, hint string) error {
 	if !emoji.Valid(hint) {
 		return ErrNotEmoji
@@ -72,7 +67,7 @@ func (e *emojixUsecase) editHints(ctx context.Context, gameID, userID string, ed
 		return err
 	}
 	if changed {
-		e.gameNotifier.PubAll(gameID, &HintNotification{})
+		e.gameNotifier.PubAll(gameID, Hinted)
 	}
 	return nil
 }

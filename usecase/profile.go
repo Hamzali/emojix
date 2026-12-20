@@ -35,11 +35,6 @@ func randomAvatar() string {
 	return Avatars[mathRand.Intn(len(Avatars))].Emoji
 }
 
-type ProfileNotification struct{}
-
-func (n *ProfileNotification) GetType() string { return "profile" }
-func (n *ProfileNotification) GetData() string { return "" }
-
 func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
 	ctx = context.WithoutCancel(ctx)
 	if err := e.actionLimiter.allow(userID, e.clock.Now()); err != nil {
@@ -95,7 +90,7 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 		return err
 	}
 	for _, gameID := range gameIDs {
-		e.gameNotifier.PubAll(gameID, &ProfileNotification{})
+		e.gameNotifier.PubAll(gameID, ProfileChanged)
 	}
 	return nil
 }

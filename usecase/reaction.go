@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -31,12 +30,7 @@ type ReactionNotification struct {
 	onlyFor []string
 }
 
-func (n *ReactionNotification) GetType() string { return "reaction" }
-func (n *ReactionNotification) GetData() string {
-	data, _ := json.Marshal(n)
-	return string(data)
-}
-func (n *ReactionNotification) ParseData(data string) error { return json.Unmarshal([]byte(data), n) }
+func (n *ReactionNotification) EventName() string { return "reaction" }
 
 func (e *emojixUsecase) React(ctx context.Context, gameID, userID, turnID, emoji string) error {
 	ctx = context.WithoutCancel(ctx)

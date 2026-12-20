@@ -38,7 +38,7 @@ func (f profileFixture) update(t *testing.T, name, avatar string) (saved *reposi
 	}
 	published = make(chan string, 1)
 	mgn := &servicetest.MockGameNotifier{
-		PubAllMock: func(gameID string, n service.GameNotification) { published <- gameID + " " + n.GetType() },
+		PubAllMock: func(gameID string, n service.GameNotification) { published <- gameID + " " + n.EventName() },
 	}
 	uc := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 	err = uc.UpdateProfile(ctx, "u1", name, avatar)
