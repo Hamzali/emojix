@@ -20,6 +20,7 @@ type IndexPageViewParam struct {
 	Nickname string
 	Lists    []model.WordList
 	Rounds   []Choice
+	Paces    []PaceChoice
 	Form     lobbyForm
 
 	MaxOwnText  int
@@ -62,6 +63,7 @@ type GamePageViewParam struct {
 	Profile           ProfileViewParam
 	Round             int
 	Rounds            int
+	Pace              string // its label, only in the waiting room
 	LastTurn          bool
 
 	// Between turns

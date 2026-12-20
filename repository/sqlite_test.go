@@ -290,7 +290,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2)
+		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -313,7 +313,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2)
+		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -360,7 +360,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2)
+		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +412,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2)
+		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +480,7 @@ func TestGameRepository(t *testing.T) {
 		seedList(t, db, "list-1", "Test List")
 
 		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2)
+		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}

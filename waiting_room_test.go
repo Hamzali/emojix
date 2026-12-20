@@ -200,7 +200,7 @@ func TestSeats_CreatorWhoNeverConnectsIsReleased(t *testing.T) {
 	ctx := context.Background()
 	g := newSeatGame(t, 2)
 	p := g.players[0]
-	game, err := g.uc.InitGame(ctx, p, "l", 1)
+	game, err := g.uc.InitGame(ctx, p, "l", 1, usecase.PaceNormal)
 	if err != nil {
 		t.Fatal(err)
 	}
