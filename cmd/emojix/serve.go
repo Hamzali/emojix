@@ -23,7 +23,7 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("invalid -addr: %w", err)
 	}
-	ln, err := net.Listen("tcp", cfg.addr)
+	ln, err := listen(ctx, cfg.addr)
 	if err != nil {
 		return err
 	}
@@ -110,4 +110,8 @@ func getLocalIP() string {
 	}
 	defer conn.Close()
 	return conn.LocalAddr().(*net.UDPAddr).IP.String()
+}
+
+func listen(ctx context.Context, addr string) (net.Listener, error) {
+	return (&net.ListenConfig{Control: dropSilentPeers}).Listen(ctx, "tcp", addr)
 }
