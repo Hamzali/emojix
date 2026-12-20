@@ -15,8 +15,8 @@ import (
 func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
-		word       string
-		half, late int // letters shown from half time, and from three quarters on
+		word        string
+		early, late int // letters shown from 40 % of the turn, and from 70 % on
 	}{
 		{"Up", 0, 0},
 		{"Jaw", 0, 0},
@@ -67,12 +67,13 @@ func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 			return words[0]
 		}
 		shown(0, 0)
-		shown(turn/2-time.Second, 0)
-		half := shown(turn/2+time.Second, tc.half)
-		late := shown(turn*3/4+time.Second, tc.late)
-		for i := range half {
-			if half[i] != '*' && late[i] != half[i] {
-				t.Errorf("%s: a letter went away: %q then %q", tc.word, half, late)
+		shown(turn*4/10-time.Second, 0)
+		early := shown(turn*4/10+time.Second, tc.early)
+		shown(turn*7/10-time.Second, tc.early)
+		late := shown(turn*7/10+time.Second, tc.late)
+		for i := range early {
+			if early[i] != '*' && late[i] != early[i] {
+				t.Errorf("%s: a letter went away: %q then %q", tc.word, early, late)
 			}
 		}
 	}
@@ -128,10 +129,10 @@ func TestLetters_AreAnnounced(t *testing.T) {
 	live <- &usecase.WordPickedNotification{}
 	next("wordpicked")
 	waits(1)
-	clock.Advance(20 * time.Second) // half time
+	clock.Advance(16 * time.Second) // 40 %
 	next("letters")
 	waits(1)
-	clock.Advance(10 * time.Second) // three quarters
+	clock.Advance(12 * time.Second) // 70 %
 	next("letters")
 	waits(0)
 }
@@ -218,8 +219,8 @@ func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 	}
 }
 
-// A phone that connects at half time has just loaded the word without letters.
-func TestLetters_AreAnnouncedWhenConnectingAtHalfTime(t *testing.T) {
+// A phone that connects when letters are due has just loaded the word without them.
+func TestLetters_AreAnnouncedWhenConnectingRightThen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	clock := servicetest.NewFakeClock()
@@ -238,8 +239,8 @@ func TestLetters_AreAnnouncedWhenConnectingAtHalfTime(t *testing.T) {
 
 	got := ""
 	_ = uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error {
-		if typ == usecase.SyncEvent { // the page is up to date, and then it is half time
-			clock.Advance(20 * time.Second)
+		if typ == usecase.SyncEvent { // the page is up to date, and then they are due
+			clock.Advance(16 * time.Second)
 			return nil
 		}
 		got = typ

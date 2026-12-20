@@ -100,7 +100,8 @@ func (e *emojixUsecase) startLoop(ctx context.Context, gameID string) error {
 		return nil
 	}
 	// The loop goes first because newGameTurn seats the turn in it.
-	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
+	timings := e.paced(game.Pace)
+	e.gameLoop.Start(context.Background(), gameID, timings.Turn, timings.Pick)
 	err = e.newGameTurn(ctx, e.gameRepo, game)
 	if errors.Is(err, errGameOver) {
 		if err = e.finishGame(ctx, gameID); err == nil {

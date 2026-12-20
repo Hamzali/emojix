@@ -22,6 +22,7 @@ var userErrors = []struct {
 }{
 	{errBadForm, http.StatusBadRequest, "That didn't come through, try again."},
 	{usecase.ErrTooFast, http.StatusTooManyRequests, "That was a bit fast. Wait a moment and try again."},
+	{usecase.ErrInvalidPace, http.StatusBadRequest, "Pick one of the offered paces."},
 	{usecase.ErrInvalidRounds, http.StatusBadRequest, "Pick one of the offered numbers of rounds."},
 	{usecase.ErrUnknownList, http.StatusBadRequest, "Pick one of the offered word lists."},
 	{usecase.ErrGameNotOver, http.StatusConflict, "This game is still running."},

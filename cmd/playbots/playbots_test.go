@@ -295,7 +295,7 @@ func TestLettersAllowed(t *testing.T) {
 		word string
 		sec  int
 		want int
-	}{{"Skyfall", 4, 0}, {"Skyfall", 5, 1}, {"Skyfall", 8, 2}, {"Up!", 9, 0}, {"Heat", 5, 1}, {"The Dark Knight", 6, 2}, {"The Dark Knight", 8, 4}} {
+	}{{"Skyfall", 3, 0}, {"Skyfall", 4, 1}, {"Skyfall", 7, 2}, {"Up!", 9, 0}, {"Heat", 5, 1}, {"The Dark Knight", 6, 2}, {"The Dark Knight", 8, 4}} {
 		u := turn{word: tc.word, started: start}
 		if got := u.lettersAllowed(10*time.Second, start.Add(time.Duration(tc.sec)*time.Second)); got != tc.want {
 			t.Errorf("%q after %d of 10 s: %d letters, want %d", tc.word, tc.sec, got, tc.want)

@@ -15,7 +15,7 @@ const tenWords = "one, two, three, four, five, six, seven, eight, nine, ten"
 
 func (g *endingGame) ownGame(text string) (listID string, words []string, err error) {
 	g.t.Helper()
-	game, err := g.uc.InitGameWithWords(ctx, "ann", text, 1)
+	game, err := g.uc.InitGameWithWords(ctx, "ann", text, 1, usecase.PaceNormal)
 	if err != nil {
 		return "", nil, err
 	}
@@ -73,12 +73,12 @@ func TestOwnWords_SayWhatIsWrong(t *testing.T) {
 		"lion, " + strings.Repeat("cat dog ", 10): "Put a comma or a new line between your words.",
 		strings.Join(many, "\n"):                  "That's more than 200 words. Take some out.",
 	} {
-		_, err := g.uc.InitGameWithWords(ctx, "ann", text, 1)
+		_, err := g.uc.InitGameWithWords(ctx, "ann", text, 1, usecase.PaceNormal)
 		if fmt.Sprint(err) != want {
 			t.Errorf("%.30q: %v, want %s", text, err, want)
 		}
 	}
-	if _, err := g.uc.InitGameWithWords(ctx, "ann", tenWords, 4); !errors.Is(err, usecase.ErrInvalidRounds) {
+	if _, err := g.uc.InitGameWithWords(ctx, "ann", tenWords, 4, usecase.PaceNormal); !errors.Is(err, usecase.ErrInvalidRounds) {
 		t.Errorf("rounds: %v", err)
 	}
 	if n := g.count("SELECT COUNT(*) FROM word_lists"); n != lists {
@@ -98,7 +98,7 @@ func TestOwnWords_BelongToTheGameAndItsRematch(t *testing.T) {
 	if err != nil || len(lists) != 1 {
 		t.Errorf("lobby offers %v, %v", lists, err)
 	}
-	if _, err := g.uc.InitGame(ctx, "bob", listID, 1); !errors.Is(err, usecase.ErrUnknownList) {
+	if _, err := g.uc.InitGame(ctx, "bob", listID, 1, usecase.PaceNormal); !errors.Is(err, usecase.ErrUnknownList) {
 		t.Errorf("someone else's words: %v, want ErrUnknownList", err)
 	}
 

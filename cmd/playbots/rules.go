@@ -29,8 +29,8 @@ const pointsForTeller = 5
 // When things happen in a turn, in percent of its length. The length itself is
 // read from the page, so it may differ from game to game.
 const (
-	firstLetters = 50
-	moreLetters  = 75
+	firstLetters = 40
+	moreLetters  = 70
 )
 
 // idleAfter is how long the teller may take for the first emoji.

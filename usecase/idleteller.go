@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"emojix/model"
 	"emojix/service"
 	"errors"
 	"log"
@@ -19,17 +20,19 @@ const (
 var ErrTooLateToSkip = errors.New("an emoji is on the board or the word is solved")
 
 // idleAfter is how long the teller may take for the first emoji: 30 of 80 s. That
-// is plenty to think and find one, it is before the first letters appear at half
-// time, and two thirds of it pass before the teller is warned.
-func (e *emojixUsecase) idleAfter() time.Duration { return e.timings.Turn * 3 / 8 }
+// is plenty to think and find one, the first letters appear only after it, and
+// two thirds of it pass before the teller is warned.
+func (e *emojixUsecase) idleAfter(turn model.GameTurn) time.Duration {
+	return e.paced(turn.Pace).Turn * 3 / 8
+}
 
 // watchIdleTeller ends the turn if no emoji comes in time. A server restart needs
 // no new watch: it replaces the turn.
-func (e *emojixUsecase) watchIdleTeller(gameID, turnID string) {
-	due := e.clock.After(e.idleAfter())
+func (e *emojixUsecase) watchIdleTeller(gameID string, turn model.GameTurn) {
+	due := e.clock.After(e.idleAfter(turn))
 	go func() {
 		<-due
-		if _, err := e.cutTurn(context.Background(), gameID, turnID, EndedIdle); err != nil {
+		if _, err := e.cutTurn(context.Background(), gameID, turn.ID, EndedIdle); err != nil {
 			log.Printf("failed to end an idle turn, it runs its full time: %v", err)
 		}
 	}()

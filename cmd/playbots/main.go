@@ -535,14 +535,21 @@ func (r *run) truth(gameID string) (*truth, error) {
 
 // learn keeps how long the server lets turns and picks last.
 func (r *run) learn(s screen) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	known := &r.turnTime
 	switch {
 	case s.duration == 0:
-	case s.phase == phasePlaying:
-		r.turnTime = s.duration
+		return
 	case s.phase == phasePicking:
-		r.pickTime = s.duration
+		known = &r.pickTime
+	case s.phase != phasePlaying:
+		return
+	}
+	r.mu.Lock()
+	before := *known
+	*known = s.duration
+	r.mu.Unlock()
+	if before != 0 && before != s.duration { // a rematch keeps the pace
+		r.fail(nil, "the time for %s changed from %v to %v", s.phase, before, s.duration)
 	}
 }
 

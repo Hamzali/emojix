@@ -67,7 +67,7 @@ func (e *emojixUsecase) turnOver(turn model.GameTurn) bool {
 	if turn.StartedAt.IsZero() {
 		return false
 	}
-	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.timings.Turn))
+	return !turn.EndedAt.IsZero() || e.clock.Now().After(turn.StartedAt.Add(e.paced(turn.Pace).Turn))
 }
 
 // checkTurnOpen re-reads the turn inside the guess transaction, so a guess can't

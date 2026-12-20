@@ -29,10 +29,13 @@ func (e OwnWordsError) Error() string { return string(e) }
 const errNotSeparated = OwnWordsError("Put a comma or a new line between your words.")
 
 // InitGameWithWords creates a game that is played with the words in text.
-func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error) {
+func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if !slices.Contains(RoundOptions, rounds) {
 		return model.Game{}, ErrInvalidRounds
+	}
+	if !validPace(pace) {
+		return model.Game{}, ErrInvalidPace
 	}
 	words, err := parseOwnWords(text)
 	if err != nil {
@@ -52,7 +55,7 @@ func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text stri
 	if err != nil {
 		return model.Game{}, err
 	}
-	return e.createGame(ctx, uow, userID, listID, rounds)
+	return e.createGame(ctx, uow, userID, listID, rounds, pace)
 }
 
 // wordSeparators are line ends, tabs, and the commas and semicolons of the
