@@ -68,7 +68,7 @@ func newTable(t *testing.T, word string) *table {
 	if err := m.UpCmd(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO word_lists VALUES ('l', 'List')"); err != nil {
+	if _, err := db.Exec("INSERT INTO word_lists (id, title) VALUES ('l', 'List')"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("INSERT INTO words (id, list_id, word, hint) VALUES ('w', 'l', ?, '🎬')", word); err != nil {
