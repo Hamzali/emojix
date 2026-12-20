@@ -1,7 +1,7 @@
 {{ define "leaderboard" }}
-  {{ if .Leaderboard }}
+  {{ if . }}
   <ul class="player-list">
-    {{ range .Leaderboard }}
+    {{ range . }}
       <li class="player{{ if .Me }} is-me{{ end }}{{ if .GuessedWord }} is-guessed{{ end }}{{ if .IsTeller }} is-teller{{ end }}">
         <span class="player-name">
           <span class="avatar" aria-hidden="true">{{ .Avatar }}</span>

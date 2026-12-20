@@ -3,39 +3,150 @@ package emojix
 import (
 	"crypto/sha256"
 	"emojix/model"
+	"emojix/usecase"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 )
 
-const sseWriteTimeout = 10 * time.Second
+const stalledReaderTimeout = 10 * time.Second
+
+type sseEvent struct{ typ, data string }
 
 var sseNewlines = strings.NewReplacer("\r\n", "\ndata: ", "\r", "\ndata: ", "\n", "\ndata: ")
 
-// formatSseMsg encodes one event. Every line of content gets its own data
-// field, which the browser joins back together with newlines.
-func formatSseMsg(msgType, content string) string {
-	return fmt.Sprintf("event: %s\ndata: %s\n\n", msgType, sseNewlines.Replace(content))
+func (ev sseEvent) String() string {
+	return fmt.Sprintf("event: %s\ndata: %s\n\n", ev.typ, sseNewlines.Replace(ev.data))
 }
 
-// stateVersion fingerprints what a player's page shows, except for the chat. The
-// page sends it along when it connects, so events missed before that (page load,
-// connection loss, server restart) are noticed.
-//
-// Names and avatars are left out: pages refresh those without a reload, see
-// namesVersion.
-//
-// GameState must stay a function of stored state: a field that differs on
-// every call would make pages reload forever.
+func (e *webServer) checkSsePlayer(r *http.Request, gameID string) (userID string, err error) {
+	user, err := e.cookieUser(r)
+	if err != nil {
+		return "", err
+	}
+	return user.ID, e.emojixUsecase.CheckPlayer(r.Context(), gameID, user.ID)
+}
+
+func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
+	gameID := r.PathValue("id")
+	userID, err := e.checkSsePlayer(r, gameID)
+	if err != nil {
+		status, msg := userError(err)
+		log.Printf("sse refused for game %q: %v", gameID, err)
+		http.Error(w, msg, status)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	rc := http.NewResponseController(w)
+	send := func(text string) error {
+		_ = rc.SetWriteDeadline(time.Now().Add(stalledReaderTimeout))
+		if _, err := io.WriteString(w, text); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+
+	const idSentBackOnReconnect = "id: open\n"
+	if err := send(idSentBackOnReconnect + sseEvent{typ: "init"}.String()); err != nil {
+		log.Printf("failed to open the stream: %v", err)
+		return
+	}
+	err = e.emojixUsecase.GameUpdates(r.Context(), gameID, userID, func(typ, data string) error {
+		events, err := e.eventsFor(r, gameID, userID, typ, data)
+		if err != nil {
+			return err
+		}
+		for _, ev := range events {
+			if err := send(ev.String()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("failed to send message: %v", err)
+	}
+}
+
+func (e *webServer) eventsFor(r *http.Request, gameID, userID, typ, data string) ([]sseEvent, error) {
+	switch typ {
+	case usecase.SyncEvent:
+		return e.missedEvents(r, gameID, userID)
+	case "msg":
+		notif := usecase.GameMsgNotification{}
+		if err := notif.ParseData(data); err != nil {
+			return nil, err
+		}
+		msg := model.GameStateMessage{
+			ID:       notif.ID,
+			Me:       userID == notif.UserID,
+			Nickname: notif.Nickname,
+			Content:  notif.Content,
+			IsSystem: notif.IsSystem,
+			IsClose:  notif.IsClose,
+		}
+		e.signMessage(r, gameID, notif.UserID, &msg)
+		return e.fragmentEvent(typ, "game-msg", msg)
+	case "reaction":
+		reaction := usecase.ReactionNotification{}
+		if err := reaction.ParseData(data); err != nil {
+			return nil, err
+		}
+		return e.fragmentEvent(typ, "reaction", reaction)
+	}
+	return []sseEvent{{typ, data}}, nil
+}
+
+func (e *webServer) fragmentEvent(typ, fragment string, data any) ([]sseEvent, error) {
+	html, err := e.fragment(fragment, data)
+	return []sseEvent{{typ, html}}, err
+}
+
+func (e *webServer) missedEvents(r *http.Request, gameID, userID string) ([]sseEvent, error) {
+	page := r.URL.Query()
+	gs, err := e.emojixUsecase.GameState(r.Context(), gameID, userID)
+	if err != nil || stateVersion(gs) != page.Get("v") {
+		return []sseEvent{{typ: "resync"}}, nil
+	}
+
+	events := []sseEvent{}
+	mayHaveChangedSinceItLoaded := r.Header.Get("Last-Event-ID") != ""
+	if mayHaveChangedSinceItLoaded || namesVersion(gs) != page.Get("n") {
+		events = append(events, sseEvent{typ: "profile"})
+	}
+	if mayHaveChangedSinceItLoaded || hintsVersion(gs) != page.Get("h") {
+		events = append(events, sseEvent{typ: "hint"})
+	}
+	lastSeen := slices.IndexFunc(gs.Messages, func(m model.GameStateMessage) bool { return m.ID == page.Get("after") })
+	for _, m := range gs.Messages[lastSeen+1:] {
+		line, err := e.fragmentEvent("msg", "game-msg", m)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, line...)
+	}
+	return events, nil
+}
+
 func stateVersion(gs model.GameState) string {
-	gs.Messages = nil // missed lines are sent one by one, see checkPage
-	gs.Hints = nil    // the board reloads on its own, see hintsVersion
+	return fingerprint(withoutWhatPagesRefreshInPlace(gs))
+}
+
+func withoutWhatPagesRefreshInPlace(gs model.GameState) model.GameState {
+	gs.Messages = nil
+	gs.Hints = nil
 	gs.AutoPicked, gs.CanSkip, gs.IdleAt, gs.IdleWarnAt = false, false, time.Time{}, time.Time{}
+
 	gs.TellerNickname, gs.TellerAvatar = "", ""
 	gs.NextTeller.Nickname, gs.NextTeller.Avatar = "", ""
-	// Full of names, and nothing in them changes once they are shown.
 	gs.Recap, gs.Gallery, gs.Awards = model.TurnRecap{}, nil, nil
 	gs.Leaderboard = slices.Clone(gs.Leaderboard)
 	for i := range gs.Leaderboard {
@@ -45,10 +156,9 @@ func stateVersion(gs model.GameState) string {
 	for i := range gs.Standings {
 		gs.Standings[i].Nickname, gs.Standings[i].Avatar = "", ""
 	}
-	return fingerprint(gs)
+	return gs
 }
 
-// namesVersion fingerprints how the players on the page are called and look.
 func namesVersion(gs model.GameState) string {
 	names := []string{}
 	for _, entry := range gs.Leaderboard {
@@ -60,7 +170,6 @@ func namesVersion(gs model.GameState) string {
 	return fingerprint(names)
 }
 
-// hintsVersion fingerprints the hint board and the notes on it.
 func hintsVersion(gs model.GameState) string {
 	return fingerprint([]any{gs.Hints, gs.CanSkip, gs.IdleAt.IsZero()})
 }
@@ -68,33 +177,4 @@ func hintsVersion(gs model.GameState) string {
 func fingerprint(v any) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%+v", v))
 	return fmt.Sprintf("%x", sum[:8])
-}
-
-// checkPage compares the connecting page with the current game. It returns
-// either that the page must reload, or the chat lines it may have missed since
-// it was rendered, and whether someone changed their name or avatar or the hint
-// board changed. The page skips the lines it already has.
-func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []model.GameStateMessage, stale, renamed, hinted bool) {
-	version := r.URL.Query().Get("v")
-	if version == "" {
-		return nil, false, false, false
-	}
-	gs, err := e.emojixUsecase.GameState(r.Context(), gameID, userID)
-	if err != nil || stateVersion(gs) != version {
-		return nil, true, false, false
-	}
-	last := r.URL.Query().Get("after")
-	for i, m := range gs.Messages {
-		if m.ID == last {
-			gs.Messages = gs.Messages[i+1:]
-			break
-		}
-	}
-	// The versions are those of the loaded page. If it lost its stream since, it may
-	// show something in between: a player who left and is back would stay missing.
-	reopened := r.Header.Get("Last-Event-ID") != ""
-	renamed = reopened || namesVersion(gs) != r.URL.Query().Get("n")
-	hinted = reopened || hintsVersion(gs) != r.URL.Query().Get("h")
-	// Own lines too: the answer to sending them may have gone to the board before.
-	return gs.Messages, false, renamed, hinted
 }

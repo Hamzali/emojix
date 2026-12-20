@@ -1,5 +1,3 @@
-{{/* Whoever opened the game holds out the code. The others came by it: they first
-     need to know that it worked. */}}
 {{ define "waiting-room" }}
   <div class="waiting-room">
     {{ if .Joined }}{{ template "gather" . }}{{ template "invite" . }}{{ else }}{{ template "invite" . }}{{ template "gather" . }}{{ end }}
@@ -9,11 +7,11 @@
 {{ define "invite" }}
     <section class="invite">
       {{ if .Invite.URL }}
-        {{ with .Invite.QR }}{{ if .Path }}
+        {{ with .Invite.QR }}{{ if .SVGPath }}
           <p class="pick-prompt">Others can scan this to join</p>
           <svg class="qr" viewBox="0 0 {{ .Size }} {{ .Size }}" role="img" aria-label="QR code that opens this game" shape-rendering="crispEdges">
             <rect width="100%" height="100%" fill="#fff" />
-            <path fill="#000" d="{{ .Path }}" />
+            <path fill="#000" d="{{ .SVGPath }}" />
           </svg>
         {{ end }}{{ end }}
         <a class="invite-link" href="{{ .Invite.URL }}">{{ .Invite.URL }}</a>
@@ -29,8 +27,6 @@
 {{ define "gather" }}
     <section class="gather">
       {{ if .Joined }}<p class="joined">You're in!</p>{{ end }}
-      {{/* Only the content is swapped: a join during a redraw is queued on this
-           element, and would be lost if the element were replaced. */}}
       <div
         id="gathered"
         hx-get="/game/{{ .GameID }}"
@@ -39,7 +35,6 @@
         hx-swap="innerHTML"
       >
         <h1 class="gather-title">{{ len .Leaderboard }} {{ if eq (len .Leaderboard) 1 }}player{{ else }}players{{ end }} here</h1>
-        {{/* Above the list, so that a long one does not push it off a phone. */}}
         <form method="post" action="/game/{{ .GameID }}/start">
           <button type="submit" id="start-game" class="btn-primary"{{ if not .CanStart }} disabled aria-describedby="start-note"{{ end }}>Start game</button>
         </form>
@@ -56,7 +51,7 @@
         </ul>
       </div>
 
-      <p class="pick-wait game-chosen">{{ .Rounds }} round{{ if ne .Rounds 1 }}s{{ end }} · {{ .Pace }}</p>
+      <p class="pick-wait game-chosen">{{ .Rounds }} round{{ if ne .Rounds 1 }}s{{ end }} · {{ .PaceLabel }}</p>
       <ul class="how-to">
         <li>One player gets a secret word and tells it with emojis only.</li>
         <li>Everyone else types guesses. The faster, the more points, and 3 extra for the first.</li>

@@ -31,17 +31,10 @@
     />
     <link rel="manifest" href="/static/site.webmanifest" />
 
-    {{/* Unmodified releases. Served from here, as the game needs them to run. */}}
     <script src="/static/script/htmx-2.0.8.min.js"></script>
     <script src="/static/script/htmx-ext-sse-2.2.4.min.js"></script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap"
-      rel="stylesheet"
-    />
-
+    <link rel="stylesheet" href="/static/style/fonts.css" />
     <link rel="stylesheet" href="/static/style/reset.css" />
     <link rel="stylesheet" href="/static/style/base.css" />
     {{ block "styles" . }}{{ end }}

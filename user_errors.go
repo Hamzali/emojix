@@ -14,7 +14,6 @@ import (
 
 var errBadForm = errors.New("invalid form")
 
-// userErrors are failures a player can cause, with what to answer and show.
 var userErrors = []struct {
 	err    error
 	status int
@@ -56,8 +55,6 @@ var userErrors = []struct {
 	{usecase.ErrSpoiler, http.StatusUnprocessableEntity, "Not sent: it gives the answer away."},
 }
 
-// userError returns the status and message for an expected failure. Anything
-// else is a 500 without a message.
 func userError(err error) (status int, msg string) {
 	for _, ue := range userErrors {
 		if errors.Is(err, ue.err) {
@@ -67,8 +64,6 @@ func userError(err error) (status int, msg string) {
 	return http.StatusInternalServerError, ""
 }
 
-// rejectInput answers a refused chat message, guess or hint. htmx ignores the body of
-// an error response, so the message travels in an event the page shows.
 func (e *webServer) rejectInput(w http.ResponseWriter, err error, logMsg string) {
 	status, msg := userError(err)
 	if msg == "" {
@@ -80,7 +75,6 @@ func (e *webServer) rejectInput(w http.ResponseWriter, err error, logMsg string)
 	http.Error(w, msg, status)
 }
 
-// parseForm reads a form post. Its size is capped in handler.
 func parseForm(r *http.Request) error {
 	err := r.ParseForm()
 	var tooBig *http.MaxBytesError
@@ -94,21 +88,17 @@ func parseForm(r *http.Request) error {
 	return nil
 }
 
-// gameIDFrom reads the game ID from what a player pasted: the ID itself or a
-// link to the game, which is all that "Copy link" gives them.
-func gameIDFrom(input string) string {
-	if _, rest, isLink := strings.Cut(input, "/game/"); isLink {
+func gameIDFrom(idOrLink string) string {
+	if _, rest, isLink := strings.Cut(idOrLink, "/game/"); isLink {
 		id, _, _ := strings.Cut(rest, "/")
 		if end := strings.IndexFunc(id, func(r rune) bool { return r == '?' || r == '#' || unicode.IsSpace(r) }); end >= 0 {
 			id = id[:end]
 		}
 		return id
 	}
-	return strings.TrimSpace(input)
+	return strings.TrimSpace(idOrLink)
 }
 
-// localPath returns from if it is a path on this site, otherwise "/". Browsers
-// read "//host" and "/\host" as another site and drop control characters.
 func localPath(from string) string {
 	if !strings.HasPrefix(from, "/") || strings.HasPrefix(from, "//") ||
 		strings.Contains(from, `\`) || strings.ContainsFunc(from, unicode.IsControl) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"emojix/usecase"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,13 +11,10 @@ import (
 	"time"
 )
 
-// newPacedGame is a started two player game at that pace.
 func newPacedGame(t *testing.T, pace string) *seatGame {
 	t.Helper()
 	g := newWaitingGame(t, 2)
-	if _, err := g.db.Exec("UPDATE games SET pace = ?", pace); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, g.db, "UPDATE games SET pace = ?", pace)
 	g.start(g.players[0])
 	return g
 }
@@ -41,12 +37,10 @@ func TestPace_SetsEveryDurationOfTheTurn(t *testing.T) {
 			}
 			g.seen()
 			g.advance(2 * time.Second)
-			g.waitFor("wordpicked") // the loop picks at the same pace
+			g.waitFor("wordpicked")
 
-			// Turns are stored in real time, and the clock moved on since.
-			if _, err := g.db.Exec("UPDATE game_turns SET started_at = ?", g.clock.Now().UnixMicro()); err != nil {
-				t.Fatal(err)
-			}
+			const restartInFakeTime = "UPDATE game_turns SET started_at = ?"
+			mustExec(t, g.db, restartInFakeTime, g.clock.Now().UnixMicro())
 			s := g.state(teller)
 			if s.TurnDuration != want.turn || s.IdleAt.Sub(s.TurnStartedAt) != want.turn*3/8 {
 				t.Errorf("turn = %v, idle end after %v, want %v and 3/8 of it", s.TurnDuration, s.IdleAt.Sub(s.TurnStartedAt), want.turn)
@@ -76,7 +70,6 @@ func TestPace_SetsEveryDurationOfTheTurn(t *testing.T) {
 	}
 }
 
-// The same share of the time left is worth the same points at every pace.
 func TestPace_SpeedPointsAreRelative(t *testing.T) {
 	for _, pace := range usecase.Paces {
 		g := newPacedGame(t, pace.ID)
@@ -85,8 +78,8 @@ func TestPace_SpeedPointsAreRelative(t *testing.T) {
 		g.pass(turn / 2)
 		g.guess(g.players[1])
 		for _, e := range g.state(g.players[1]).Leaderboard {
-			// 5, half of the 10 speed points rounded up, and 3 for being first.
-			if e.Me && e.Score != 14 {
+			const base, half, first = 5, 6, 3
+			if e.Me && e.Score != base+half+first {
 				t.Errorf("%s: %d points at half time", pace.ID, e.Score)
 			}
 		}
@@ -96,8 +89,6 @@ func TestPace_SpeedPointsAreRelative(t *testing.T) {
 	}
 }
 
-// Reactions are for everyone once the turn is over, and not before: a relaxed
-// turn still runs when a normal one would be over.
 func TestPace_ReactionsWaitForTheEndOfTheTurn(t *testing.T) {
 	for pace, tc := range map[string]struct {
 		after time.Duration
@@ -135,13 +126,9 @@ func TestPace_ChosenInTheLobbyAndShownInTheWaitingRoom(t *testing.T) {
 }
 
 func TestPace_KeptWhileFixingOwnWords(t *testing.T) {
-	ts, client := newE2EServer(t)
-	cookies, _ := initSession(t, ts, client)
 	form := url.Values{"list-id": {"own"}, "own-words": {"one"}, "pace": {"fast"}}
-	resp := doWithCookies(t, client, "POST", ts.URL+"/game/new", strings.NewReader(form.Encode()), cookies)
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), `<option value="fast" data-chosen-as="Fast pace" selected>`) {
+	_, _, page := newRtWorld(t, calmTimings).player().do("POST", "/game/new", form)
+	if !strings.Contains(page, `<option value="fast" data-chosen-as="Fast pace" selected>`) {
 		t.Error("the chosen pace is lost")
 	}
 }
@@ -156,16 +143,14 @@ func TestPace_IsKeptForTheRematch(t *testing.T) {
 				game, err := g.uc.InitGameWithWords(ctx, host, "a1,b2,c3,d4,e5,f6,g7,h8,i9,j10", 1, usecase.PaceRelaxed)
 				return game.ID, err
 			}
-			game, err := g.uc.InitGame(ctx, host, "l", 1, usecase.PaceRelaxed)
+			game, err := g.uc.InitGame(ctx, host, "l1", 1, usecase.PaceRelaxed)
 			return game.ID, err
 		}
 		id, err := init()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := g.db.Exec("UPDATE games SET started_at = 1, finished_at = 1 WHERE id = ?", id); err != nil {
-			t.Fatal(err)
-		}
+		mustExec(t, g.db, "UPDATE games SET started_at = 1, finished_at = 1 WHERE id = ?", id)
 		next, err := g.uc.PlayAgain(ctx, id, host)
 		if err != nil {
 			t.Fatal(err)
@@ -174,14 +159,13 @@ func TestPace_IsKeptForTheRematch(t *testing.T) {
 		if err := g.db.QueryRow("SELECT pace FROM games WHERE id = ?", next).Scan(&pace); err != nil || pace != usecase.PaceRelaxed {
 			t.Errorf("own words %v: rematch pace = %q, %v", own, pace, err)
 		}
-		if _, err := g.uc.InitGame(ctx, host, "l", 1, "warp"); !errors.Is(err, usecase.ErrInvalidPace) {
+		if _, err := g.uc.InitGame(ctx, host, "l1", 1, "warp"); !errors.Is(err, usecase.ErrInvalidPace) {
 			t.Errorf("unknown pace = %v", err)
 		}
 	}
 }
 
 func TestPace_OptionsSayHowLongATurnIs(t *testing.T) {
-	// With -turn 30s; the length is never just written down.
 	w := newRtWorld(t, usecase.Timings{Turn: 30 * time.Second, Pick: time.Second, Gap: time.Second, Rejoin: time.Minute})
 	_, _, page := w.player().do("GET", "/", nil)
 	for _, want := range []string{">Relaxed · 45 s</option>", ">Normal · 30 s</option>", ">Fast · 18 s</option>"} {

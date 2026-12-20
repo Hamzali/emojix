@@ -1,4 +1,3 @@
-/* One column on a phone, the code beside the players where there is room. */
 .waiting-room {
   display: flex;
   flex-wrap: wrap;
@@ -40,7 +39,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* Shown to be tapped and held: that opens the phone's copy and share menu. */
 .invite-link {
   max-width: 100%;
   overflow: hidden;
@@ -145,7 +143,6 @@
   }
 }
 
-/* The bar holds only the buttons here, so it goes on top. */
 @media screen and (width >= 64rem) {
   .root.is-waiting {
     grid-template-columns: minmax(0, 52rem);

@@ -7,41 +7,36 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"rsc.io/qr"
 )
 
-// Invite is how others get into the game. It is empty when the page was opened
-// at an address that only works on this computer.
 type Invite struct {
 	URL string
 	QR  QRCode
 }
 
-// QRCode is drawn as one SVG path in a square of Size modules.
 type QRCode struct {
-	Size int
-	Path string
+	Size    int
+	SVGPath string
 }
 
-const qrMargin = 4 // light modules around the code, which scanners need
+const qrQuietZone = 4
 
 func newInvite(r *http.Request, gameID string) Invite {
 	if onlyThisComputer(r.Host) {
 		return Invite{}
 	}
 	scheme := "http"
-	// The proxy in front of us talks http to us, but maybe https to the player.
-	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
-	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(proto), "https") {
+	playersProto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(playersProto), "https") {
 		scheme = "https"
 	}
-	link := scheme + "://" + r.Host + "/game/" + url.PathEscape(gameID)
+	link := scheme + "://" + r.Host + gameURL(gameID)
 	code, err := newQRCode(link)
 	if err != nil {
-		log.Printf("no QR code: %v", err) // e.g. an absurdly long host; the link is enough
+		log.Printf("no QR code: %v", err)
 	}
 	return Invite{URL: link, QR: code}
 }
@@ -67,15 +62,15 @@ func newQRCode(text string) (QRCode, error) {
 	for y := range code.Size {
 		for x := 0; x < code.Size; x++ {
 			start := x
-			for code.Black(x, y) { // false outside the code
+			for x < code.Size && code.Black(x, y) {
 				x++
 			}
 			if n := x - start; n > 0 {
-				fmt.Fprintf(&path, "M%d %dh%dv1h%dz", start+qrMargin, y+qrMargin, n, -n)
+				fmt.Fprintf(&path, "M%d %dh%dv1h%dz", start+qrQuietZone, y+qrQuietZone, n, -n)
 			}
 		}
 	}
-	return QRCode{Size: code.Size + 2*qrMargin, Path: path.String()}, nil
+	return QRCode{Size: code.Size + 2*qrQuietZone, SVGPath: path.String()}, nil
 }
 
 func (e *webServer) StartGame(w http.ResponseWriter, r *http.Request) {
@@ -85,11 +80,10 @@ func (e *webServer) StartGame(w http.ResponseWriter, r *http.Request) {
 	}
 	gameID := r.PathValue("id")
 	err = e.emojixUsecase.StartGame(r.Context(), gameID, session.UserID)
-	// The game page deals with both: it says that players are missing, and seats
-	// whoever lost the seat, e.g. a phone that was offline for a while.
-	if err != nil && !errors.Is(err, usecase.ErrNeedPlayers) && !errors.Is(err, usecase.ErrUserNotInGame) {
+	gamePageSolvesIt := errors.Is(err, usecase.ErrNeedPlayers) || errors.Is(err, usecase.ErrUserNotInGame)
+	if err != nil && !gamePageSolvesIt {
 		e.handleError(w, err, "failed to start game")
 		return
 	}
-	http.Redirect(w, r, "/game/"+url.PathEscape(gameID), http.StatusSeeOther)
+	http.Redirect(w, r, gameURL(gameID), http.StatusSeeOther)
 }

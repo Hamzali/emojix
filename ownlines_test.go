@@ -11,12 +11,9 @@ import (
 	"emojix/usecase"
 )
 
-// Sending a line again after a lost answer must not post it twice.
 func TestRealtime_SameLineTwice(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
-	if _, err := w.db.Exec(`UPDATE words SET word = 'Skyfall'`); err != nil {
-		t.Fatal(err)
-	}
+	w := newRtWorld(t, calmTimings)
+	w.onlyWord("Skyfall")
 	teller, guesser, other := w.player(), w.player(), w.player()
 	guesser.join(teller.newGame())
 	other.join(teller.game)
@@ -38,10 +35,7 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 				t.Errorf("%s %q: %d %s", tc.path, tc.text, code, body)
 			}
 		}
-		var stored int
-		if err := w.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE id = ?`, line).Scan(&stored); err != nil {
-			t.Fatal(err)
-		}
+		stored := queryInt(t, w.db, `SELECT COUNT(*) FROM messages WHERE id = ?`, line)
 		if want := map[bool]int{true: 1}[tc.seenBy == "all"]; stored != want {
 			t.Errorf("%q stored %d times, want %d", tc.text, stored, want)
 		}
@@ -66,9 +60,8 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 				near = append(near, rest[:32])
 				continue
 			}
-			// A line sent while the stream opens can come twice, live and as a
-			// missed one. Pages drop the second by its id, and so does this.
-			if !slices.Contains(ids, rest[:1]) {
+			comesLiveAndAsMissed := slices.Contains(ids, rest[:1])
+			if !comesLiveAndAsMissed {
 				ids = append(ids, rest[:1])
 			}
 		}
@@ -76,7 +69,6 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 	if got := strings.Join(seen(tellerEvents), ""); got != "125" {
 		t.Errorf("teller got lines %s", got)
 	}
-	// The near miss comes twice; the teller's page drops the second by its id.
 	if len(near) != 2 || near[0] != near[1] {
 		t.Errorf("teller got near misses %q, want the same one twice", near)
 	}
@@ -87,19 +79,14 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 	if len(near) != 0 {
 		t.Error("the other guesser got the near miss")
 	}
-	var scores int
-	if err := w.db.QueryRow(`SELECT COUNT(*) FROM game_scores`).Scan(&scores); err != nil || scores != 2 {
-		t.Errorf("%d scores, %v, want one for the guesser and one for the teller", scores, err)
+	if scores := queryInt(t, w.db, `SELECT COUNT(*) FROM game_scores`); scores != 2 {
+		t.Errorf("%d scores, want one for the guesser and one for the teller", scores)
 	}
 }
 
-// A used id hides no other line: not from the guessers, not from the teller, and
-// a right answer under it counts.
 func TestRealtime_UsedLineID(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
-	if _, err := w.db.Exec(`UPDATE words SET word = 'Skyfall'`); err != nil {
-		t.Fatal(err)
-	}
+	w := newRtWorld(t, calmTimings)
+	w.onlyWord("Skyfall")
 	teller, guesser, other := w.player(), w.player(), w.player()
 	guesser.join(teller.newGame())
 	other.join(teller.game)
@@ -111,13 +98,13 @@ func TestRealtime_UsedLineID(t *testing.T) {
 			t.Errorf("%s %q: %d %s", path, text, code, body)
 		}
 	}
-	post(guesser, "/message", "Skyfall", mine) // a lucky line before the pick
+	post(guesser, "/message", "Skyfall", mine)
 	post(other, "/message", "hello", others)
 	teller.pick(options(teller.page())[0])
 	tellerEvents, otherEvents := teller.connect(teller.page()), other.connect(other.page())
 
 	post(guesser, "/guess", "alien", mine)
-	post(guesser, "/guess", "hello", others) // same text, but someone else's
+	post(guesser, "/guess", "hello", others)
 	post(guesser, "/message", "nice one", others)
 	post(guesser, "/guess", "skyfal", others)
 	post(guesser, "/guess", "Skyfall", mine)
@@ -136,14 +123,12 @@ func TestRealtime_UsedLineID(t *testing.T) {
 			}
 		}
 	}
-	var lines, scores int
-	if err := w.db.QueryRow(`SELECT COUNT(*), (SELECT COUNT(*) FROM game_scores) FROM messages`).Scan(&lines, &scores); err != nil || lines != 6 || scores != 2 {
-		t.Errorf("%d lines, %d scores, %v, want 6 and 2", lines, scores, err)
+	lines, scores := queryInt(t, w.db, `SELECT COUNT(*) FROM messages`), queryInt(t, w.db, `SELECT COUNT(*) FROM game_scores`)
+	if lines != 6 || scores != 2 {
+		t.Errorf("%d lines, %d scores, want 6 and 2", lines, scores)
 	}
 }
 
-// The answer to a line got lost, and by the time it is sent again the next turn
-// has begun.
 func TestRealtime_LineSentAgainInTheNextTurn(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 10 * time.Millisecond, Rejoin: time.Minute})
 	teller, next, guesser := w.player(), w.player(), w.player()
@@ -154,10 +139,7 @@ func TestRealtime_LineSentAgainInTheNextTurn(t *testing.T) {
 
 	line := url.Values{"content": {"hello"}, "id": {strings.Repeat("a", 32)}}
 	guesser.do("POST", guesser.game+"/message", line)
-	var turn string
-	if err := w.db.QueryRow(`SELECT id FROM game_turns`).Scan(&turn); err != nil {
-		t.Fatal(err)
-	}
+	turn := turnOnPage(t, teller.page())
 	if code, _, body := teller.do("POST", teller.game+"/skip", url.Values{"turn-id": {turn}}); code >= 400 {
 		t.Fatalf("skip: %d %s", code, body)
 	}
@@ -166,8 +148,7 @@ func TestRealtime_LineSentAgainInTheNextTurn(t *testing.T) {
 		t.Fatalf("line sent again: %d %s", code, body)
 	}
 
-	var stored int
-	if err := w.db.QueryRow(`SELECT COUNT(*) FROM messages`).Scan(&stored); err != nil || stored != 1 {
-		t.Errorf("stored %d times, %v, want once", stored, err)
+	if stored := queryInt(t, w.db, `SELECT COUNT(*) FROM messages`); stored != 1 {
+		t.Errorf("stored %d times, want once", stored)
 	}
 }

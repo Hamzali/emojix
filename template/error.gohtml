@@ -1,11 +1,15 @@
 {{ define "base" }}
   <div class="page-center">
-    {{ if . }}
-      <h1>{{ . }}</h1>
+    {{ if .Message }}
+      <h1>{{ .Message }}</h1>
     {{ else }}
       <h1>Something broke</h1>
       <p class="muted">We hit an unexpected error. Head home and try again.</p>
     {{ end }}
-    <a class="btn" href="/">Back home</a>
+    {{ if .TryAgain }}
+      <a class="btn" href="{{ .TryAgain }}">Try again</a>
+    {{ else }}
+      <a class="btn" href="/">Back home</a>
+    {{ end }}
   </div>
 {{ end }}

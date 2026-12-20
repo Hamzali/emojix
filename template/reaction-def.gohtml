@@ -1,10 +1,9 @@
-{{/* One reaction on its way up, see feel.js. */}}
 {{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ .Emoji }}</span><span class="avatar">{{ .Avatar }}</span></span>{{ end }}
 
-{{ define "reaction-bar" }}{{ with .Story }}
+{{ define "reaction-bar" }}{{ with .StoryToReactTo }}
   <div class="reaction-box">
-  {{ if .Teller.Nickname }}
-    <p class="reaction-ask" hx-get="/game/{{ $.GameID }}" hx-trigger="sse:profile" hx-select=".reaction-ask" hx-swap="outerHTML">Did you like <bdi>{{ .Teller.Nickname }}</bdi>'s story?</p>
+  {{ if .AskedOf }}
+    <p class="reaction-ask" hx-get="/game/{{ $.GameID }}" hx-trigger="sse:profile" hx-select=".reaction-ask" hx-swap="outerHTML">Did you like <bdi>{{ .AskedOf }}</bdi>'s story?</p>
   {{ end }}
   <form class="reaction-bar" role="group" aria-label="React to the story" hx-post="/game/{{ $.GameID }}/react" hx-swap="none">
     <input type="hidden" name="turn-id" value="{{ .TurnID }}" />
