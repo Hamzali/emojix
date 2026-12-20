@@ -41,7 +41,7 @@ func TestUpgradeExistingDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = db.Exec(`
-		INSERT INTO word_lists VALUES ('hp', 'Harry Potter'), ('got', 'Game of Thrones');
+		INSERT INTO word_lists (id, title) VALUES ('hp', 'Harry Potter'), ('got', 'Game of Thrones');
 		INSERT INTO words (id, list_id, word, hint) VALUES
 			('h42', 'hp', 'Philosopher Stone', ''), ('h46', 'hp', 'Azakaban', ''), ('g44', 'got', 'My Own Word', '');
 		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'Ada', 1, 1);

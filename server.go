@@ -152,23 +152,7 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lists, err := e.emojixUsecase.ListWordLists(r.Context())
-	if err != nil {
-		e.handleError(w, err, "failed to load word lists")
-		return
-	}
-
-	err = e.view.renderIndexPage(w, IndexPageViewParam{
-		Title:    "Emojix!",
-		Nickname: session.Nickname,
-		Lists:    lists,
-		Rounds:   roundChoices(),
-		Profile:  newProfileViewParam(session.Nickname, session.Avatar),
-	})
-	if err != nil {
-		e.handleError(w, err, "failed to render template")
-		return
-	}
+	e.renderLobby(w, r, session, http.StatusOK, lobbyForm{Rounds: usecase.DefaultRounds})
 }
 
 func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
@@ -205,19 +189,28 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
-	listID := r.PostForm.Get("list-id")
-	if listID == "" {
-		http.Error(w, "list-id required", http.StatusBadRequest)
-		return
-	}
-
-	rounds, err := parseRounds(r.PostForm.Get("rounds"))
+	form, err := readLobbyForm(r.PostForm)
 	if err != nil {
 		e.handleError(w, err, "failed to read rounds")
 		return
 	}
+	if form.ListID == "" {
+		http.Error(w, "list-id required", http.StatusBadRequest)
+		return
+	}
 
-	game, err := e.emojixUsecase.InitGame(ctx, session.UserID, listID, rounds)
+	var game model.Game
+	if form.ListID == ownWordsID {
+		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds)
+	} else {
+		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds)
+	}
+	var wordsErr usecase.OwnWordsError
+	if errors.As(err, &wordsErr) {
+		form.Error = wordsErr.Error()
+		e.renderLobby(w, r, session, http.StatusUnprocessableEntity, form)
+		return
+	}
 	if err != nil {
 		e.handleError(w, err, "failed to create game")
 		return
@@ -264,7 +257,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		TurnID:            gameState.TurnID,
 		Leaderboard:       gameState.Leaderboard,
 		Messages:          gameState.Messages,
-		MaskedWord:        strings.Split(gameState.Word, ""),
+		MaskedWord:        wordLetters(gameState.Word),
 		Hints:             gameState.Hints,
 		TurnStartedAt:     gameState.TurnStartedAt,
 		TurnDuration:      gameState.TurnDuration,
@@ -430,7 +423,7 @@ func (e *webServer) GameWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pageParam := GameWordViewParam{strings.Split(gameWord, "")}
+	pageParam := GameWordViewParam{wordLetters(gameWord)}
 	err = e.view.renderGameWord(w, pageParam)
 	if err != nil {
 		e.handleError(w, err, "failed to render word")

@@ -24,52 +24,68 @@
         </div>
 
         <div class="window-content">
-          <details class="profile-details">
-            <summary>Change name or avatar</summary>
-            {{ template "profile-form" .Profile }}
-          </details>
-
           <form method="post" action="/game/new" class="lobby-form">
-            <div class="field">
-              <label for="list-id">Word list</label>
-              <select id="list-id" name="list-id" required>
-                {{ range .Lists }}
-                  <option value="{{ .ID }}">{{ .Title }}</option>
-                {{ end }}
-              </select>
-            </div>
-            <div class="field">
-              <label for="rounds">Rounds</label>
-              <select id="rounds" name="rounds" required>
-                {{ range .Rounds }}
-                  <option value="{{ .Count }}"{{ if .Default }} selected{{ end }}>{{ .Count }}</option>
-                {{ end }}
-              </select>
-            </div>
-            <ul class="rules">
-              <li>Everyone tells one word per round.</li>
-              <li>Guess it: 5 points, plus up to 10 for speed.</li>
-              <li>Telling: 5 points for each player who gets it.</li>
-            </ul>
+            {{/* Good as it is, so it stays closed. The summary says what is chosen. */}}
+            <details class="game-options"{{ if .Form.Error }} open{{ end }}>
+              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span> · <span data-chosen="rounds"></span></span> <span class="game-options-change">Change</span></summary>
+              <div class="field">
+                <label for="list-id">Words</label>
+                <select id="list-id" name="list-id" required>
+                  {{ range .Lists }}
+                    <option value="{{ .ID }}"{{ if eq .ID $.Form.ListID }} selected{{ end }}>{{ .Title }}</option>
+                  {{ end }}
+                </select>
+              </div>
+              <div class="field" id="own-words-field">
+                <label for="own-words">Your own words</label>
+                {{/* Up here so a phone keyboard does not cover it. */}}
+                {{ if .Form.Error }}<p class="field-error" id="own-words-error" role="alert">{{ .Form.Error }}</p>{{ end }}
+                <textarea
+                  id="own-words"
+                  name="own-words"
+                  rows="5"
+                  dir="auto"
+                  autocomplete="off"
+                  placeholder="Grandma's soup&#10;Our cat&#10;Beach holiday"
+                  aria-describedby="own-words-help{{ if .Form.Error }} own-words-error{{ end }}"
+                  {{ if .Form.Error }}aria-invalid="true" autofocus{{ end }}
+                >{{ .Form.OwnWords }}</textarea>
+                <span class="field-help" id="own-words-help">At least 10, one per line or with commas. Any language. Nobody else's game gets them.</span>
+              </div>
+              <div class="field">
+                <label for="rounds">Rounds</label>
+                <select id="rounds" name="rounds" required>
+                  {{ range .Rounds }}
+                    <option value="{{ .Value }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
+                  {{ end }}
+                </select>
+                <span class="field-help">Everyone tells one word per round.</span>
+              </div>
+            </details>
             <button type="submit" class="btn-primary">New game</button>
           </form>
 
           <div class="form-divider" aria-hidden="true"><span>or</span></div>
 
           <form method="get" action="/game/join" class="lobby-form">
-            <div class="field">
-              <label for="game-id">Game link or code</label>
+            <label for="game-id">Game link or code</label>
+            <div class="join-row">
               <input
                 id="game-id"
                 name="game-id"
-                placeholder="Paste the link here"
+                placeholder="Paste here"
                 autocomplete="off"
                 spellcheck="false"
                 required
               />
+              <button type="submit" class="btn-secondary">Join game</button>
             </div>
-            <button type="submit" class="btn-secondary">Join game</button>
           </form>
+
+          <details class="profile-details">
+            <summary>Change name or avatar</summary>
+            {{ template "profile-form" .Profile }}
+          </details>
         </div>
       </div>
     </main>
@@ -78,4 +94,20 @@
       created by <a href="https://tha.sh">thash</a>
     </footer>
   </div>
+
+  <script>
+    (() => {
+      const selects = ['list-id', 'rounds'].map((id) => document.getElementById(id))
+      const ownWords = document.getElementById('own-words-field')
+      const update = () => {
+        for (const select of selects) {
+          document.querySelector(`[data-chosen="${select.id}"]`).textContent = select.selectedOptions[0].label
+        }
+        ownWords.hidden = selects[0].value !== 'own'
+      }
+      for (const select of selects) select.addEventListener('change', update)
+      addEventListener('pageshow', update) // going back restores what was chosen
+      update()
+    })()
+  </script>
 {{ end }}

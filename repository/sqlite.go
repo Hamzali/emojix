@@ -54,6 +54,11 @@ func (uow *sqliteUnitOfWork) GameRepository() GameRepository {
 	return NewGameRepository(uow.tx)
 }
 
+// WordRepository implements UnitOfWork.
+func (uow *sqliteUnitOfWork) WordRepository() WordRepository {
+	return NewWordRepository(uow.tx)
+}
+
 func InitSqliteDB(fileName string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", sqliteDSN(fileName))
 	if err != nil {
@@ -469,7 +474,7 @@ func NewWordRepository(db DBTX) WordRepository {
 }
 
 func (r *sqliteWordRepository) GetLists(ctx context.Context) ([]model.WordList, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, title FROM word_lists ORDER BY title`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id, title FROM word_lists WHERE private = 0 ORDER BY position, title`)
 	if err != nil {
 		return nil, err
 	}
@@ -484,39 +489,6 @@ func (r *sqliteWordRepository) GetLists(ctx context.Context) ([]model.WordList, 
 		lists = append(lists, list)
 	}
 	return lists, rows.Err()
-}
-
-func (r *sqliteWordRepository) GetUnusedByList(ctx context.Context, listID, gameID string) ([]model.Word, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT w.id, w.list_id, w.word, w.hint
-		FROM words w
-		WHERE w.list_id = ?
-		  AND w.id NOT IN (
-		    SELECT word_id FROM game_turns
-		    WHERE game_id = ? AND word_id IS NOT NULL
-		  )`, listID, gameID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	words := []model.Word{}
-	for rows.Next() {
-		var word model.Word
-		var lid sql.NullString
-		err = rows.Scan(&word.ID, &lid, &word.Word, &word.Hint)
-		if err != nil {
-			return nil, err
-		}
-		word.ListID = lid.String
-		words = append(words, word)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return words, nil
 }
 
 func (r *sqliteWordRepository) FindByID(ctx context.Context, id string) (model.Word, error) {

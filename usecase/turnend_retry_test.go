@@ -35,7 +35,7 @@ func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 					return model.GameTurn{ID: "t"}, nil
 				},
 			}
-			words := &repotest.MockWordRepository{GetUnusedByListMock: func(context.Context, string, string) ([]model.Word, error) {
+			words := &repotest.MockWordRepository{GetWordsToOfferMock: func(context.Context, string, string) ([]model.Word, error) {
 				return []model.Word{{ID: "w"}}, nil
 			}}
 			last := ""

@@ -1,0 +1,144 @@
+package main
+
+import (
+	"emojix/repository"
+	"emojix/usecase"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var familyLists = []string{"animals", "food", "house", "jobs", "doing", "places", "tales"}
+
+func seededWords(t *testing.T) (repository.WordRepository, map[string][]string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "new.db")
+	if err := withMigrator(path, upAndSeed); err != nil {
+		t.Fatal(err)
+	}
+	db, err := repository.InitSqliteDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	repo := repository.NewWordRepository(db)
+	lists, err := repo.GetLists(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := map[string][]string{}
+	ids := []string{}
+	for _, list := range lists {
+		ids = append(ids, list.ID)
+		offered, err := repo.GetWordsToOffer(t.Context(), list.ID, "no-game")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range offered {
+			words[list.ID] = append(words[list.ID], w.Word)
+		}
+	}
+	want := append(append([]string{"family"}, familyLists...), "action", "got", "hp", "scifi")
+	if !slices.Equal(ids, want) {
+		t.Errorf("lists = %v, want %v", ids, want)
+	}
+	return repo, words
+}
+
+func TestFamilyLists(t *testing.T) {
+	_, words := seededWords(t)
+	var all []string
+	for _, id := range familyLists {
+		if n := len(words[id]); n < 50 || n > 70 {
+			t.Errorf("%s has %d words", id, n)
+		}
+		all = append(all, words[id]...)
+	}
+	for i, w := range all {
+		for _, other := range all[:i] {
+			if usecase.AnswerMatches(w, other) {
+				t.Errorf("%q and %q are the same answer", w, other)
+			}
+		}
+		// What a player types on a phone.
+		typed := strings.NewReplacer("'", "", "-", " ", "The ", "", "the ", "").Replace(w)
+		for _, guess := range []string{strings.ToLower(typed), strings.ToUpper(typed) + " ", strings.ReplaceAll(typed, " ", "")} {
+			if !usecase.AnswerMatches(guess, w) {
+				t.Errorf("%q is not accepted for %q", guess, w)
+			}
+		}
+	}
+	slices.Sort(all)
+	mix := words["family"]
+	slices.Sort(mix)
+	if !slices.Equal(all, mix) {
+		t.Errorf("the mix has %d words, its lists %d", len(mix), len(all))
+	}
+}
+
+// A line with the answer in it is held back, so no answer may be small talk.
+func TestNoWordBlocksSmallTalk(t *testing.T) {
+	_, words := seededWords(t)
+	lines := []string{
+		"hi everyone, are you ready? ok let's go", "nobody knows this one lol", "ask her, she is good at this",
+		"who wants ice in their drink? coffee or water or tea", "can you drive me home after dinner",
+		"haha that was so hard", "I have no idea, give me a hint please", "nice one mum, well done dad",
+		"wait, my phone is slow", "come on, time is running out", "it's a kind of food? or an animal?",
+		"is it a movie or a person or a place", "what is this game", "I love you all, good night", "bye, see you tomorrow at school or work",
+		"two words, first one is easy", "good morning my dear, how is the weather", "the baby is crying, be right back",
+	}
+	for list, ws := range words {
+		for _, w := range ws {
+			for _, line := range lines {
+				for _, said := range strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == ',' || r == '?' }) {
+					if usecase.AnswerMatches(said, w) {
+						t.Errorf("%s: %q is in %q", list, w, line)
+					}
+				}
+			}
+		}
+	}
+}
+
+// An old game can still be in the middle of telling one of the retired words.
+func TestRetiredWordsAreKeptButNotOffered(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	if err := withMigrator(path, func(m *repository.Migrator) error { return m.UpCmd() }); err != nil {
+		t.Fatal(err)
+	}
+	db, err := repository.InitSqliteDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`
+		INSERT INTO word_lists (id, title) VALUES ('got', 'Game of Thrones');
+		INSERT INTO words (id, list_id, word, hint) VALUES ('g48', 'got', 'Ice', ''), ('g26', 'got', 'Iron Throne', '');
+		DELETE FROM migrations WHERE name = '1768100000_family_words.sql';
+		DROP INDEX idx_games_next_game;
+		ALTER TABLE words DROP COLUMN retired;
+		ALTER TABLE word_lists DROP COLUMN private;
+		ALTER TABLE word_lists DROP COLUMN mix_id;
+		ALTER TABLE word_lists DROP COLUMN position;`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // every boot
+		if err := withMigrator(path, upAndSeed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := repository.NewWordRepository(db)
+	if w, err := repo.FindByID(t.Context(), "g48"); err != nil || w.Word != "Ice" {
+		t.Errorf("old turns lost their word: %v, %v", w, err)
+	}
+	offered, err := repo.GetWordsToOffer(t.Context(), "got", "g")
+	if err != nil || len(offered) != 51 {
+		t.Errorf("%d words offered, %v", len(offered), err)
+	}
+	for _, w := range offered {
+		if w.ID == "g48" {
+			t.Error("a retired word is offered")
+		}
+	}
+}

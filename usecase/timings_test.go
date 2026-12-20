@@ -91,7 +91,7 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	users := &repotest.MockUserRepository{FindByIDMock: func(_ context.Context, id string) (model.User, error) {
 		return model.User{ID: id}, nil
 	}}
-	words := &repotest.MockWordRepository{GetUnusedByListMock: func(context.Context, string, string) ([]model.Word, error) {
+	words := &repotest.MockWordRepository{GetWordsToOfferMock: func(context.Context, string, string) ([]model.Word, error) {
 		return []model.Word{{ID: "w"}}, nil
 	}}
 	uc := usecase.NewEmojixUsecase(users, games, words, uowFor(games), notifier, loop, clock, usecase.WithTimings(want))

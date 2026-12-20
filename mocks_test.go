@@ -34,6 +34,8 @@ type MockEmojixUsecase struct {
 	InitGameLastListID string
 	InitGameLastRounds int
 
+	InitGameWithWordsFn func(ctx context.Context, userID, text string, rounds int) (model.Game, error)
+
 	PlayAgainFn func(ctx context.Context, gameID, userID string) (string, error)
 
 	ListWordListsFn    func(ctx context.Context) ([]model.WordList, error)
@@ -181,6 +183,10 @@ func (m *MockEmojixUsecase) InitGame(ctx context.Context, userID string, listID 
 	m.InitGameLastRounds = rounds
 	m.mu.Unlock()
 	return m.InitGameFn(ctx, userID, listID, rounds)
+}
+
+func (m *MockEmojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error) {
+	return m.InitGameWithWordsFn(ctx, userID, text, rounds)
 }
 
 func (m *MockEmojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (string, error) {

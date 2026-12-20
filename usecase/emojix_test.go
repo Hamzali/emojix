@@ -723,6 +723,7 @@ func newInitGameUsecase(t *testing.T, mur repository.UserRepository, mgr *repote
 			return uow, newErr
 		},
 	}
+	mwr.GetListsMock = func(context.Context) ([]model.WordList, error) { return []model.WordList{{ID: "list-1"}}, nil }
 	uc := usecase.NewEmojixUsecase(mur, mgr, mwr, factory, nil, gl, service.NewRealClock())
 	return uc, uow
 }
@@ -1944,7 +1945,7 @@ func TestOnTurnEnd(t *testing.T) {
 			},
 		}
 		mwr := &repotest.MockWordRepository{
-			GetUnusedByListMock: func(ctx context.Context, listID, gameID string) ([]model.Word, error) {
+			GetWordsToOfferMock: func(ctx context.Context, listID, gameID string) ([]model.Word, error) {
 				m.unusedCount++
 				return getAllFn(m.unusedCount)
 			},
@@ -2000,7 +2001,7 @@ func TestOnTurnEnd(t *testing.T) {
 			t.Errorf("PubAll count: got %d, want 2 (turnended+newturn)", m.pubAllCount)
 		}
 		if m.unusedCount != 1 {
-			t.Errorf("GetUnusedByList count: got %d, want 1", m.unusedCount)
+			t.Errorf("GetWordsToOffer count: got %d, want 1", m.unusedCount)
 		}
 		if m.addTurnCount != 1 {
 			t.Errorf("AddTurn count: got %d, want 1", m.addTurnCount)
@@ -2030,7 +2031,7 @@ func TestOnTurnEnd(t *testing.T) {
 			t.Errorf("AddTurn count: got %d, want 2", m.addTurnCount)
 		}
 		if m.unusedCount != 2 {
-			t.Errorf("GetUnusedByList count: got %d, want 2", m.unusedCount)
+			t.Errorf("GetWordsToOffer count: got %d, want 2", m.unusedCount)
 		}
 		if m.stopCount != 0 {
 			t.Errorf("StopGame count: got %d, want 0", m.stopCount)

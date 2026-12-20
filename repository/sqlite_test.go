@@ -184,7 +184,7 @@ func TestWordRepository(t *testing.T) {
 		}
 	})
 
-	t.Run("GetUnusedByList", func(t *testing.T) {
+	t.Run("GetWordsToOffer", func(t *testing.T) {
 		db := newTestDB(t)
 		repo := NewWordRepository(db)
 		seedList(t, db, "l1", "Action")
@@ -201,7 +201,7 @@ func TestWordRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		words, err := repo.GetUnusedByList(context.Background(), "l1", "g1")
+		words, err := repo.GetWordsToOffer(context.Background(), "l1", "g1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,17 +216,12 @@ func TestWordRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		words, err = repo.GetUnusedByList(context.Background(), "l1", "g1")
+		words, err = repo.GetWordsToOffer(context.Background(), "l1", "g1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(words) != 2 {
-			t.Fatalf("expected 2 unused after play, got %d", len(words))
-		}
-		for _, w := range words {
-			if w.ID == "1" {
-				t.Error("used word still returned")
-			}
+		if len(words) != 3 || words[2].ID != "1" {
+			t.Errorf("the played word must come last: %v", words)
 		}
 	})
 
