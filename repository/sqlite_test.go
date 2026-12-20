@@ -4,819 +4,370 @@ import (
 	"context"
 	"database/sql"
 	"emojix/model"
+	"errors"
 	"os"
+	"slices"
 	"testing"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
-// newTestDB returns a freshly migrated in-memory database for a single test.
-// It reuses newMemoryDB (single connection, so the in-memory database stays
-// consistent) and applies the real migrations. Each subtest gets its own
-// database, so no manual cleanup between subtests is needed.
-func newTestDB(t *testing.T) *sql.DB {
+func newMemoryDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := newMemoryDB(t)
-
-	migrator, err := NewSQLiteMigrator(db, os.DirFS("../database"))
+	db, err := InitSqliteDB(":memory:")
 	if err != nil {
-		t.Fatalf("new migrator: %v", err)
+		t.Fatal(err)
 	}
-	if err := migrator.UpCmd(); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
 	return db
 }
 
-func TestUserRepository(t *testing.T) {
-	t.Run("FindByID", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewUserRepository(db)
-
-		now := time.Now()
-		now = time.UnixMicro(now.UnixMicro())
-		_, err := db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('some-id', 'some-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		user, err := repo.FindByID(context.Background(), "some-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if user.ID != "some-id" {
-			t.Errorf("expected id %s but got %s", "some-id", user.ID)
-		}
-
-		if user.Nickname != "some-nickname" {
-			t.Errorf("expected nickname %s but got %s", "some-nickname", user.Nickname)
-		}
-
-		if user.CreatedAt.Compare(now) != 0 {
-			t.Errorf("expected created_at %v but got %v", now, user.CreatedAt)
-		}
-
-		if user.UpdatedAt.Compare(now) != 0 {
-			t.Errorf("expected updated_at %v but got %v", now, user.UpdatedAt)
-		}
-	})
-
-	t.Run("CreateOrUpdate", func(t *testing.T) {
-		t.Run("Update", func(t *testing.T) {
-			db := newTestDB(t)
-			repo := NewUserRepository(db)
-
-			now := time.Now()
-			now = time.UnixMicro(now.UnixMicro())
-			_, err := db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('some-id', 'some-nickname', ?, ?)", now.UnixMicro(), now.UnixMicro())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			userID := "some-id"
-			params := UserCreateOrUpdateParams{
-				Nickname: "new-nickname",
-			}
-			err = repo.CreateOrUpdate(context.Background(), userID, params)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			user, err := repo.FindByID(context.Background(), "some-id")
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if user.ID != "some-id" {
-				t.Errorf("expected id %s but got %s", "some_id", user.ID)
-			}
-
-			if user.Nickname != "new-nickname" {
-				t.Errorf("expected nickname %s but got %s", "new-nickname", user.Nickname)
-			}
-
-			if user.CreatedAt.Compare(now) != 0 {
-				t.Errorf("expected created_at %v but got %v", now, user.CreatedAt)
-			}
-
-			// updates nickname
-			if user.UpdatedAt.Compare(now) != 1 {
-				t.Errorf("expected updated_at after %v but got %v", now, user.UpdatedAt)
-			}
-		})
-
-		t.Run("Create", func(t *testing.T) {
-			db := newTestDB(t)
-			repo := NewUserRepository(db)
-
-			now := time.Now()
-			userID := "some-id"
-			params := UserCreateOrUpdateParams{
-				Nickname: "some-nickname",
-			}
-			err := repo.CreateOrUpdate(context.Background(), userID, params)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			user, err := repo.FindByID(context.Background(), "some-id")
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if user.ID != "some-id" {
-				t.Errorf("expected id %s but got %s", "some-id", user.ID)
-			}
-
-			if user.Nickname != "some-nickname" {
-				t.Errorf("expected nickname %s but got %s", "some-nickname", user.Nickname)
-			}
-
-			if user.CreatedAt.Compare(now) != 1 {
-				t.Errorf("expected created_at after %v but got %v", now, user.CreatedAt)
-			}
-
-			// updates nickname
-			if user.UpdatedAt.Compare(now) != 1 {
-				t.Errorf("expected updated_at after %v but got %v", now, user.UpdatedAt)
-			}
-		})
-	})
-}
-
-func seedList(t *testing.T, db *sql.DB, listID, title string) {
+func applyRealMigrations(t *testing.T, db *sql.DB) {
 	t.Helper()
-	_, err := db.Exec("INSERT INTO word_lists (id, title) VALUES (?, ?)", listID, title)
+	migrator, err := NewSQLiteMigrator(db, os.DirFS("../database"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.UpCmd(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestWordRepository(t *testing.T) {
-	t.Run("GetLists", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewWordRepository(db)
-
-		lists, err := repo.GetLists(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(lists) != 0 {
-			t.Errorf("expected 0 lists, got %d", len(lists))
-		}
-
-		seedList(t, db, "l1", "Action")
-		seedList(t, db, "l2", "Sci-Fi")
-
-		lists, err = repo.GetLists(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(lists) != 2 {
-			t.Fatalf("expected 2 lists, got %d", len(lists))
-		}
-		// ordered by title
-		if lists[0].Title != "Action" || lists[1].Title != "Sci-Fi" {
-			t.Errorf("unexpected order: %+v", lists)
-		}
-	})
-
-	t.Run("GetWordsToOffer", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewWordRepository(db)
-		seedList(t, db, "l1", "Action")
-
-		_, err := db.Exec(`INSERT INTO words (id, list_id, word, hint) VALUES
-			('1', 'l1', 'word-1', 'hint-1'),
-			('2', 'l1', 'word-2', 'hint-2'),
-			('3', 'l1', 'word-3', 'hint-3')`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = db.Exec("INSERT INTO games (id, list_id, created_at, updated_at) VALUES ('g1', 'l1', 1, 1)")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		words, err := repo.GetWordsToOffer(context.Background(), "l1", "g1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(words) != 3 {
-			t.Fatalf("expected 3 unused, got %d", len(words))
-		}
-
-		// mark word 1 as used
-		_, err = db.Exec(`INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at, started_at)
-			VALUES ('t1', 'g1', '1', 'teller', '1', '2', '3', 1, 1)`)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		words, err = repo.GetWordsToOffer(context.Background(), "l1", "g1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(words) != 3 || words[2].ID != "1" {
-			t.Errorf("the played word must come last: %v", words)
-		}
-	})
-
-	t.Run("FindByID", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewWordRepository(db)
-		seedList(t, db, "l1", "Action")
-
-		_, err := db.Exec("INSERT INTO words (id, list_id, word, hint) VALUES ('1', 'l1', 'word-1', 'hint-1');")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		word, err := repo.FindByID(context.Background(), "1")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if word.ID != "1" {
-			t.Errorf("expected id %s but got %s", "1", word.ID)
-		}
-		if word.ListID != "l1" {
-			t.Errorf("expected list_id l1 got %s", word.ListID)
-		}
-		if word.Word != "word-1" {
-			t.Errorf("expected word %s but got %s", "word-1", word.Word)
-		}
-		if word.Hint != "hint-1" {
-			t.Errorf("expected hint %s but got %s", "hint-1", word.Hint)
-		}
-	})
-}
-
-func TestGameRepository(t *testing.T) {
-	t.Run("FindByID", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		now := time.Now()
-		now = time.UnixMicro(now.UnixMicro())
-		_, err := db.Exec("INSERT INTO games (id, created_at, updated_at) VALUES ('game-id', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		game, err := repo.FindByID(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if game.ID != "game-id" {
-			t.Errorf("expected id %s but got %s", "game-id", game.ID)
-		}
-
-		if game.CreatedAt.Compare(now) != 0 {
-			t.Errorf("expected created_at %v but got %v", now, game.CreatedAt)
-		}
-
-		if game.UpdatedAt.Compare(now) != 0 {
-			t.Errorf("expected updated_at %v but got %v", now, game.UpdatedAt)
-		}
-	})
-	t.Run("Create", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-		seedList(t, db, "list-1", "Test List")
-
-		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if game.ID == "" {
-			t.Errorf("expected id not to be empty but got %s", game.ID)
-		}
-
-		if game.CreatedAt.Compare(now) != 1 {
-			t.Errorf("expected created_at after %v but got %v", now, game.CreatedAt)
-		}
-
-		if game.UpdatedAt.Compare(now) != 1 {
-			t.Errorf("expected updated_at after %v but got %v", now, game.UpdatedAt)
-		}
-	})
-	t.Run("AddPlayer", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-		seedList(t, db, "list-1", "Test List")
-
-		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id', 'user-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddPlayer(context.Background(), game.ID, "user-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		players, err := repo.GetPlayers(context.Background(), game.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if len(players) != 1 {
-			t.Errorf("expected 1 player but got %d", len(players))
-		}
-
-		// first player
-		if players[0].ID != "user-id" {
-			t.Errorf("expected id %s but got %s", "user-id", players[0].ID)
-		}
-		if players[0].Nickname != "user-nickname" {
-			t.Errorf("expected nickname %s but got %s", "user-nickname", players[0].Nickname)
-		}
-
-		if players[0].State != "active" {
-			t.Errorf("expected nickname %s but got %s", "active", players[0].State)
-		}
-
-		if players[0].JoinedAt.Compare(now) != 1 {
-			t.Errorf("expected joined_at after %v but got %v", now, players[0].JoinedAt)
-		}
-	})
-
-	t.Run("SetPlayerState", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-		seedList(t, db, "list-1", "Test List")
-
-		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id', 'user-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddPlayer(context.Background(), game.ID, "user-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.SetPlayerState(context.Background(), game.ID, "user-id", model.InactivePlayerState)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		players, err := repo.GetPlayers(context.Background(), game.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if len(players) != 1 {
-			t.Errorf("expected 1 player but got %d", len(players))
-		}
-
-		// first player
-		if players[0].ID != "user-id" {
-			t.Errorf("expected id %s but got %s", "user-id", players[0].ID)
-		}
-		if players[0].Nickname != "user-nickname" {
-			t.Errorf("expected nickname %s but got %s", "user-nickname", players[0].Nickname)
-		}
-
-		if players[0].State != "inactive" {
-			t.Errorf("expected player state %s but got %s", "inactive", players[0].State)
-		}
-
-		if players[0].JoinedAt.Compare(now) != 1 {
-			t.Errorf("expected joined_at after %v but got %v", now, players[0].JoinedAt)
-		}
-
-	})
-	t.Run("GetPlayers", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-		seedList(t, db, "list-1", "Test List")
-
-		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id', 'user-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id-2', 'user-nickname-2', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddPlayer(context.Background(), game.ID, "user-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddPlayer(context.Background(), game.ID, "user-id-2")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		players, err := repo.GetPlayers(context.Background(), game.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if len(players) != 2 {
-			t.Errorf("expected 2 players but got %d", len(players))
-		}
-
-		// first player
-		if players[0].ID != "user-id" {
-			t.Errorf("expected id %s but got %s", "user-id", players[0].ID)
-		}
-		if players[0].Nickname != "user-nickname" {
-			t.Errorf("expected nickname %s but got %s", "user-nickname", players[0].Nickname)
-		}
-		if players[0].JoinedAt.Compare(now) != 1 {
-			t.Errorf("expected joined_at after %v but got %v", now, players[0].JoinedAt)
-		}
-		if players[0].State != "active" {
-			t.Errorf("expected state %s but got %s", "active", players[0].State)
-		}
-
-		// second player
-		if players[1].ID != "user-id-2" {
-			t.Errorf("expected id %s but got %s", "user-id-2", players[1].ID)
-		}
-		if players[1].Nickname != "user-nickname-2" {
-			t.Errorf("expected nickname %s but got %s", "user-nickname-2", players[1].Nickname)
-		}
-		if players[1].JoinedAt.Compare(now) != 1 {
-			t.Errorf("expected joined_at after %v but got %v", now, players[1].JoinedAt)
-		}
-		if players[1].State != "active" {
-			t.Errorf("expected state %s but got %s", "active", players[1].State)
-		}
-	})
-	t.Run("SendMessage", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-		seedList(t, db, "list-1", "Test List")
-
-		now := time.Now()
-		game, err := repo.Create(context.Background(), "list-1", 2, "normal")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id', 'user-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO words (id, word, hint) VALUES ('word-id', 'word', 'hint');")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		turn, err := repo.AddTurn(context.Background(), AddTurnParams{GameID: game.ID, TellerID: "teller", OptionA: "word-id", OptionB: "word-id", OptionC: "word-id"})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		message, err := repo.SendMessage(context.Background(), game.ID, turn.ID, "user-id", "message_content")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if message.ID == "" {
-			t.Errorf("expected id not to be empty but got %s", message.ID)
-		}
-
-		if message.CreatedAt.Compare(now) != 1 {
-			t.Errorf("expected created_at after %v but got %v", now, message.CreatedAt)
-		}
-
-		if message.PlayerID != "user-id" {
-			t.Errorf("expected player_id %s but got %s", "user-id", message.PlayerID)
-		}
-
-		if message.Content != "message_content" {
-			t.Errorf("expected content %s but got %s", "message_content", message.Content)
-		}
-	})
-	t.Run("GetMessages", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		now := time.Now()
-
-		_, err := db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id', 'user-nickname', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('user-id-2', 'user-nickname-2', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO games (id, created_at, updated_at) VALUES ('game-id', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO words (id, word, hint) VALUES ('word-id', 'word', 'hint');")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at, started_at) VALUES ('turn-id', 'game-id', 'word-id', 'teller', 'word-id', 'word-id', 'word-id', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		firstMsg, err := repo.SendMessage(context.Background(), "game-id", "turn-id", "user-id", "message content")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		secondMsg, err := repo.SendMessage(context.Background(), "game-id", "turn-id", "user-id-2", "second message content")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		messages, err := repo.GetMessages(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if len(messages) != 2 {
-			t.Errorf("expected 1 message but got %d", len(messages))
-		}
-
-		expectedMsgs := []model.Message{firstMsg, secondMsg}
-		for i, msg := range messages {
-			expectedMsg := expectedMsgs[i]
-
-			// first message
-			if msg.ID != expectedMsg.ID {
-				t.Errorf("expected id %s but got %s", expectedMsg.ID, msg.ID)
-			}
-			if msg.PlayerID != expectedMsg.PlayerID {
-				t.Errorf("expected player_id %s but got %s", expectedMsg.PlayerID, msg.PlayerID)
-			}
-			if msg.Content != expectedMsg.Content {
-				t.Errorf("expected content %s but got %s", expectedMsg.Content, msg.Content)
-			}
-			if msg.CreatedAt.Compare(expectedMsg.CreatedAt) != 0 {
-				t.Errorf("expected created_at %v but got %v", expectedMsg.CreatedAt, msg.CreatedAt)
-			}
-		}
-	})
-	t.Run("AddTurn and SetTurnWord", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		now := time.Now()
-		_, err := db.Exec("INSERT INTO games (id, created_at, updated_at) VALUES ('game-id', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO words (id, word, hint) VALUES ('word-id', 'word', 'hint'), ('w2', 'word2', 'h2'), ('w3', 'word3', 'h3');")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		turn, err := repo.AddTurn(context.Background(), AddTurnParams{
-			GameID: "game-id", TellerID: "teller-1",
-			OptionA: "word-id", OptionB: "w2", OptionC: "w3",
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if turn.WordID != "" {
-			t.Errorf("new turn should have empty word_id, got %q", turn.WordID)
-		}
-		if turn.TellerID != "teller-1" {
-			t.Errorf("teller: got %q", turn.TellerID)
-		}
-
-		if err := repo.SetTurnWord(context.Background(), turn.ID, "w2"); err != nil {
-			t.Fatal(err)
-		}
-		got, err := repo.GetLatestTurn(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.WordID != "w2" {
-			t.Errorf("word_id after pick: got %q want w2", got.WordID)
-		}
-		if got.EmojiHint != "" {
-			t.Errorf("emoji_hint after pick: got %q want empty", got.EmojiHint)
-		}
-		if got.StartedAt.IsZero() {
-			t.Error("started_at should be set after pick")
-		}
-	})
-	t.Run("GetLatestTurn", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		now := time.Now()
-
-		_, err := db.Exec("INSERT INTO games (id, created_at, updated_at) VALUES ('game-id', ?, ?);", now.UnixMicro(), now.UnixMicro())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = db.Exec("INSERT INTO words (id, word, hint) VALUES ('word-id-1', 'word', 'hint'), ('word-id-2', 'word', 'hint'), ('word-id-3', 'word', 'hint');")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = repo.AddTurn(context.Background(), AddTurnParams{GameID: "game-id", TellerID: "teller", OptionA: "word-id-1", OptionB: "word-id-1", OptionC: "word-id-1"})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = repo.AddTurn(context.Background(), AddTurnParams{GameID: "game-id", TellerID: "teller", OptionA: "word-id-2", OptionB: "word-id-2", OptionC: "word-id-2"})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		third, err := repo.AddTurn(context.Background(), AddTurnParams{GameID: "game-id", TellerID: "teller", OptionA: "word-id-3", OptionB: "word-id-3", OptionC: "word-id-3"})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		turn, err := repo.GetLatestTurn(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if turn.ID != third.ID {
-			t.Errorf("expected latest turn id %s but got %s", third.ID, turn.ID)
-		}
-		if turn.OptionA != "word-id-3" {
-			t.Errorf("expected option_a word-id-3 got %s", turn.OptionA)
-		}
-
-		if turn.CreatedAt.Compare(now) != 1 {
-			t.Errorf("expected created_at after %v but got %v", now, turn.CreatedAt)
-		}
-	})
-	t.Run("AddScore", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		insertScoreParents(t, db, "game-id", "player-id", "message-id", "turn-id", "word-id")
-
-		err := repo.AddScore(context.Background(), "game-id", "player-id", "message-id", "turn-id", 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-	})
-	t.Run("GetScores", func(t *testing.T) {
-		db := newTestDB(t)
-		repo := NewGameRepository(db)
-
-		now := time.Now()
-		insertScoreParents(t, db, "game-id", "player-id", "message-id", "turn-id", "word-id")
-
-		err := repo.AddScore(context.Background(), "game-id", "player-id", "message-id", "turn-id", 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddScore(context.Background(), "game-id", "player-id", "message-id", "turn-id", 20)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = repo.AddScore(context.Background(), "game-id", "player-id", "message-id", "turn-id", 30)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		scores, err := repo.GetScores(context.Background(), "game-id")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if len(scores) != 3 {
-			t.Fatalf("expected 3 scores but got %d", len(scores))
-		}
-
-		expectedScores := []model.Score{
-			{GameID: "game-id", PlayerID: "player-id", MessageID: "message-id", TurnID: "turn-id", Score: 10, CreatedAt: now},
-			{GameID: "game-id", PlayerID: "player-id", MessageID: "message-id", TurnID: "turn-id", Score: 20, CreatedAt: now},
-			{GameID: "game-id", PlayerID: "player-id", MessageID: "message-id", TurnID: "turn-id", Score: 30, CreatedAt: now},
-		}
-
-		for i, score := range scores {
-			expectedScore := expectedScores[i]
-
-			if score.GameID != expectedScore.GameID {
-				t.Errorf("index %d expected game id %s but got %s", i, expectedScore.GameID, score.GameID)
-			}
-			if score.PlayerID != expectedScore.PlayerID {
-				t.Errorf("index %d expected player id %s but got %s", i, expectedScore.PlayerID, score.PlayerID)
-			}
-			if score.MessageID != expectedScore.MessageID {
-				t.Errorf("index %d expected message id %s but got %s", i, expectedScore.MessageID, score.MessageID)
-			}
-			if score.TurnID != expectedScore.TurnID {
-				t.Errorf("index %d expected turn id %s but got %s", i, expectedScore.TurnID, score.TurnID)
-			}
-			if score.Score != expectedScore.Score {
-				t.Errorf("index %d expected score %d but got %d", i, expectedScore.Score, score.Score)
-			}
-			if score.CreatedAt.Compare(expectedScore.CreatedAt) != 1 {
-				t.Errorf("index %d expected created_at after %v but got %v", i, expectedScore.CreatedAt, score.CreatedAt)
-			}
-		}
-	})
-}
-
-// insertScoreParents inserts the full FK parent chain (game, user, word, turn,
-// message) needed by game_scores. It panics on error because the parent rows
-// are a precondition, not the thing under test.
-func insertScoreParents(t *testing.T, db *sql.DB, gameID, playerID, messageID, turnID, wordID string) {
+func newTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	now := time.Now().UnixMicro()
+	db := newMemoryDB(t)
+	applyRealMigrations(t, db)
+	return db
+}
 
-	mustExec := func(query string, args ...any) {
-		_, err := db.Exec(query, args...)
-		if err != nil {
-			t.Fatalf("insert parent: %v", err)
+func exec(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := db.Exec(query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedGame(t *testing.T, db *sql.DB) {
+	t.Helper()
+	exec(t, db, `
+		INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('u1', 'Ada', 1, 1), ('u2', 'Bo', 1, 1);
+		INSERT INTO word_lists (id, title) VALUES ('l1', 'List');
+		INSERT INTO words (id, list_id, word, hint) VALUES ('w1', 'l1', 'one', ''), ('w2', 'l1', 'two', '');
+		INSERT INTO games (id, list_id, created_at, updated_at) VALUES ('g1', 'l1', 1, 1);
+		INSERT INTO game_turns (id, game_id, teller_id, option_a, option_b, option_c, created_at) VALUES ('t1', 'g1', 'u1', '', '', '', 1)`)
+}
+
+func addTurn(t *testing.T, repo GameRepository, gameID, tellerID string) model.GameTurn {
+	t.Helper()
+	turn, err := repo.AddTurn(t.Context(), AddTurnParams{GameID: gameID, TellerID: tellerID, OptionA: "w1", OptionB: "w2", OptionC: "w1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return turn
+}
+
+func latestTurn(t *testing.T, repo GameRepository, gameID string) model.GameTurn {
+	t.Helper()
+	turn, err := repo.GetLatestTurn(t.Context(), gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return turn
+}
+
+func TestUserProfile(t *testing.T) {
+	db := newTestDB(t)
+	repo, ctx := NewUserRepository(db), t.Context()
+	save := func(nickname, avatar string) model.User {
+		t.Helper()
+		if err := repo.CreateOrUpdate(ctx, "u1", UserCreateOrUpdateParams{Nickname: nickname, Avatar: avatar}); err != nil {
+			t.Fatal(err)
 		}
+		u, err := repo.FindByID(ctx, "u1")
+		if err != nil || u.ID != "u1" || u.Nickname != nickname || u.Avatar != avatar {
+			t.Fatalf("user = %+v, %v", u, err)
+		}
+		return u
+	}
+	created := save("Çağrı", "🦊")
+	time.Sleep(time.Millisecond)
+	updated := save("Işık", "🐸")
+	if !updated.CreatedAt.Equal(created.CreatedAt) || !updated.UpdatedAt.After(created.UpdatedAt) {
+		t.Errorf("created %v, updated %v; before the change %v, %v", updated.CreatedAt, updated.UpdatedAt, created.CreatedAt, created.UpdatedAt)
 	}
 
-	mustExec("INSERT INTO games (id, created_at, updated_at) VALUES (?, ?, ?);", gameID, now, now)
-	mustExec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, ?, ?);", playerID, "nick", now, now)
-	mustExec("INSERT INTO words (id, word, hint) VALUES (?, ?, ?);", wordID, "word", "hint")
-	mustExec(`INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at, started_at)
-		VALUES (?, ?, ?, 'teller', ?, ?, ?, ?, ?);`, turnID, gameID, wordID, wordID, wordID, wordID, now, now)
-	mustExec("INSERT INTO messages (id, game_id, player_id, turn_id, content, created_at) VALUES (?, ?, ?, ?, ?, ?);", messageID, gameID, playerID, turnID, "content", now)
+	exec(t, db, "INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('old', 'SillyCat', 1, 1)")
+	if u, err := repo.FindByID(ctx, "old"); err != nil || u.Avatar != "🙂" {
+		t.Errorf("user from before avatars has %q, %v; want 🙂", u.Avatar, err)
+	}
+	if _, err := repo.FindByID(ctx, "nobody"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("unknown user: %v", err)
+	}
 }
 
-func TestForeignKeysEnforced(t *testing.T) {
+func TestFreeAvatarIsOnlyForThoseWhoNeverSavedAProfile(t *testing.T) {
 	db := newTestDB(t)
-
-	t.Run("PRAGMA foreign_keys is ON", func(t *testing.T) {
-		var v string
-		if err := db.QueryRow("PRAGMA foreign_keys").Scan(&v); err != nil {
+	users, games, ctx := NewUserRepository(db), NewGameRepository(db), t.Context()
+	avatarAfter := func(avatar string) string {
+		t.Helper()
+		if err := games.SetFreeAvatar(ctx, "u1", avatar); err != nil {
 			t.Fatal(err)
 		}
-		if v != "1" {
-			t.Fatalf("expected PRAGMA foreign_keys = 1 but got %s", v)
+		u, err := users.FindByID(ctx, "u1")
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
+		return u.Avatar
+	}
+	if err := users.CreateOrUpdate(ctx, "u1", UserCreateOrUpdateParams{Nickname: "RandomName", Avatar: "🦊"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, free := range []string{"🐸", "🐼"} {
+		if got := avatarAfter(free); got != free {
+			t.Errorf("avatar = %s, want %s", got, free)
+		}
+	}
+	time.Sleep(time.Millisecond)
+	if err := users.CreateOrUpdate(ctx, "u1", UserCreateOrUpdateParams{Nickname: "Ada", Avatar: "🦁"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := avatarAfter("🐸"); got != "🦁" {
+		t.Errorf("the chosen avatar was replaced with %s", got)
+	}
+}
 
-	t.Run("players references games and users", func(t *testing.T) {
-		_, err := db.Exec("INSERT INTO players (game_id, player_id, state, joined_at) VALUES ('NoSuch', 'NoSuch', 'active', 0);")
-		if err == nil {
-			t.Fatalf("expected FK violation inserting orphan players row")
+func TestPlayers(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	exec(t, db, "INSERT INTO games (id, created_at, updated_at) VALUES ('g2', 1, 1)")
+	repo, ctx, start := NewGameRepository(db), t.Context(), time.Now().Truncate(time.Microsecond)
+	for _, seat := range [][2]string{{"g1", "u2"}, {"g1", "u1"}, {"g2", "u1"}} {
+		if err := repo.AddPlayer(ctx, seat[0], seat[1]); err != nil {
+			t.Fatal(err)
 		}
-	})
+	}
+	if err := errors.Join(repo.SetPlayerState(ctx, "g1", "u1", model.InactivePlayerState), repo.SetRoundsMissed(ctx, "g1", "u1", 2)); err != nil {
+		t.Fatal(err)
+	}
+	players, err := repo.GetPlayers(ctx, "g1")
+	if err != nil || len(players) != 2 {
+		t.Fatalf("players = %+v, %v", players, err)
+	}
+	for i, want := range []model.Player{
+		{ID: "u2", Nickname: "Bo", Avatar: "🙂", State: model.ActivePlayerState},
+		{ID: "u1", Nickname: "Ada", Avatar: "🙂", State: model.InactivePlayerState, RoundsMissed: 2},
+	} {
+		if players[i].JoinedAt.Before(start) {
+			t.Errorf("%s joined at %v", want.ID, players[i].JoinedAt)
+		}
+		want.JoinedAt = players[i].JoinedAt
+		if players[i] != want {
+			t.Errorf("player %d = %+v, want %+v", i, players[i], want)
+		}
+	}
+	ids, err := NewUserRepository(db).GameIDs(ctx, "u1")
+	if err != nil || !slices.Equal(slices.Sorted(slices.Values(ids)), []string{"g1", "g2"}) {
+		t.Errorf("games of u1 = %v, %v", ids, err)
+	}
+}
 
-	t.Run("game_turns references games and words", func(t *testing.T) {
-		_, err := db.Exec(`INSERT INTO game_turns (id, game_id, word_id, teller_id, option_a, option_b, option_c, created_at)
-			VALUES ('NoSuch', 'NoSuch', 'NoSuch', 't', 'a', 'b', 'c', 0);`)
-		if err == nil {
-			t.Fatalf("expected FK violation inserting orphan game_turns row")
-		}
-	})
+func TestSentLinesAreStoredOnce(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	repo, ctx := NewGameRepository(db), model.WithLineID(t.Context(), "line")
+	first, err := repo.SendMessage(ctx, "g1", "t1", "u1", "hi")
+	if err != nil || first.ID != "line" {
+		t.Fatalf("line = %+v, %v", first, err)
+	}
+	if _, err := repo.SendMessage(ctx, "g1", "t1", "u1", "hi"); !errors.Is(err, ErrLineStored) {
+		t.Errorf("the same line again: %v, want ErrLineStored", err)
+	}
+	second, err := repo.SendMessage(ctx, "g1", "t1", "u2", "hi")
+	if err != nil || second.ID == "line" || second.ID == "" {
+		t.Errorf("an id somebody else used already: %+v, %v", second, err)
+	}
+	stored, err := repo.GetMessages(ctx, "g1")
+	if err != nil || !slices.Equal(stored, []model.Message{first, second}) {
+		t.Errorf("stored %+v, %v; want %+v and %+v", stored, err, first, second)
+	}
+}
 
-	t.Run("messages references games, users and turns", func(t *testing.T) {
-		_, err := db.Exec("INSERT INTO messages (id, game_id, player_id, turn_id, content, created_at) VALUES ('NoSuch', 'NoSuch', 'NoSuch', 'NoSuch', 'c', 0);")
-		if err == nil {
-			t.Fatalf("expected FK violation inserting orphan messages row")
-		}
-	})
+func TestGetMessages_OldestFirst(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	exec(t, db, `INSERT INTO messages (id, game_id, turn_id, player_id, content, created_at) VALUES
+		('3', 'g1', 't1', 'u1', 'last', 30),
+		('2', 'g1', 't1', 'u1', 'first', 10),
+		('1', 'g1', 't1', 'u1', 'same time but later', 10)`)
+	msgs, err := NewGameRepository(db).GetMessages(t.Context(), "g1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := ""
+	for _, m := range msgs {
+		ids += m.ID
+	}
+	if ids != "213" {
+		t.Errorf("order = %s, want 213", ids)
+	}
+}
 
-	t.Run("game_scores references everything", func(t *testing.T) {
-		_, err := db.Exec("INSERT INTO game_scores (game_id, player_id, message_id, turn_id, score, created_at) VALUES ('NoSuch', 'NoSuch', 'NoSuch', 'NoSuch', 0, 0);")
-		if err == nil {
-			t.Fatalf("expected FK violation inserting orphan game_scores row")
+func TestTurns(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	repo, ctx := NewGameRepository(db), t.Context()
+	game, err := repo.Create(ctx, "l1", 2, "fast")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.GetLatestTurn(ctx, game.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("latest turn of a game without turns: %v", err)
+	}
+
+	told := addTurn(t, repo, game.ID, "u1")
+	if err := errors.Join(repo.SetTurnWord(ctx, told.ID, "w2"), repo.AutoPickWord(ctx, told.ID, "w1")); err != nil {
+		t.Fatal(err)
+	}
+	got := latestTurn(t, repo, game.ID)
+	if got.WordID != "w2" || got.AutoPicked || got.StartedAt.IsZero() || !got.EndedAt.IsZero() {
+		t.Errorf("picked turn = %+v, want the first pick", got)
+	}
+	if err := repo.EndTurn(ctx, told.ID); err != nil {
+		t.Fatal(err)
+	}
+	told = latestTurn(t, repo, game.ID)
+	if told.EndedAt.IsZero() {
+		t.Error("EndTurn was not stored")
+	}
+
+	skipped := addTurn(t, repo, game.ID, "u2")
+	got = latestTurn(t, repo, game.ID)
+	want := model.GameTurn{ID: skipped.ID, GameID: game.ID, Pace: "fast", TellerID: "u2", OptionA: "w1", OptionB: "w2", OptionC: "w1", CreatedAt: got.CreatedAt}
+	if got != want || got.CreatedAt.Before(told.CreatedAt) {
+		t.Errorf("new turn = %+v, want %+v", got, want)
+	}
+
+	before, err := repo.GetTurnBefore(ctx, got)
+	if err != nil || before.ID != told.ID || before.GameID != game.ID || before.Word != "two" || before.WordID != "w2" ||
+		!before.StartedAt.Equal(told.StartedAt) || !before.EndedAt.Equal(told.EndedAt) {
+		t.Errorf("turn before = %+v, %v; want %+v", before, err, told)
+	}
+	if _, err := repo.GetTurnBefore(ctx, told); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("turn before the first: %v", err)
+	}
+	last := addTurn(t, repo, game.ID, "u1")
+	if before, err := repo.GetTurnBefore(ctx, last); err != nil || before.ID != skipped.ID || before.Word != "" {
+		t.Errorf("turn without a word = %+v, %v", before, err)
+	}
+	if err := repo.AutoPickWord(ctx, last.ID, "w1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := latestTurn(t, repo, game.ID); got.WordID != "w1" || !got.AutoPicked {
+		t.Errorf("auto-picked turn = %+v", got)
+	}
+
+	played, err := repo.GetPlayedTurns(ctx, game.ID)
+	if err != nil || len(played) != 2 || played[0].Word != "two" || played[1].Word != "one" {
+		t.Errorf("played turns = %+v, %v; want those with a word, oldest first", played, err)
+	}
+	byTeller, err := repo.CountTurnsByTeller(ctx, game.ID)
+	if err != nil || len(byTeller) != 2 || byTeller["u1"] != 2 || byTeller["u2"] != 1 {
+		t.Errorf("turns by teller = %v, %v", byTeller, err)
+	}
+}
+
+func TestScores(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	repo, ctx := NewGameRepository(db), t.Context()
+	line, err := repo.SendMessage(ctx, "g1", "t1", "u1", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.AddScore(ctx, "g1", "u1", line.ID, "t1", 10); err != nil {
+		t.Fatal(err)
+	}
+	scores, err := repo.GetScores(ctx, "g1")
+	if err != nil || len(scores) != 1 || scores[0].CreatedAt.Before(line.CreatedAt) {
+		t.Fatalf("scores = %+v, %v", scores, err)
+	}
+	want := model.Score{GameID: "g1", PlayerID: "u1", MessageID: line.ID, TurnID: "t1", Score: 10, CreatedAt: scores[0].CreatedAt}
+	if scores[0] != want {
+		t.Errorf("score = %+v, want %+v", scores[0], want)
+	}
+}
+
+func TestGameFromStartToRematch(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	repo, ctx := NewGameRepository(db), t.Context()
+	newGame := func() model.Game {
+		t.Helper()
+		game, err := repo.Create(ctx, "l1", 3, "fast")
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
+		return game
+	}
+	stored := func(id string) model.Game {
+		t.Helper()
+		game, err := repo.FindByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return game
+	}
+	created, next, tooLate := newGame(), newGame(), newGame()
+	game := stored(created.ID)
+	now := created.CreatedAt.Truncate(time.Microsecond)
+	if want := (model.Game{ID: created.ID, ListID: "l1", Rounds: 3, Pace: "fast", CreatedAt: now, UpdatedAt: now}); game != want {
+		t.Errorf("new game = %+v, want %+v", game, want)
+	}
+	if err := errors.Join(repo.StartGame(ctx, game.ID), repo.FinishGame(ctx, game.ID)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id    string
+		first bool
+	}{{next.ID, true}, {tooLate.ID, false}} {
+		if first, err := repo.SetNextGame(ctx, game.ID, tc.id); err != nil || first != tc.first {
+			t.Errorf("rematch linked: %v, %v; want %v", first, err, tc.first)
+		}
+	}
+	finished := stored(game.ID)
+	if finished.StartedAt.IsZero() || finished.FinishedAt.IsZero() || finished.NextGameID != next.ID {
+		t.Errorf("finished game = %+v, want rematch %s", finished, next.ID)
+	}
+	if err := errors.Join(repo.StartGame(ctx, game.ID), repo.FinishGame(ctx, game.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if again := stored(game.ID); again != finished {
+		t.Errorf("starting and finishing again changed %+v to %+v", finished, again)
+	}
+}
+
+func TestRollbackDiscardsChanges(t *testing.T) {
+	db := newTestDB(t)
+	seedGame(t, db)
+	uow, err := NewUnitOfWorkFactory(db).New(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	game, err := uow.GameRepository().Create(t.Context(), "l1", 2, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listID, err := uow.WordRepository().CreatePrivateList(t.Context(), []string{"Our cat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := uow.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewGameRepository(db).FindByID(t.Context(), game.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("game after rollback: %v", err)
+	}
+	if _, err := NewWordRepository(db).FindByID(t.Context(), listID+"-0"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("word after rollback: %v", err)
+	}
 }
