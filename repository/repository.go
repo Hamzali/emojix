@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"emojix/model"
+	"errors"
 )
 
 type UserCreateOrUpdateParams struct {
@@ -24,6 +25,10 @@ type AddTurnParams struct {
 	OptionB  string
 	OptionC  string
 }
+
+// ErrLineStored means that this line was sent before: the same player stored the
+// same text with the same id, maybe in an earlier turn.
+var ErrLineStored = errors.New("line is stored already")
 
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
@@ -68,6 +73,9 @@ type GameRepository interface {
 
 	// Message/Content
 	GetMessages(ctx context.Context, gameID string) ([]model.Message, error)
+	// SendMessage stores a line with the id in ctx (see model.WithLineID). It makes
+	// a new id if there is none or another line has it, and returns ErrLineStored
+	// for a line sent again.
 	SendMessage(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error)
 
 	GetScores(ctx context.Context, gameID string) ([]model.Score, error)

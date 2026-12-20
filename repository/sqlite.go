@@ -325,21 +325,40 @@ func (r *sqliteGameRepository) GetMessages(ctx context.Context, gameID string) (
 }
 
 func (r *sqliteGameRepository) SendMessage(ctx context.Context, gameID string, turnID string, userID string, content string) (model.Message, error) {
-	id, err := generateRandomID()
-	if err != nil {
-		return model.Message{}, err
+	id := model.LineID(ctx)
+	if id == "" {
+		var err error
+		if id, err = generateRandomID(); err != nil {
+			return model.Message{}, err
+		}
 	}
 
 	now := time.Now()
 	now = time.UnixMicro(now.UnixMicro())
-	_, err = r.db.ExecContext(
+	res, err := r.db.ExecContext(
 		ctx,
-		"INSERT INTO messages (id, game_id, turn_id, player_id, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		"INSERT INTO messages (id, game_id, turn_id, player_id, content, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
 		id, gameID, turnID, userID, content, now.UnixMicro(),
 	)
 
 	if err != nil {
 		return model.Message{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return model.Message{}, err
+	} else if n == 0 {
+		var sentAgain bool
+		err := r.db.QueryRowContext(ctx,
+			"SELECT game_id = ? AND player_id = ? AND content = ? FROM messages WHERE id = ?",
+			gameID, userID, content, id,
+		).Scan(&sentAgain)
+		if err != nil {
+			return model.Message{}, err
+		}
+		if sentAgain {
+			return model.Message{}, ErrLineStored
+		}
+		return r.SendMessage(model.WithLineID(ctx, ""), gameID, turnID, userID, content)
 	}
 
 	return model.Message{
