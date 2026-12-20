@@ -1,12 +1,7 @@
-/* ── layout ───────────────────────────────────────────────
-   Three sibling surfaces. No nested windows.
-   mobile: rail (compact roster) → stage → chat
-   desktop: rail | board(stage + chat)
-*/
 .root {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr); /* a full player strip must not widen the page */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto;
   gap: var(--space-2);
   padding: var(--space-2);
@@ -98,7 +93,6 @@
     justify-content: safe center;
   }
 
-  /* Gives way to a high stage, down to the box and the note above it. */
   .chat {
     order: 0;
     flex: 1 1 0;
@@ -107,8 +101,6 @@
   }
 }
 
-/* Phone: fit the board and the start of the chat on one screen, and show more
-   than one player at a time. */
 @media screen and (width < 40rem) {
   html {
     font-size: 18px;
@@ -126,7 +118,7 @@
   }
 
   .root:not(.is-telling) .players {
-    max-height: 5.4rem; /* two rows and a bit */
+    max-height: 5.4rem;
     overflow: hidden auto;
   }
 
@@ -155,7 +147,6 @@
     white-space: nowrap;
   }
 
-  /* On the corner of the avatar, so that the name fits. */
   .player-list .player {
     position: relative;
   }
@@ -172,7 +163,6 @@
   }
 }
 
-/* ── controls ─────────────────────────────────────────── */
 .btn-ghost {
   background-color: var(--bg-surface);
 }
@@ -207,7 +197,6 @@
   border: 0;
 }
 
-/* ── rail / players ───────────────────────────────────── */
 .actions {
   display: flex;
   gap: var(--space-1);
@@ -284,7 +273,6 @@
   background: color-mix(in srgb, var(--ui-orange) 22%, transparent);
 }
 
-/* The narrow strip has room for about one player: start with yourself. */
 @media screen and (width < 64rem) {
   .player.is-me {
     order: -1;
@@ -293,10 +281,6 @@
 
 .player.is-teller {
   border-color: color-mix(in srgb, var(--ui-blue) 45%, var(--stroke-black));
-}
-
-.player.is-guessed .player-status {
-  color: var(--ui-green);
 }
 
 .player-name {
@@ -321,15 +305,12 @@
   font-weight: 800;
 }
 
-/* Names wrap between words, so that the "(2)" of a duplicate shows; a word too
-   long for a line is cut off. */
 .player-list .player-nick {
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: normal;
 }
 
-/* Just the mask, to leave room for the name. Screen readers read the word. */
 .teller-badge {
   flex-shrink: 0;
   padding: 0.1rem 0.2rem;
@@ -375,8 +356,6 @@
   padding: var(--space-2) 0;
 }
 
-/* ── stage ────────────────────────────────────────────── */
-/* Lines with a name in them: the widest one is wider than a small phone. */
 .stage p {
   overflow-wrap: anywhere;
 }
@@ -400,7 +379,6 @@
   line-height: 1.15;
 }
 
-/* A long board shrinks so the timer and word stay in view. */
 .hint-list:has(li:nth-child(9)) {
   font-size: clamp(1.4rem, 5.5vw, 2.2rem);
 }
@@ -482,7 +460,6 @@
   color: var(--text-primary);
 }
 
-/* Lines break between words only; a long word gets narrower boxes instead. */
 .word {
   display: flex;
   gap: 0.4rem;
@@ -508,7 +485,6 @@
     width: 1.55rem;
   }
 
-  /* From four words on, narrower: the box below has to stay in view. */
   .is-guessing:has(.word:nth-of-type(7)) .word .letter {
     flex-basis: 1.05rem;
     width: 1.05rem;
@@ -526,7 +502,6 @@
   }
 }
 
-/* Laptops are wide, but not high: the whole word and some chat have to fit. */
 @media screen and (width >= 64rem) and (height < 50rem) {
   .stage:has(.hint-board) {
     gap: 0.4rem;
@@ -549,7 +524,6 @@
     font-size: 1.3rem;
   }
 
-  /* The teller knows the word, and needs the room for the emojis to pick from. */
   .is-telling :is(.round-progress, .word-meta) {
     display: none;
   }
@@ -566,7 +540,6 @@
   }
 }
 
-/* A whole word at once, in a script whose letters join up. */
 .word .letter:only-child {
   flex: 0 1 auto;
   min-width: 1.4rem;
@@ -582,7 +555,6 @@
   min-width: 1.4rem;
 }
 
-/* Letters given away as time runs out. */
 .word-display.is-guessing .letter:not(.is-blank, .is-space) {
   color: var(--ui-blue);
 }
@@ -603,8 +575,6 @@
   color: var(--ui-red);
 }
 
-/* Right above the box, over the stage: below it the phone's keyboard would cover
-   the answer, and in between the box would jump while typing. */
 .say-form .guess-flash {
   position: absolute;
   inset: auto 0 calc(100% + 0.4rem);
@@ -702,16 +672,15 @@
   color: var(--ui-green);
 }
 
-/* ── final screen ─────────────────────────────────────── */
 #final {
-  display: contents; /* only there to be redrawn */
+  display: contents;
 }
 
 .final-title {
   margin: 0;
   font-size: clamp(1.6rem, 6vw, 2.6rem);
   text-align: center;
-  text-transform: none; /* names as they are written, which also takes less room */
+  text-transform: none;
   overflow-wrap: anywhere;
 }
 
@@ -777,7 +746,6 @@
   }
 }
 
-/* ── chat ─────────────────────────────────────────────── */
 .messages {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -799,7 +767,6 @@
   display: none;
 }
 
-/* Keeps its place, so that the picker does not move when the first guess comes. */
 .is-telling .messages:not(:has(.msg))::after {
   content: "Guesses show up here";
   font-size: 0.85rem;
@@ -849,7 +816,7 @@
 }
 
 .chat:has(.say-form) {
-  overflow: visible; /* for the flash */
+  overflow: visible;
 }
 
 .say-form {
@@ -871,7 +838,6 @@
   white-space: nowrap;
 }
 
-/* ── teller's emoji picker ────────────────────────────── */
 .picker {
   flex: 1 1 0;
   display: flex;
@@ -972,7 +938,6 @@
   display: none;
 }
 
-/* Phone: stage, timer and picker share one screen. */
 @media screen and (width < 64rem) {
   .root.is-telling {
     height: 100dvh;
@@ -990,7 +955,6 @@
     padding: var(--space-1);
   }
 
-  /* Fixed rows: the rail above is hidden during search. */
   .is-telling .stage {
     grid-row: 2;
     min-height: 0;
@@ -1000,8 +964,6 @@
     grid-row: 3;
   }
 
-  /* Room for a full board in two rows from the start: the picker below must not
-     move under a tapping finger. */
   .is-telling .hint-board {
     min-height: 2.8rem;
   }
@@ -1021,8 +983,6 @@
     height: 1.7rem;
   }
 
-  /* Two lines of guesses, newest first, above the picker: the on-screen keyboard
-     never covers them, and the picker does not move when the first one comes. */
   .is-telling .messages {
     order: -1;
     flex: 0 0 auto;
@@ -1041,7 +1001,6 @@
     white-space: nowrap;
   }
 
-  /* Leaves room for the guess, the part the teller needs. */
   .is-telling .msg-name {
     display: inline-block;
     max-width: 45%;
@@ -1050,7 +1009,6 @@
     vertical-align: bottom;
   }
 
-  /* The on-screen keyboard covers half the page: give results the room. */
   .is-telling:has(.picker-search:focus) .rail {
     display: none;
   }
@@ -1062,7 +1020,6 @@
   }
 }
 
-/* Desktop: picker and chat sit side by side under the stage. */
 @media screen and (width >= 64rem) {
   .is-telling .chat {
     flex-direction: row;

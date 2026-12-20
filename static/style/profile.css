@@ -1,12 +1,9 @@
-/* Name + avatar: the editor (lobby and in-game dialog) and how players are
-   shown in lists and chat. */
 .avatar {
   flex-shrink: 0;
   font-size: 1.15em;
   line-height: 1;
 }
 
-/* Long names wrap: cutting them off could hide the "(2)" of a duplicate. */
 .player-nick {
   min-width: 0;
   white-space: normal;
@@ -41,7 +38,7 @@
 }
 
 .avatar-picker {
-  position: relative; /* keeps the invisible radios from scrolling the page */
+  position: relative;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -105,7 +102,7 @@
 }
 
 .profile-error {
-  color: #a8261d; /* --ui-red is too light for small text */
+  color: var(--text-error);
 }
 
 .profile-pending,
@@ -113,7 +110,6 @@
   color: #2f6b32;
 }
 
-/* lobby */
 .profile-details summary {
   padding: 0.35rem 0;
   font-weight: 700;
@@ -129,7 +125,6 @@
   margin-bottom: 0.5rem;
 }
 
-/* in-game dialog */
 .profile-dialog {
   width: min(24rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
@@ -161,5 +156,5 @@
 }
 
 .profile-dialog .profile-saved {
-  display: none; /* it closes on save */
+  display: none;
 }

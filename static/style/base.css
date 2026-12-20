@@ -1,9 +1,9 @@
 :root {
   --text-primary: #1f2937;
   --text-muted: #5c564e;
+  --text-error: #a8261d;
   --color-shadow: #2d2a2e;
 
-  --bg-desktop: #e5e1d8;
   --bg-window: #f1e7d0;
   --bg-surface: #fffaf0;
 
@@ -18,15 +18,11 @@
 
   --radius: 0.5rem;
   --radius-sm: 0.25rem;
-  --radius-xl: 1.5rem;
 
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
   --space-4: 2.5rem;
-
-  --size-sm: 32rem;
-  --size-md: 64rem;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --shadow-hard: -5px 5px 0 var(--color-shadow);
@@ -48,8 +44,7 @@ body {
 }
 
 h1,
-h2,
-h3 {
+h2 {
   font-family: "Fredoka", system-ui, sans-serif;
   letter-spacing: -0.02em;
   text-wrap: balance;
@@ -200,18 +195,6 @@ label {
 
 .window-content {
   padding: var(--space-2);
-}
-
-.brand-title {
-  font-size: clamp(2.75rem, 10vw, 4rem);
-  margin: 0;
-}
-
-.tagline {
-  margin-top: 0.25rem;
-  font-weight: 600;
-  color: var(--stroke-black);
-  letter-spacing: 0.04em;
 }
 
 .muted {

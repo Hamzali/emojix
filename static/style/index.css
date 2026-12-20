@@ -2,7 +2,7 @@
   min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  grid-template-columns: minmax(0, 1fr); /* never wider than the screen */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .header {
@@ -23,14 +23,16 @@
 
 .brand-title {
   margin: 0;
+  font-size: clamp(2.75rem, 10vw, 4rem);
   text-shadow: 3px 3px 0 color-mix(in srgb, var(--color-shadow) 28%, transparent);
 }
 
-.header .tagline {
+.tagline {
   margin: 0;
   max-width: 22ch;
   font-size: 0.95rem;
   font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--stroke-black);
   line-height: 1.3;
 }
@@ -47,7 +49,7 @@
 }
 
 .lobby .bar {
-  font-size: 0.9rem; /* a name fits on one line of a small phone */
+  font-size: 0.9rem;
 }
 
 .lobby .window-content {
@@ -98,7 +100,7 @@
   font-size: 0.85rem;
   font-weight: 800;
   line-height: 1.3;
-  color: #a8261d; /* --ui-red is too light for small text */
+  color: var(--text-error);
 }
 
 .game-options summary {
@@ -198,7 +200,6 @@
   color: var(--bg-surface);
 }
 
-/* Small phones: what you can do comes before decoration. */
 @media screen and (height < 45rem) {
   .brand-marks {
     display: none;
@@ -219,7 +220,7 @@
     font-size: 1.75rem;
   }
 
-  .header .tagline {
+  .tagline {
     max-width: none;
     font-size: 1rem;
   }
