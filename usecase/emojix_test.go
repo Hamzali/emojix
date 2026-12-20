@@ -723,7 +723,7 @@ func newInitGameUsecase(t *testing.T, mur repository.UserRepository, mgr *repote
 			return uow, newErr
 		},
 	}
-	uc := usecase.NewEmojixUsecase(mur, mgr, mwr, factory, nil, gl, service.NewRealClock())
+	uc := usecase.NewEmojixUsecase(mur, mgr, mwr, factory, nil, gl, servicetest.NewFakeClock())
 	return uc, uow
 }
 

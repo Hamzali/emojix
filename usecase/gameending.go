@@ -268,6 +268,7 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	if err := uow.Commit(); err != nil {
 		return "", err
 	}
+	e.seatAbsent(seat{next.ID, userID})
 	e.gameNotifier.PubAll(gameID, &PlayAgainNotification{})
 	return next.ID, nil
 }
