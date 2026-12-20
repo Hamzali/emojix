@@ -194,8 +194,10 @@ test('the recap stays for the others while the next teller picks', async ({ newP
   await expect(flying(next.teller)).toHaveCount(0);
 
   const options = (await wordOptions(next.teller).allInnerTexts()).map((w) => w.trim());
-  const source = await (await reader.request.get(reader.url())).text();
-  for (const option of options) expect(source).not.toContain(option);
+  // Without the profile dialog, whose avatars have names like "Cowboy" and "Ghost".
+  const [source, dialog] = (await (await reader.request.get(reader.url())).text()).split('<dialog');
+  expect(dialog).toContain('profile-dialog');
+  for (const option of options) expect(source).not.toMatch(new RegExp(`\\b${option}\\b`));
   await pickWord(next.teller, next.guessers);
   for (const page of next.guessers) await expect(page.locator('#recap')).toHaveCount(0);
 });
