@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	mathRand "math/rand"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +33,8 @@ type EmojixUsecase interface {
 	GetUser(ctx context.Context, userID string) (model.User, error)
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
 	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
+	// InitGameWithWords creates a game with the words in text, see parseOwnWords.
+	InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
 	StartGame(ctx context.Context, gameID, userID string) error
 	SkipTurn(ctx context.Context, gameID, userID, turnID string) error
@@ -99,6 +100,8 @@ func NewEmojixUsecase(
 		gameLoop:          gameLoop,
 		clock:             clock,
 		timings:           DefaultTimings,
+		limiter:           rateLimiter{burst: limitBurst, interval: limitInterval},
+		gameLimiter:       rateLimiter{burst: gameBurst, interval: gameInterval},
 	}
 	for _, opt := range opts {
 		opt(uc)
@@ -124,6 +127,7 @@ type emojixUsecase struct {
 	startMu           sync.Mutex // held while deciding whether a game starts, goes on or pauses
 	seats             seatWatcher
 	limiter           rateLimiter
+	gameLimiter       rateLimiter
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -413,23 +417,21 @@ func (e *emojixUsecase) GetUser(ctx context.Context, userID string) (model.User,
 	return user, nil
 }
 
-func pickWordOptions(unused []model.Word, n int) []model.Word {
-	if n > len(unused) {
-		n = len(unused)
-	}
-	// Fisher-Yates partial shuffle for n picks.
-	shuffled := slices.Clone(unused)
-	for i := 0; i < n; i++ {
-		j := i + mathRand.Intn(len(shuffled)-i)
-		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
-	}
-	return shuffled[:n]
-}
-
 func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if !slices.Contains(RoundOptions, rounds) {
 		return model.Game{}, ErrInvalidRounds
+	}
+	lists, err := e.wordRepo.GetLists(ctx)
+	if err != nil {
+		return model.Game{}, err
+	}
+	// Also keeps the words someone typed for their own game out of others.
+	if !slices.ContainsFunc(lists, func(l model.WordList) bool { return l.ID == listID }) {
+		return model.Game{}, ErrUnknownList
+	}
+	if err := e.gameLimiter.allow(userID, e.clock.Now()); err != nil {
+		return model.Game{}, err
 	}
 
 	uow, err := e.unitOfWorkFactory.New(ctx)
@@ -438,6 +440,11 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	}
 	defer uow.Rollback()
 
+	return e.createGame(ctx, uow, userID, listID, rounds)
+}
+
+// createGame seats the host and commits uow.
+func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int) (model.Game, error) {
 	gameRepo := uow.GameRepository()
 
 	game, err := gameRepo.Create(ctx, listID, rounds)
@@ -458,6 +465,7 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 }
 
 var (
+	ErrUnknownList   = errors.New("no such word list")
 	ErrNotTeller     = errors.New("only the teller can do that")
 	ErrAlreadyPicked = errors.New("word already picked for this turn")
 	ErrInvalidOption = errors.New("word is not one of the turn options")
@@ -594,7 +602,6 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if err != nil {
 		return GuessWrong, err
 	}
-	gameWord := word.Word
 
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
@@ -608,13 +615,13 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		return GuessWrong, err
 	}
 
-	guessedWord := AnswerMatches(content, gameWord)
+	guessedWord := anyAnswer(word, content, AnswerMatches)
 	result := GuessWrong
 	if !guessedWord {
 		// Wrong guesses are shown to everyone, except what would give the answer
 		// away. That is not stored either: every player can load the chat.
-		result = judgeWrongGuess(content, gameWord)
-		if givesAway(content, gameWord) {
+		result = judgeWrongGuess(content, word)
+		if anyAnswer(word, content, givesAway) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
@@ -766,16 +773,16 @@ func (e *emojixUsecase) nextTurn(ctx context.Context, gameID string) error {
 // newGameTurn seats the next teller. It returns errGameOver when there is no
 // turn left to play.
 func (e *emojixUsecase) newGameTurn(ctx context.Context, gr repository.GameRepository, game model.Game) error {
-	unused, err := e.wordRepo.GetUnusedByList(ctx, game.ListID, game.ID)
+	// Words come around again once all were played: everyone gets to tell as
+	// often as the others, however short the list is.
+	options, err := e.wordRepo.GetWordsToOffer(ctx, game.ListID, game.ID)
 	if err != nil {
 		return err
 	}
-	if len(unused) == 0 {
+	if len(options) == 0 {
 		return errGameOver
 	}
-
-	options := pickWordOptions(unused, 3)
-	// Pad to 3 slots by repeating the last option when the list is nearly empty.
+	// Pad to 3 slots by repeating the last option when the list is that short.
 	for len(options) < 3 {
 		options = append(options, options[len(options)-1])
 	}
@@ -844,7 +851,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		if err != nil {
 			return err
 		}
-		if givesAway(content, word.Word) {
+		if anyAnswer(word, content, givesAway) {
 			scores, err := e.gameRepo.GetScores(ctx, gameID)
 			if err != nil {
 				return err

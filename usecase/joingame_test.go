@@ -273,7 +273,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 		mwr := &repotest.MockWordRepository{
-			GetUnusedByListMock: func(ctx context.Context, listID, gameID string) ([]model.Word, error) {
+			GetWordsToOfferMock: func(ctx context.Context, listID, gameID string) ([]model.Word, error) {
 				return []model.Word{{ID: "w1", Word: "Alpha"}, {ID: "w2", Word: "Beta"}, {ID: "w3", Word: "Gamma"}}, nil
 			},
 		}

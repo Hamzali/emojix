@@ -15,9 +15,18 @@ const (
 	limitInterval = 80 * time.Millisecond
 )
 
-// rateLimiter slows down scripts that flood a room. It is shared by everything
-// that stores something and tells the whole room about it.
+// The same for new games, which are rare and can bring a whole word list.
+const (
+	gameBurst    = 10
+	gameInterval = 30 * time.Second
+)
+
+// rateLimiter slows down scripts. One is shared by everything that stores
+// something and tells the whole room about it, another one by new games.
 type rateLimiter struct {
+	burst    int
+	interval time.Duration
+
 	mu     sync.Mutex
 	busy   map[string]time.Time // when the user's allowance is full again
 	pruned time.Time
@@ -42,8 +51,8 @@ func (l *rateLimiter) allow(userID string, now time.Time) error {
 	if until.Before(now) {
 		until = now
 	}
-	until = until.Add(limitInterval)
-	if until.Sub(now) > limitBurst*limitInterval {
+	until = until.Add(l.interval)
+	if until.Sub(now) > time.Duration(l.burst)*l.interval {
 		return ErrTooFast
 	}
 	l.busy[userID] = until
