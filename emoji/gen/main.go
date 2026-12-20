@@ -1,12 +1,3 @@
-// Command gen builds emoji/emoji.json, the one list used by both the teller's
-// picker and the server's hint validation, from official Unicode data.
-//
-//	dir=$(mktemp -d)
-//	cldr=https://raw.githubusercontent.com/unicode-org/cldr/release-49/common
-//	curl -fL -o $dir/emoji-test.txt https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt
-//	curl -fL -o $dir/annotations.xml $cldr/annotations/en.xml
-//	curl -fL -o $dir/derived.xml $cldr/annotationsDerived/en.xml
-//	go run ./emoji/gen $dir > emoji/emoji.json
 package main
 
 import (
@@ -15,30 +6,40 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// maxVersion skips emoji that many phones in use still draw as empty boxes.
-const maxVersion = 15.0
+const (
+	unicodeVersion = "17.0.0"
+	cldrRelease    = "release-49"
+	output         = "emoji.json"
+
+	emojiList        = "https://www.unicode.org/Public/" + unicodeVersion + "/emoji/emoji-test.txt"
+	cldr             = "https://raw.githubusercontent.com/unicode-org/cldr/" + cldrRelease + "/common"
+	keywords         = cldr + "/annotations/en.xml"
+	derivedKeywords  = cldr + "/annotationsDerived/en.xml"
+	newestOnOldPhone = 15.0
+)
 
 const (
 	variationSelector = "\uFE0F"
 	lightTone         = '\U0001F3FB'
 	darkTone          = '\U0001F3FF'
+	tonePlaceholder   = "~"
 )
 
-// Emoji drawn as letters or digits could spell the answer, so they are left out.
-var letterSubgroups = []string{"keycap", "alphanum"}
-var letterEmoji = []string{"©️", "®️", "™️", "🔙", "🔚", "🔛", "🔜", "🔝", "🏧", "🚾"}
+var (
+	subgroupsThatSpellLetters = []string{"keycap", "alphanum"}
+	emojiThatSpellLetters     = []string{"©️", "®️", "™️", "🔙", "🔚", "🔛", "🔜", "🔝", "🏧", "🚾"}
+)
 
-// emoji is [text, name, extra keywords] plus, when it comes in skin tones, the
-// text with "~" wherever the tone goes.
 type emoji []string
 
 type group struct {
@@ -46,25 +47,33 @@ type group struct {
 	Emoji []emoji `json:"emoji"`
 }
 
-// Line format: "1F44B 1F3FB ; fully-qualified # 👋🏻 E1.0 waving hand: light skin tone"
 var emojiLine = regexp.MustCompile(`^[0-9A-F ]+; fully-qualified +# (\S+) E([0-9.]+) (.+)$`)
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) != 2 {
-		log.Fatal("usage: gen <folder with emoji-test.txt, annotations.xml, derived.xml>")
+	if len(os.Args) > 1 {
+		log.Fatalf("usage: go generate ./emoji\n\nwrites emoji/%s from Unicode %s (%s) and CLDR %s (%s, %s)",
+			output, unicodeVersion, emojiList, cldrRelease, keywords, derivedKeywords)
 	}
-	dir := os.Args[1]
+	if err := generate(); err != nil {
+		log.Fatal(err)
+	}
+}
 
-	keywords := map[string]string{}
-	for _, name := range []string{"derived.xml", "annotations.xml"} {
-		if err := readKeywords(filepath.Join(dir, name), keywords); err != nil {
-			log.Fatal(err)
+func generate() error {
+	words := map[string]string{}
+	for _, url := range []string{derivedKeywords, keywords} {
+		if err := readKeywords(url, words); err != nil {
+			return err
 		}
 	}
-	groups, err := readEmoji(filepath.Join(dir, "emoji-test.txt"), keywords)
+	list, err := download(emojiList)
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+	groups, err := readEmoji(list, words)
+	if err != nil {
+		return err
 	}
 
 	var out bytes.Buffer
@@ -75,15 +84,29 @@ func main() {
 		"groups":  groups,
 	})
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	// One emoji per line keeps regenerated diffs readable.
-	os.Stdout.Write(bytes.ReplaceAll(out.Bytes(), []byte("],["), []byte("],\n[")))
+	return os.WriteFile(output, onePerLine(out.Bytes()), 0o644)
 }
 
-// readKeywords collects CLDR search keywords, keyed by emoji without U+FE0F.
-func readKeywords(path string, into map[string]string) error {
-	data, err := os.ReadFile(path)
+func onePerLine(list []byte) []byte {
+	return bytes.ReplaceAll(list, []byte("],["), []byte("],\n["))
+}
+
+func download(url string) ([]byte, error) {
+	resp, err := http.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	return io.ReadAll(resp.Body)
+}
+
+func readKeywords(url string, into map[string]string) error {
+	data, err := download(url)
 	if err != nil {
 		return err
 	}
@@ -95,7 +118,7 @@ func readKeywords(path string, into map[string]string) error {
 		} `xml:"annotations>annotation"`
 	}
 	if err := xml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", url, err)
 	}
 	for _, a := range doc.Annotations {
 		if a.Type == "" {
@@ -105,23 +128,12 @@ func readKeywords(path string, into map[string]string) error {
 	return nil
 }
 
-func readEmoji(path string, keywords map[string]string) ([]group, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
+func readEmoji(list []byte, keywords map[string]string) ([]group, error) {
 	groups := []group{}
 	subgroup := ""
-	toned := map[string]string{} // emoji without U+FE0F -> "~" template
-	for lines := bufio.NewScanner(f); ; {
-		if !lines.Scan() {
-			if err := lines.Err(); err != nil {
-				return nil, err
-			}
-			break
-		}
+	toneTemplates := map[string]string{}
+	lines := bufio.NewScanner(bytes.NewReader(list))
+	for lines.Scan() {
 		line := lines.Text()
 		if name, ok := strings.CutPrefix(line, "# group: "); ok {
 			groups = append(groups, group{Name: name})
@@ -140,26 +152,26 @@ func readEmoji(path string, keywords map[string]string) ([]group, error) {
 		if err != nil {
 			return nil, err
 		}
-		if version > maxVersion || slices.Contains(letterSubgroups, subgroup) || slices.Contains(letterEmoji, text) {
+		if version > newestOnOldPhone || slices.Contains(subgroupsThatSpellLetters, subgroup) || slices.Contains(emojiThatSpellLetters, text) {
 			continue
 		}
 		if strings.ContainsFunc(text, isTone) {
-			// The five tones differ only in the modifier, so the light one gives
-			// the template. Mixed-tone couples are left out.
-			template := strings.ReplaceAll(text, string(lightTone), "~")
-			if !strings.ContainsFunc(template, isTone) {
-				toned[stripVariation(strings.ReplaceAll(template, "~", ""))] = template
+			if template, ok := oneToneTemplate(text); ok {
+				toneTemplates[withoutVariation(strings.ReplaceAll(template, tonePlaceholder, ""))] = template
 			}
 			continue
 		}
 		last := &groups[len(groups)-1]
-		last.Emoji = append(last.Emoji, emoji{text, name, extraWords(name, keywords[stripVariation(text)])})
+		last.Emoji = append(last.Emoji, emoji{text, name, extraWords(name, keywords[withoutVariation(text)])})
+	}
+	if err := lines.Err(); err != nil {
+		return nil, err
 	}
 
 	groups = slices.DeleteFunc(groups, func(g group) bool { return len(g.Emoji) == 0 })
 	for _, g := range groups {
 		for i, e := range g.Emoji {
-			if template, ok := toned[stripVariation(e[0])]; ok {
+			if template, ok := toneTemplates[withoutVariation(e[0])]; ok {
 				g.Emoji[i] = append(e, template)
 			}
 		}
@@ -167,11 +179,15 @@ func readEmoji(path string, keywords map[string]string) ([]group, error) {
 	return groups, nil
 }
 
+func oneToneTemplate(toned string) (template string, ok bool) {
+	template = strings.ReplaceAll(toned, string(lightTone), tonePlaceholder)
+	return template, !strings.ContainsFunc(template, isTone)
+}
+
 func isTone(r rune) bool { return r >= lightTone && r <= darkTone }
 
-func stripVariation(s string) string { return strings.ReplaceAll(s, variationSelector, "") }
+func withoutVariation(s string) string { return strings.ReplaceAll(s, variationSelector, "") }
 
-// extraWords lists the keyword words that the name does not already contain.
 func extraWords(name, keywords string) string {
 	seen := strings.Fields(strings.ToLower(name))
 	extra := []string{}
