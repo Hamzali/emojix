@@ -32,6 +32,8 @@ From screenshots of every screen:
 |---|---|
 | #30 | A waiting room with names, a QR code and a Start button; 20 s to pick, then a word is picked for you; 80 s turns |
 | #31 | One text box instead of two; "So close!"; letters appear as time runs out; the teller sees the guesses |
+| #32 | Seven word lists for families, your own words, other names count ("fireman" for Firefighter), New game fits on a phone |
+| #34 | A teller who does nothing for 30 s ends the turn; "Skip my turn"; notices that say why something happened; phones recover by themselves |
 
 ### Decisions
 
@@ -70,6 +72,66 @@ Guessing (#31)
 | Letters at half time and three quarters, at most a third, none under 4 letters | no help | a minute in front of a blank is no fun |
 | The teller's phone always shows the last two guesses | only the emoji picker | reacting to wrong guesses is the heart of charades |
 
+Words and the first screen (#32)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| "Family mix" comes first and is already chosen | films first | anyone can play with it without thinking |
+| 7 family lists, 414 words | more film lists | the old lists were only for fans |
+| Own words: 10 to 200 of them, only for that game and its rematches | keep them for ever | no accounts, so nobody could manage or delete them |
+| Singular and plural match; "the", "my" and similar are ignored; some words have other names | exact text | "dinosaurs" for Dinosaur is right to any human |
+| Used-up words come back, oldest first; a rematch prefers words not played yet | end the game early | a short list should not cut an evening short |
+| Words that can't be told well (Nobody, Her, Ice, Drive) are retired, not deleted | delete them | old games still refer to them |
+| Options sit behind "Change" | show all | New game stays one tap |
+
+Idle tellers and shaky phones (#34)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| No emoji after 3/8 of the turn (30 s) ends it | wait 80 s | everybody was staring at an empty board |
+| One emoji stops that clock for good | restart it after each emoji | a thinking teller is not an idle one |
+| "Skip my turn" until somebody has solved the word | always, never | skipping after a solve would take earned points away |
+| A skip uses up the turn and changes no points | deal a new word | otherwise people skip until they like a word |
+| Failed redraws are tried again | wait for the next event | a phone on bad Wi-Fi showed an old screen |
+
+Own lines (#35)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| The page gives every line an id | the server does | only then can a line sent twice be recognised |
+| Sent again = same player, id and text, also in a later turn | same id is enough | a script could hide guesses from the others under a used id (found in review) |
+| A right guess under a used id still scores | "Nope" | nobody should lose a right answer to a technicality |
+
+With cuts and delays added to the connection, the version before stored 29 extra copies of 143 lines. This one stored none of 117.
+
+Recap, sounds and the ending (#36)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| 8 s between turns with word, emojis and points; 4 s if the turn was cut short | 5 s | the story is the funny part, and it vanished |
+| A gallery of all tellings and a few awards at the end | scores only | something to laugh about together, and a reason to play again |
+| Sounds only about your own player, one button to mute | sounds for everything | four phones in one room |
+| "Fewest emojis" can be gamed by clearing the board late | more rules | it is only for show |
+
+Pace (#37)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| Relaxed (120 s), Normal (80 s), Fast (48 s) for each game | one speed; free numbers | children and grandparents need longer, teenagers get bored |
+| The screen stays on while playing, over https only | tricks with hidden videos | browsers allow it only over https |
+| A phone that comes back redraws at once | wait for the connection to notice | a sleeping phone isn't told that its connection died |
+
 ### Left for later
 
+- A wrong guess close to the word disappears from your own page on a redraw
+- One line can hold up to four titles, so a guesser can fish a little
+- Limits per browser session can be avoided with a new session
+- Own word lists are never deleted from the database
+- Lists for fans have no other names for their words; irregular plurals are not known
+- A script can work out that one of its chat lines was held back, and so that it held the answer
+
 ### Questions for the owner
+
+1. https at home needs its installer to be run once. It also keeps phone screens on while playing. Wanted?
+2. Should the game start with the PC, as a service? Now it runs inside a Claude session.
+3. Is a word list in another language wanted? Own words already allow it, one game at a time.
