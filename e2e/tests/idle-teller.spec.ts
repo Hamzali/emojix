@@ -11,6 +11,7 @@ import {
   pickWord,
   say,
   sendHint,
+  shownWord,
   startGame,
   test,
   wordOptions,
@@ -126,4 +127,50 @@ test('a lost redraw after the right guess is made up for', async ({ newPlayer })
   await expect(chatInput(lucky)).toBeVisible({ timeout: 4_000 }); // well before the turn ends
   await say(lucky, 'that was easy');
   await expect(messages(guessers[1])).toContainText('that was easy');
+});
+
+test('the warning and the skip button go away once somebody knows the word', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  await wordOptions(teller).first().click();
+  await expect(teller.getByRole('button', { name: 'Skip my turn' })).toBeVisible();
+  await guess(guessers[0], await shownWord(teller));
+  await expect(teller.getByRole('button', { name: 'Skip my turn' })).toHaveCount(0);
+  await expect(teller.getByText('Tap an emoji to start')).toBeVisible();
+});
+
+test('redraws lost one after the other are made up for with one request at a time', async ({ newPlayer }) => {
+  const { guessers } = await findTeller(await startGame(newPlayer));
+  const [page] = guessers;
+  let asked = 0;
+  await page.route(page.url(), (route) => {
+    asked++;
+    return route.abort();
+  });
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) {
+      (window as any).htmx.trigger('.redraw', 'retry');
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  });
+  asked = 0;
+  await page.waitForTimeout(3_500);
+  expect(asked).toBeGreaterThanOrEqual(2);
+  expect(asked).toBeLessThanOrEqual(4); // five endless retries would be about 15
+});
+
+test('the picker opens on the recent emojis only once there are some to choose from', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
+  await pickWord(teller, guessers);
+  const openTab = teller.getByRole('group', { name: 'Emoji categories' }).locator('[aria-pressed="true"]');
+  for (const [used, tab] of [
+    [1, 'Smileys & Emotion'],
+    [18, 'Recent'], // two rows
+  ] as const) {
+    await teller.evaluate(async (n) => {
+      const { groups } = await (await fetch('/emoji.json')).json();
+      localStorage.setItem('emojix-recent', JSON.stringify(groups[3].emoji.slice(0, n).map((e: string[]) => e[0])));
+    }, used);
+    await teller.reload();
+    await expect(openTab).toHaveAccessibleName(tab);
+  }
 });

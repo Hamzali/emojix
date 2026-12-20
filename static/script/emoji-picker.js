@@ -2,6 +2,7 @@
 // working when htmx replaces .root. The picker markup is in game.gohtml.
 (() => {
   const RECENT_MAX = 24;
+  const RECENT_ENOUGH = 18; // about two rows on a phone; with fewer, open on the smileys
   const RECENT = "Recent";
   const TONES = ["", "🏻", "🏼", "🏽", "🏾", "🏿"];
   const TAB_ICONS = {
@@ -157,7 +158,7 @@
     try {
       await load();
       if (!picker()) return;
-      tab ||= recents().length ? RECENT : groups[0].name;
+      tab ||= recents().length >= RECENT_ENOUGH ? RECENT : groups[0].name;
       draw();
       picker().querySelector(".picker-grid").scrollTop = kept.scrolled ?? 0;
     } catch {

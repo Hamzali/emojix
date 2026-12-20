@@ -143,10 +143,6 @@
     font-size: 0.8rem;
   }
 
-  .player-list .player-status:empty {
-    display: none;
-  }
-
   .player-list .score {
     min-width: 0;
   }
@@ -157,6 +153,22 @@
 
   .player-list .player-nick {
     white-space: nowrap;
+  }
+
+  /* On the corner of the avatar, so that the name fits. */
+  .player-list .player {
+    position: relative;
+  }
+
+  .player-list .teller-badge {
+    position: absolute;
+    bottom: 0;
+    left: 0.1rem;
+    padding: 0.05rem;
+  }
+
+  .player-list .teller-badge::before {
+    font-size: 0.55rem;
   }
 }
 
@@ -262,6 +274,10 @@
     background: transparent;
     border-color: transparent;
   }
+
+  .player .score {
+    grid-column: 3;
+  }
 }
 
 .player.is-me {
@@ -313,17 +329,10 @@
   overflow-wrap: normal;
 }
 
-/* Just the mask on the corner of the avatar, so that the name fits. Screen
-   readers still read the word. */
-.player-list .player {
-  position: relative;
-}
-
+/* Just the mask, to leave room for the name. Screen readers read the word. */
 .teller-badge {
-  position: absolute;
-  bottom: 0;
-  left: 0.1rem;
-  padding: 0.05rem;
+  flex-shrink: 0;
+  padding: 0.1rem 0.2rem;
   border-radius: 999px;
   border: 1.5px solid var(--stroke-black);
   background: var(--ui-blue);
@@ -333,7 +342,7 @@
 
 .teller-badge::before {
   content: "🎭" / "";
-  font-size: 0.55rem;
+  font-size: 0.8rem;
 }
 
 .player-status {
@@ -341,6 +350,10 @@
   text-align: center;
   font-weight: 800;
   color: transparent;
+}
+
+.player-status:empty {
+  display: none;
 }
 
 .player.is-guessed .player-status {

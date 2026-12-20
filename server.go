@@ -286,6 +286,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		LeftPlayers:       gameState.LeftPlayers,
 		EndReason:         gameState.EndReason,
 		AutoPicked:        gameState.AutoPicked,
+		CanSkip:           gameState.CanSkip,
 		IdleWarnAt:        gameState.IdleWarnAt,
 		IdleAt:            gameState.IdleAt,
 		IsTeller:          gameState.IsTeller,

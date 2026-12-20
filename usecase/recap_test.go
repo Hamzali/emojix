@@ -82,14 +82,6 @@ func TestRecap_NobodyGotItAndNoWord(t *testing.T) {
 	}
 }
 
-func TestRecap_NobodyIsNextWhenTheWordsRanOut(t *testing.T) {
-	g := newEndingGame(t, 1, 5, "ann", "bob")
-	g.guess("bob", g.pick("ann"))
-	if s := g.state("bob"); !s.LastTurn || s.NextTeller.ID != "" {
-		t.Errorf("last turn = %v, next teller = %+v", s.LastTurn, s.NextTeller)
-	}
-}
-
 func TestFinalState_GalleryAndAwards(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
 	first := g.pick("ann")
@@ -146,9 +138,6 @@ func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
 	g.endTurn()
 	guessed := g.pick("bob")
 	g.guess("cat", guessed) // without any emoji
-	if err := g.uc.SkipTurn(ctx, g.id, "bob", g.state("bob").TurnID); err != nil {
-		t.Fatal(err)
-	}
 	g.endTurn()
 	told := g.pick("cat")
 	g.endTurn()

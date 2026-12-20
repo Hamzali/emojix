@@ -171,11 +171,10 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 		return state, err
 	}
 	for _, turn := range turns {
-		recap := turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID)
-		if turn.EndReason != "" && len(recap.Solvers) == 0 {
+		if turn.EndReason != "" {
 			continue // cut short before anything was told
 		}
-		state.Gallery = append(state.Gallery, recap)
+		state.Gallery = append(state.Gallery, turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID))
 	}
 	state.Awards = awards(state.Gallery, len(players))
 

@@ -344,7 +344,10 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		// While telling, older lines would pass for guesses of this word.
 		messages = slices.DeleteFunc(messages, func(m model.Message) bool { return m.CreatedAt.Before(latestTurn.StartedAt) })
 		gameState.Messages = chatLines(messages, scores, players, currentUserID)
-		if latestTurn.HintedAt.IsZero() {
+		// As in CutTurn.
+		solved := slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == latestTurn.ID })
+		gameState.CanSkip = latestTurn.EmojiHint == "" && !solved
+		if latestTurn.HintedAt.IsZero() && !solved {
 			gameState.AutoPicked = latestTurn.AutoPicked
 			gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter())
 			gameState.IdleWarnAt = latestTurn.StartedAt.Add(e.idleAfter() * 2 / 3)

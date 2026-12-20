@@ -93,7 +93,7 @@ func (m *MockGameRepository) CountTurnsByTeller(ctx context.Context, gameID stri
 func (m *MockGameRepository) AutoPickWord(ctx context.Context, turnID, wordID string) error {
 	return m.SetTurnWord(ctx, turnID, wordID)
 }
-func (m *MockGameRepository) CutTurn(ctx context.Context, turnID, reason string) (bool, error) {
+func (m *MockGameRepository) CutTurn(ctx context.Context, turnID, reason string, cleared bool) (bool, error) {
 	return false, nil
 }
 func (m *MockGameRepository) SetFreeAvatar(ctx context.Context, userID, avatar string) error {

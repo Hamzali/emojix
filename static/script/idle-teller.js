@@ -2,7 +2,7 @@
 // The note is in game-hint-def.gohtml and goes away with the first emoji.
 // serverNow is in game.gohtml.
 setInterval(() => {
-  const note = document.querySelector(".idle-note");
+  const note = document.querySelector(".idle-note[data-warn]");
   if (!note || serverNow() < Number(note.dataset.warn)) return;
   note.querySelector(".idle-tip").hidden = true;
   note.querySelector(".idle-warning").hidden = false;
