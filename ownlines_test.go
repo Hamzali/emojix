@@ -2,6 +2,7 @@ package emojix
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,7 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 	}
 	guesser.do("POST", guesser.game+"/message", url.Values{"content": {"the end"}, "id": {`"><b>`}})
 
+	var near []string
 	seen := func(s *rtStream) (ids []string) {
 		for {
 			e := s.next("msg")
@@ -59,15 +61,26 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 				}
 				return ids
 			}
+			if regexp.MustCompile(`\bskyfal\b`).MatchString(e.data) {
+				near = append(near, rest[:32])
+				continue
+			}
 			ids = append(ids, rest[:1])
 		}
 	}
-	// The near miss comes twice; the teller's page drops the second by its id.
-	if got := strings.Join(seen(tellerEvents), ""); got != "12335" {
+	if got := strings.Join(seen(tellerEvents), ""); got != "125" {
 		t.Errorf("teller got lines %s", got)
 	}
+	// The near miss comes twice; the teller's page drops the second by its id.
+	if len(near) != 2 || near[0] != near[1] {
+		t.Errorf("teller got near misses %q, want the same one twice", near)
+	}
+	near = nil
 	if got := strings.Join(seen(otherEvents), ""); got != "125" {
 		t.Errorf("other guesser got lines %s", got)
+	}
+	if len(near) != 0 {
+		t.Error("the other guesser got the near miss")
 	}
 	var scores int
 	if err := w.db.QueryRow(`SELECT COUNT(*) FROM game_scores`).Scan(&scores); err != nil || scores != 2 {
@@ -75,22 +88,51 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 	}
 }
 
-// An id belongs to the line it was first used for.
-func TestRealtime_LineIDOfSomeoneElse(t *testing.T) {
+// A used id hides no other line: not from the guessers, not from the teller, and
+// a right answer under it counts.
+func TestRealtime_UsedLineID(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
-	host, friend := w.player(), w.player()
-	friend.join(host.newGame())
-	id := strings.Repeat("a", 32)
-	host.pick(options(host.page())[0])
-	friend.do("POST", friend.game+"/message", url.Values{"content": {"mine"}, "id": {id}})
-	var word string
-	if err := w.db.QueryRow(`SELECT word FROM words JOIN game_turns ON words.id = word_id`).Scan(&word); err != nil {
+	if _, err := w.db.Exec(`UPDATE words SET word = 'Skyfall'`); err != nil {
 		t.Fatal(err)
 	}
-	friend.do("POST", friend.game+"/guess", url.Values{"content": {word}, "id": {id}})
-	var content string
-	var scores int
-	if err := w.db.QueryRow(`SELECT content, (SELECT COUNT(*) FROM game_scores) FROM messages`).Scan(&content, &scores); err != nil || content != "mine" || scores != 0 {
-		t.Errorf("stored %q with %d scores, %v", content, scores, err)
+	teller, guesser, other := w.player(), w.player(), w.player()
+	guesser.join(teller.newGame())
+	other.join(teller.game)
+
+	mine, others := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	post := func(p *rtPlayer, path, text, id string) {
+		t.Helper()
+		if code, _, body := p.do("POST", p.game+path, url.Values{"content": {text}, "id": {id}}); code != 200 {
+			t.Errorf("%s %q: %d %s", path, text, code, body)
+		}
+	}
+	post(guesser, "/message", "Skyfall", mine) // a lucky line before the pick
+	post(other, "/message", "hello", others)
+	teller.pick(options(teller.page())[0])
+	tellerEvents, otherEvents := teller.connect(teller.page()), other.connect(other.page())
+
+	post(guesser, "/guess", "alien", mine)
+	post(guesser, "/guess", "hello", others) // same text, but someone else's
+	post(guesser, "/message", "nice one", others)
+	post(guesser, "/guess", "skyfal", others)
+	post(guesser, "/guess", "Skyfall", mine)
+
+	for name, tc := range map[string]struct {
+		events *rtStream
+		want   []string
+	}{
+		"teller": {tellerEvents, []string{"alien", "hello", "nice one", "skyfal", "got it"}},
+		"other":  {otherEvents, []string{"alien", "hello", "nice one", "got it"}},
+	} {
+		for _, want := range tc.want {
+			e := tc.events.next("msg")
+			if !strings.Contains(e.data, want) || strings.Contains(e.data, mine) || strings.Contains(e.data, others) {
+				t.Errorf("%s got %q, want %q under an id of its own", name, e.data, want)
+			}
+		}
+	}
+	var lines, scores int
+	if err := w.db.QueryRow(`SELECT COUNT(*), (SELECT COUNT(*) FROM game_scores) FROM messages`).Scan(&lines, &scores); err != nil || lines != 6 || scores != 2 {
+		t.Errorf("%d lines, %d scores, %v, want 6 and 2", lines, scores, err)
 	}
 }

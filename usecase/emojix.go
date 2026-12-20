@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"emojix/model"
 	"emojix/repository"
@@ -11,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -559,6 +561,13 @@ const (
 	GuessAsChat
 )
 
+// unstoredLineID is the id of a line only the teller gets. It is the same when
+// the line is sent again, but no other line's id, which would hide it on the page.
+func unstoredLineID(ctx context.Context, turnID, userID, content string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q", []string{model.LineID(ctx), turnID, userID, content}))
+	return hex.EncodeToString(sum[:16])
+}
+
 func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string, content string) (GuessResult, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if err := e.limiter.allow(userID, e.clock.Now()); err != nil {
@@ -612,7 +621,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		result = judgeWrongGuess(content, word)
 		if anyAnswer(word, content, givesAway) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
-				ID: model.LineID(ctx), UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
+				ID: unstoredLineID(ctx, turnID, userID, content), UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
 			return result, nil
 		}
@@ -657,7 +666,11 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		return GuessWrong, ErrAlreadyGuessed
 	}
 	if sentAgain {
-		return GuessWrong, err // the id of some other line
+		// It was a chat line before the word was picked. Now it is the answer.
+		msg, err = gameRepo.SendMessage(model.WithLineID(ctx, ""), gameID, turnID, userID, content)
+		if err != nil {
+			return GuessWrong, err
+		}
 	}
 
 	// Count active non-teller players who already guessed this turn. Teller

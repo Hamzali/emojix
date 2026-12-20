@@ -347,7 +347,18 @@ func (r *sqliteGameRepository) SendMessage(ctx context.Context, gameID string, t
 	if n, err := res.RowsAffected(); err != nil {
 		return model.Message{}, err
 	} else if n == 0 {
-		return model.Message{}, ErrLineStored
+		var sentAgain bool
+		err := r.db.QueryRowContext(ctx,
+			"SELECT game_id = ? AND turn_id = ? AND player_id = ? AND content = ? FROM messages WHERE id = ?",
+			gameID, turnID, userID, content, id,
+		).Scan(&sentAgain)
+		if err != nil {
+			return model.Message{}, err
+		}
+		if sentAgain {
+			return model.Message{}, ErrLineStored
+		}
+		return r.SendMessage(model.WithLineID(ctx, ""), gameID, turnID, userID, content)
 	}
 
 	return model.Message{
