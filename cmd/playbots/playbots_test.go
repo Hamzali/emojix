@@ -273,7 +273,6 @@ func TestBotsNoticeBrokenGames(t *testing.T) {
 			}
 			t.Parallel()
 			cfg := serveGame(t, tc.tamper)
-			cfg.maxLatency = 500 * time.Millisecond
 			err := play(t.Context(), cfg, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("got %v, want it to say %q", err, tc.want)
@@ -300,7 +299,7 @@ func TestBotsStopWhenARuleIsBrokenEarly(t *testing.T) {
 		}
 		return nil
 	})
-	cfg.games, cfg.players, cfg.chaos, cfg.maxLatency = 2, 10, true, 500*time.Millisecond
+	cfg.games, cfg.players, cfg.chaos = 2, 10, true
 	if err := play(t.Context(), cfg, io.Discard); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Errorf("got %v", err)
 	}
