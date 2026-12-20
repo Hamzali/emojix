@@ -25,6 +25,9 @@ type OwnWordsError string
 
 func (e OwnWordsError) Error() string { return string(e) }
 
+// errNotSeparated is for a list typed with just spaces in it.
+const errNotSeparated = OwnWordsError("Put a comma or a new line between your words.")
+
 // InitGameWithWords creates a game that is played with the words in text.
 func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
@@ -70,7 +73,11 @@ func parseOwnWords(text string) ([]string, error) {
 		position++
 		word = withoutListMark(word, position)
 
-		if utf8.RuneCountInString(word) > MaxOwnWordLength {
+		tooLong := utf8.RuneCountInString(word) > MaxOwnWordLength
+		if tooLong && strings.Count(word, " ") >= 4 {
+			return nil, errNotSeparated
+		}
+		if tooLong {
 			return nil, OwnWordsError(fmt.Sprintf("“%s…” is too long. Keep each one to %d characters.", string([]rune(word)[:MaxOwnWordLength/2]), MaxOwnWordLength))
 		}
 		if slices.ContainsFunc(strings.Fields(word), func(part string) bool { return utf8.RuneCountInString(part) > maxUnbroken }) {
@@ -91,6 +98,8 @@ func parseOwnWords(text string) ([]string, error) {
 	}
 	if n := len(words); n == 0 {
 		return nil, OwnWordsError(fmt.Sprintf("Type at least %d words first.", MinOwnWords))
+	} else if position == 1 && strings.Contains(words[0], " ") {
+		return nil, errNotSeparated
 	} else if n < MinOwnWords {
 		return nil, OwnWordsError(fmt.Sprintf("That makes %d different word%s. Add at least %d more.", n, plural(n), MinOwnWords-n))
 	}

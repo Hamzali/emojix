@@ -38,9 +38,13 @@ func (e TooManyWordsError) Error() string {
 }
 
 // checkGuessLength counts words like the page does, ignoring a leading article.
-func checkGuessLength(guess, word string) error {
-	_, want := wordShape(word)
-	if len(withoutArticle(strings.Fields(strings.ToLower(guess)))) > want {
+func checkGuessLength(guess string, word model.Word) error {
+	fits := func(guess, answer string) bool {
+		_, want := wordShape(answer)
+		return len(withoutArticle(strings.Fields(strings.ToLower(guess)))) <= want
+	}
+	if !anyAnswer(word, guess, fits) {
+		_, want := wordShape(word.Word)
 		return TooManyWordsError{want}
 	}
 	return nil

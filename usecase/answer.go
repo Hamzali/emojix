@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"emojix/model"
 	"slices"
 	"strings"
 	"unicode"
@@ -161,6 +162,12 @@ func AnswerMatches(guess, word string) bool {
 		}
 	}
 	return false
+}
+
+// anyAnswer reports whether check, such as AnswerMatches or containsAnswer, holds
+// for text and any name of word.
+func anyAnswer(word model.Word, text string, check func(text, answer string) bool) bool {
+	return slices.ContainsFunc(word.Answers(), func(answer string) bool { return check(text, answer) })
 }
 
 // unspaced reports whether s is in a script that is written without spaces, or

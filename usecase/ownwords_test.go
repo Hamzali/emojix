@@ -69,7 +69,9 @@ func TestOwnWords_SayWhatIsWrong(t *testing.T) {
 		tenWords + ", A":          "Nobody could guess “A”. Use at least 2 letters.",
 		strings.Repeat("ş", 41):   "“" + strings.Repeat("ş", 20) + "…” is too long. Keep each one to 40 characters.",
 		strings.Repeat("ab", 13):  "“" + strings.Repeat("ab", 13) + "” does not fit on a phone. Keep it to 24 letters without a space.",
-		strings.Join(many, "\n"):  "That's more than 200 words. Take some out.",
+		"kedi köpek araba":        "Put a comma or a new line between your words.",
+		"lion, " + strings.Repeat("cat dog ", 10): "Put a comma or a new line between your words.",
+		strings.Join(many, "\n"):                  "That's more than 200 words. Take some out.",
 	} {
 		_, err := g.uc.InitGameWithWords(ctx, "ann", text, 1)
 		if fmt.Sprint(err) != want {

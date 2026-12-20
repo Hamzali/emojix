@@ -495,7 +495,7 @@ func (r *sqliteWordRepository) GetLists(ctx context.Context) ([]model.WordList, 
 }
 
 func (r *sqliteWordRepository) FindByID(ctx context.Context, id string) (model.Word, error) {
-	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, word, hint FROM words WHERE id = ?", id)
+	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, word, hint, alternatives FROM words WHERE id = ?", id)
 
 	err := row.Err()
 
@@ -506,10 +506,12 @@ func (r *sqliteWordRepository) FindByID(ctx context.Context, id string) (model.W
 	}
 
 	var listID sql.NullString
-	err = row.Scan(&word.ID, &listID, &word.Word, &word.Hint)
+	var alternatives string
+	err = row.Scan(&word.ID, &listID, &word.Word, &word.Hint, &alternatives)
 	if err != nil {
 		return word, err
 	}
+	word.Alternatives = splitAlternatives(alternatives)
 	word.ListID = listID.String
 
 	return word, nil

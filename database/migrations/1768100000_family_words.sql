@@ -4,6 +4,9 @@ ALTER TABLE word_lists ADD COLUMN position INT NOT NULL DEFAULT 100;
 ALTER TABLE word_lists ADD COLUMN mix_id TEXT REFERENCES word_lists(id);
 ALTER TABLE word_lists ADD COLUMN private INT NOT NULL DEFAULT 0;
 
+-- Other names that are right answers too, split by "|".
+ALTER TABLE words ADD COLUMN alternatives TEXT NOT NULL DEFAULT '';
+
 -- Retired words are not offered any more, but old turns still point at them.
 -- These four held back normal chat while they were being guessed.
 ALTER TABLE words ADD COLUMN retired INT NOT NULL DEFAULT 0;

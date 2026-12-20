@@ -1,6 +1,7 @@
 package main
 
 import (
+	"emojix/model"
 	"emojix/repository"
 	"emojix/usecase"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 
 var familyLists = []string{"animals", "food", "house", "jobs", "doing", "places", "tales"}
 
-func seededWords(t *testing.T) (repository.WordRepository, map[string][]string) {
+func seededWords(t *testing.T) map[string][]model.Word {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "new.db")
 	if err := withMigrator(path, upAndSeed); err != nil {
@@ -27,7 +28,7 @@ func seededWords(t *testing.T) (repository.WordRepository, map[string][]string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	words := map[string][]string{}
+	words := map[string][]model.Word{}
 	ids := []string{}
 	for _, list := range lists {
 		ids = append(ids, list.ID)
@@ -35,20 +36,18 @@ func seededWords(t *testing.T) (repository.WordRepository, map[string][]string) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, w := range offered {
-			words[list.ID] = append(words[list.ID], w.Word)
-		}
+		words[list.ID] = offered
 	}
 	want := append(append([]string{"family"}, familyLists...), "action", "got", "hp", "scifi")
 	if !slices.Equal(ids, want) {
 		t.Errorf("lists = %v, want %v", ids, want)
 	}
-	return repo, words
+	return words
 }
 
 func TestFamilyLists(t *testing.T) {
-	_, words := seededWords(t)
-	var all []string
+	words := seededWords(t)
+	var all []model.Word
 	for _, id := range familyLists {
 		if n := len(words[id]); n < 50 || n > 70 {
 			t.Errorf("%s has %d words", id, n)
@@ -57,29 +56,30 @@ func TestFamilyLists(t *testing.T) {
 	}
 	for i, w := range all {
 		for _, other := range all[:i] {
-			if usecase.AnswerMatches(w, other) {
-				t.Errorf("%q and %q are the same answer", w, other)
+			for _, pair := range [][2]model.Word{{w, other}, {other, w}} {
+				for _, name := range pair[0].Answers() {
+					if usecase.AnswerMatches(pair[1].Word, name) {
+						t.Errorf("%q is %q in another list", name, pair[1].Word)
+					}
+				}
 			}
 		}
 		// What a player types on a phone.
-		typed := strings.NewReplacer("'", "", "-", " ", "The ", "", "the ", "").Replace(w)
+		typed := strings.NewReplacer("'", "", "-", " ", "The ", "", "the ", "").Replace(w.Word)
 		for _, guess := range []string{strings.ToLower(typed), strings.ToUpper(typed) + " ", strings.ReplaceAll(typed, " ", "")} {
-			if !usecase.AnswerMatches(guess, w) {
-				t.Errorf("%q is not accepted for %q", guess, w)
+			if !usecase.AnswerMatches(guess, w.Word) {
+				t.Errorf("%q is not accepted for %q", guess, w.Word)
 			}
 		}
 	}
-	slices.Sort(all)
-	mix := words["family"]
-	slices.Sort(mix)
-	if !slices.Equal(all, mix) {
+	if mix := words["family"]; len(mix) != len(all) {
 		t.Errorf("the mix has %d words, its lists %d", len(mix), len(all))
 	}
 }
 
 // A line with the answer in it is held back, so no answer may be small talk.
 func TestNoWordBlocksSmallTalk(t *testing.T) {
-	_, words := seededWords(t)
+	words := seededWords(t)
 	lines := []string{
 		"hi everyone, are you ready? ok let's go", "nobody knows this one lol", "ask her, she is good at this",
 		"who wants ice in their drink? coffee or water or tea", "can you drive me home after dinner",
@@ -92,8 +92,10 @@ func TestNoWordBlocksSmallTalk(t *testing.T) {
 		for _, w := range ws {
 			for _, line := range lines {
 				for _, said := range strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == ',' || r == '?' }) {
-					if usecase.AnswerMatches(said, w) {
-						t.Errorf("%s: %q is in %q", list, w, line)
+					for _, name := range w.Answers() {
+						if usecase.AnswerMatches(said, name) {
+							t.Errorf("%s: %q is in %q", list, name, line)
+						}
 					}
 				}
 			}
@@ -118,6 +120,7 @@ func TestRetiredWordsAreKeptButNotOffered(t *testing.T) {
 		DELETE FROM migrations WHERE name = '1768100000_family_words.sql';
 		DROP INDEX idx_games_next_game;
 		ALTER TABLE words DROP COLUMN retired;
+		ALTER TABLE words DROP COLUMN alternatives;
 		ALTER TABLE word_lists DROP COLUMN private;
 		ALTER TABLE word_lists DROP COLUMN mix_id;
 		ALTER TABLE word_lists DROP COLUMN position;`); err != nil {

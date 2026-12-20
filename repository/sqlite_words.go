@@ -4,6 +4,7 @@ import (
 	"context"
 	"emojix/model"
 	"fmt"
+	"strings"
 )
 
 func (r *sqliteWordRepository) GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error) {
@@ -18,7 +19,7 @@ func (r *sqliteWordRepository) GetWordsToOffer(ctx context.Context, listID, game
 		  WHERE game_id IN (SELECT id FROM series) AND word_id IS NOT NULL
 		  GROUP BY word_id
 		)
-		SELECT w.id, w.list_id, w.word, w.hint
+		SELECT w.id, w.list_id, w.word, w.hint, w.alternatives
 		FROM words w
 		LEFT JOIN played ON played.word_id = w.id
 		WHERE w.retired = 0
@@ -32,12 +33,18 @@ func (r *sqliteWordRepository) GetWordsToOffer(ctx context.Context, listID, game
 	words := []model.Word{}
 	for rows.Next() {
 		var word model.Word
-		if err := rows.Scan(&word.ID, &word.ListID, &word.Word, &word.Hint); err != nil {
+		var alternatives string
+		if err := rows.Scan(&word.ID, &word.ListID, &word.Word, &word.Hint, &alternatives); err != nil {
 			return nil, err
 		}
+		word.Alternatives = splitAlternatives(alternatives)
 		words = append(words, word)
 	}
 	return words, rows.Err()
+}
+
+func splitAlternatives(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == '|' })
 }
 
 func (r *sqliteWordRepository) CreatePrivateList(ctx context.Context, words []string) (string, error) {

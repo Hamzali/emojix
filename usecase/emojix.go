@@ -552,7 +552,6 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if err != nil {
 		return false, err
 	}
-	gameWord := word.Word
 
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
@@ -566,14 +565,14 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		return false, err
 	}
 
-	guessedWord := AnswerMatches(content, gameWord)
+	guessedWord := anyAnswer(word, content, AnswerMatches)
 	if !guessedWord {
-		if err := checkGuessLength(content, gameWord); err != nil {
+		if err := checkGuessLength(content, word); err != nil {
 			return false, err
 		}
 		// Wrong guesses are shown to everyone. One that still holds the answer
 		// ("matrix reloaded" for "The Matrix") is kept back, as in Message.
-		if containsAnswer(content, gameWord) {
+		if anyAnswer(word, content, containsAnswer) {
 			return false, nil
 		}
 	}
@@ -800,7 +799,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		if err != nil {
 			return err
 		}
-		if containsAnswer(content, word.Word) {
+		if anyAnswer(word, content, containsAnswer) {
 			scores, err := e.gameRepo.GetScores(ctx, gameID)
 			if err != nil {
 				return err
