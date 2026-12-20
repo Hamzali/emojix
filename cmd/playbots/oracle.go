@@ -44,6 +44,8 @@ type message struct {
 	created                time.Time
 }
 
+type reaction struct{ turn, player string }
+
 type score struct {
 	message, turn, player string
 	points                int
@@ -58,6 +60,7 @@ type truth struct {
 	players    []player // in the order they joined
 	turns      []turn
 	messages   []message
+	reactions  []reaction
 	scores     []score
 	words      []string        // IDs of what can be played
 	played     map[string]bool // IDs of the words of the games this one is a rematch of
@@ -162,6 +165,12 @@ func (o *oracle) read(id string) (*truth, error) {
 		err := rows.Scan(&m.id, &m.turn, &m.player, &m.text, &created)
 		m.created = storedTime(created)
 		t.messages = append(t.messages, m)
+		return err
+	}, id)
+	each(`SELECT turn_id, player_id FROM reactions WHERE turn_id IN (SELECT id FROM game_turns WHERE game_id = ?)`, func(rows *sql.Rows) error {
+		var re reaction
+		err := rows.Scan(&re.turn, &re.player)
+		t.reactions = append(t.reactions, re)
 		return err
 	}, id)
 	each(`SELECT message_id, turn_id, player_id, score, created_at FROM game_scores WHERE game_id = ? ORDER BY created_at, rowid`, func(rows *sql.Rows) error {

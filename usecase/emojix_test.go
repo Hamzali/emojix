@@ -1104,10 +1104,11 @@ func TestGuess(t *testing.T) {
 		if result != usecase.GuessCorrect {
 			t.Errorf("result = %v, want a correct guess", result)
 		}
-		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up.
+		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up,
+		// + 3 for the first one.
 		// Teller gets a flat bonus per correct guess.
-		if scoresByPlayer[userID] != 15 {
-			t.Errorf("guesser points: got %d, want 15", scoresByPlayer[userID])
+		if scoresByPlayer[userID] != 18 {
+			t.Errorf("guesser points: got %d, want 18", scoresByPlayer[userID])
 		}
 		if scoresByPlayer["teller-other"] != 5 {
 			t.Errorf("teller points: got %d, want 5", scoresByPlayer["teller-other"])

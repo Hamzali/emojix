@@ -24,7 +24,10 @@ func guessPoints(left, turn time.Duration) int {
 	return points
 }
 
-const pointsForTeller = 5
+const (
+	pointsForTeller = 5
+	pointsForFirst  = 3 // on top, for the first right guess of a turn
+)
 
 // When things happen in a turn, in percent of its length. The length itself is
 // read from the page, so it may differ from game to game.
@@ -85,7 +88,7 @@ func checkRules(t *truth, turnTime time.Duration) error {
 	for _, m := range t.messages {
 		messages[m.id] = m
 	}
-	guessers, rewards := map[string]bool{}, map[string]int{}
+	guessers, rewards, solved := map[string]bool{}, map[string]int{}, map[string]bool{}
 	for _, s := range t.scores {
 		m, u := messages[s.message], turns[s.turn]
 		who, _ := t.player(s.player)
@@ -116,6 +119,11 @@ func checkRules(t *truth, turnTime time.Duration) error {
 			// The server took the time somewhere between storing the two rows.
 			most := guessPoints(u.started.Add(turnTime).Sub(m.created), turnTime)
 			least := guessPoints(u.started.Add(turnTime).Sub(s.created), turnTime)
+			if !solved[s.turn] { // scores come in the order they were stored
+				most += pointsForFirst
+				least += pointsForFirst
+			}
+			solved[s.turn] = true
 			if s.points < least || s.points > most {
 				return fmt.Errorf("%s got %d points for guessing after %v of %v, expected %d", who.name, s.points, m.created.Sub(u.started), turnTime, most)
 			}
@@ -124,6 +132,13 @@ func checkRules(t *truth, turnTime time.Duration) error {
 	for _, s := range t.scores {
 		if s.player == messages[s.message].player && rewards[s.message] != 1 {
 			return fmt.Errorf("the teller of %q was rewarded %d times for one right guess", turns[s.turn].word, rewards[s.message])
+		}
+	}
+
+	for _, re := range t.reactions {
+		if u := turns[re.turn]; u.wordID == "" || u.endReason != "" || u.teller == re.player {
+			who, _ := t.player(re.player)
+			return fmt.Errorf("a reaction of %s to turn %+v was counted", who.name, u)
 		}
 	}
 

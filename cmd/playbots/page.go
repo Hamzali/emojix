@@ -179,11 +179,13 @@ type screen struct {
 	start    *form // waiting room
 	skip     *form // gives up the turn, until the first emoji
 	again    *form
-	next     string // link to the rematch
-	say      string // where to post what is typed
-	guessing bool   // and whether that is a guess
-	hintURL  string // where the teller posts emojis
-	mask     string // the word with "*" for hidden letters
+	react    *form   // to the story of the turn, for who knows the word
+	recap    []place // the totals after a turn
+	next     string  // link to the rematch
+	say      string  // where to post what is typed
+	guessing bool    // and whether that is a guess
+	hintURL  string  // where the teller posts emojis
+	mask     string  // the word with "*" for hidden letters
 }
 
 func readScreen(root *node, gameID string) (screen, error) {
@@ -213,6 +215,8 @@ func readScreen(root *node, gameID string) (screen, error) {
 			s.picks = append(s.picks, f)
 		case "/game/" + gameID + "/skip":
 			s.skip = f
+		case "/game/" + gameID + "/react":
+			s.react = f
 		case "/game/" + gameID + "/again":
 			s.again = f
 		case "/game/" + gameID + "/guess", "/game/" + gameID + "/message":
@@ -231,6 +235,10 @@ func readScreen(root *node, gameID string) (screen, error) {
 	s.hints = readHints(board)
 	s.mask = readMask(board)
 	s.places = readLeaderboard(board)
+	for _, n := range board.class("recap-player") {
+		score, _ := strconv.Atoi(first(n.class("recap-total")).content())
+		s.recap = append(s.recap, place{name: first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(), score: score})
+	}
 
 	switch {
 	case board.has("is-over"):
@@ -250,12 +258,12 @@ func readScreen(root *node, gameID string) (screen, error) {
 				s.next = link
 			}
 		}
-	case board.has("is-between"):
-		s.phase = phaseEnded
 	case len(board.class("hint-board")) > 0:
 		s.phase = phasePlaying
-	case len(board.class("turn-timer")) > 0:
+	case len(board.class("turn-timer")) > 0: // perhaps with the recap of the turn before
 		s.phase = phasePicking
+	case board.has("is-between"):
+		s.phase = phaseEnded
 	default:
 		s.phase = phaseWaiting
 	}

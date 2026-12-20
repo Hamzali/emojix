@@ -28,7 +28,11 @@ func (b *bot) checkLeak(where, body string, s screen, t *truth) {
 			b.r.fail(b, "%s uncovers %q, another player got %q: everyone should get the same letters", where, s.mask, other)
 		}
 	}
-	if slices.ContainsFunc(t.turns[:len(t.turns)-1], func(old turn) bool { return old.wordID == t.latest().wordID }) {
+	ids := []string{t.latest().wordID}
+	if ids[0] == "" {
+		ids = t.latest().optionIDs
+	}
+	if slices.ContainsFunc(t.turns[:len(t.turns)-1], func(old turn) bool { return old.wordID != "" && slices.Contains(ids, old.wordID) }) {
 		return // the word came around again, so the older chat may well have it
 	}
 	all := plain(body)

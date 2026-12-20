@@ -661,6 +661,7 @@
   margin: 0;
   font-size: clamp(1.6rem, 6vw, 2.6rem);
   text-align: center;
+  text-transform: none; /* names as they are written, which also takes less room */
   overflow-wrap: anywhere;
 }
 

@@ -35,6 +35,7 @@ var userErrors = []struct {
 	{usecase.ErrTooLateToSkip, http.StatusConflict, "Too late to skip: the others are guessing already."},
 	{usecase.ErrAlreadyPicked, http.StatusConflict, "The word is already picked."},
 	{usecase.ErrPickFirst, http.StatusConflict, "Pick a word first."},
+	{usecase.ErrGuessFirst, http.StatusConflict, "Guess the word first."},
 	{usecase.ErrTurnNotStarted, http.StatusConflict, "The turn hasn't started yet."},
 	{usecase.ErrTurnOver, http.StatusConflict, "This turn is over."},
 	{usecase.ErrAlreadyGuessed, http.StatusConflict, "You already got it."},

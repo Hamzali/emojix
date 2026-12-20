@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"emojix/usecase"
 )
 
 // This file is what a person does with the page in front of them.
@@ -41,6 +43,8 @@ func (b *bot) act(p *page) {
 				b.say(p, "zy "+b.letters(8))
 			}
 		})
+	case p.phase == phaseEnded && p.react != nil:
+		once("react after "+p.react.values.Get("turn-id"), func() { b.reactAlong(p) })
 	case p.phase == phasePlaying && p.hintURL != "":
 		once("tell "+p.turnID, func() { b.tell(p.turnID) })
 	case p.phase == phasePlaying && p.say != "":
@@ -48,6 +52,9 @@ func (b *bot) act(p *page) {
 			once("guess "+p.turnID, func() { b.guessAlong(p.turnID) })
 		}
 		once("chat "+p.turnID, func() { b.chatAlong(p.turnID) })
+		if p.react != nil {
+			once("react "+p.turnID, func() { b.reactAlong(p) })
+		}
 	}
 }
 
@@ -143,6 +150,12 @@ func (b *bot) tell(turnID string) {
 		if p == nil {
 			continue
 		}
+		if b.chance(0.1) {
+			b.reactTooEarly(p.gameID, turnID, http.StatusForbidden, func(t *truth) bool {
+				turnTime, _ := b.r.times()
+				return t.latest().id == turnID && t.canTell(b.userID, turnTime)
+			})
+		}
 		path, values := p.hintURL, url.Values{"emoji": {b.r.emojis[b.upTo(len(b.r.emojis)-1)]}}
 		if b.chance(0.1) {
 			path, values = path+"/undo", url.Values{}
@@ -154,6 +167,50 @@ func (b *bot) tell(turnID string) {
 			taps.Go(func() { b.hint(p, path, values) })
 		}
 		taps.Wait()
+	}
+}
+
+// reactAlong taps a reaction now and then, sometimes a few.
+func (b *bot) reactAlong(p *page) {
+	if !b.chance(0.5) {
+		return
+	}
+	for range 1 + b.upTo(2) {
+		if !b.think() || !b.isOn(p) {
+			return
+		}
+		if got, err := b.react(p.gameID, p.react.values.Get("turn-id")); err != nil {
+			return
+		} else if t, err := b.r.truth(p.gameID); err != nil {
+			return
+		} else if me, _ := t.player(b.userID); me.active && got.status != http.StatusNoContent && got.status != http.StatusTooManyRequests {
+			b.r.fail(b, "a reaction was refused with %d: %s", got.status, strings.TrimSpace(got.body))
+		}
+		b.r.count("reactions")
+	}
+}
+
+func (b *bot) react(gameID, turnID string) (reply, error) {
+	emoji := usecase.Reactions[b.upTo(len(usecase.Reactions)-1)].Emoji
+	return b.request("reaction", "/game/"+gameID+"/react", url.Values{"turn-id": {turnID}, "emoji": {emoji}}, true)
+}
+
+// reactTooEarly tries to react without being allowed to, which the page does
+// not offer: a guesser does not know the word yet, a teller has told it.
+func (b *bot) reactTooEarly(gameID, turnID string, want int, may func(t *truth) bool) {
+	before, err := b.r.truth(gameID)
+	if err != nil {
+		return
+	}
+	got, err := b.react(gameID, turnID)
+	if err != nil {
+		return
+	}
+	if after, err := b.r.truth(gameID); err == nil && may(before) && may(after) {
+		b.r.count("reactions that are not allowed")
+		if got.status != want {
+			b.r.fail(b, "a reaction that is not allowed was answered with %d, expected %d", got.status, want)
+		}
 	}
 }
 
@@ -214,6 +271,11 @@ func (b *bot) guessAlong(turnID string) {
 			b.guessLate(turnID)
 			return
 		case p == nil || !p.guessing:
+		case b.chance(0.1):
+			b.reactTooEarly(p.gameID, turnID, http.StatusConflict, func(t *truth) bool {
+				turnTime, _ := b.r.times()
+				return t.canGuess(turnID, b.userID, turnTime)
+			})
 		case wrong > 0:
 			if b.chance(0.3) {
 				b.guessClose(p, turnID)

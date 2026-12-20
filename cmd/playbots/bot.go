@@ -270,6 +270,10 @@ func (b *bot) load(path string, form url.Values, htmx bool) (p *page, elsewhere 
 	b.checkLeak("the page", got.body, s, after)
 	if landed == gameID {
 		b.checkPlaces(s.phase == phaseFinished, s.places, before, after)
+		if len(s.recap) > 0 {
+			b.r.count("recaps checked")
+			b.checkPlaces(false, s.recap, before, after)
+		}
 	}
 	return p, "", nil
 }
@@ -411,6 +415,13 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 				}
 			}
 		}
+	case "reaction":
+		b.r.count("reactions shown")
+		// Read after it arrived: who can guess now could not know the word then.
+		if turnTime, _ := b.r.times(); t.canGuess(t.latest().id, b.userID, turnTime) {
+			b.r.fail(b, "got a reaction while still guessing")
+		}
+		b.checkLeak("a reaction", data, screen{}, t)
 	case "wordpicked":
 		happened = t.latest().started
 	case "newturn":

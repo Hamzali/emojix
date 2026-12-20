@@ -70,6 +70,12 @@ func (m *MockGameRepository) GetLatestTurn(ctx context.Context, id string) (mode
 	}
 	return m.GetLatestTurnMock(ctx, id)
 }
+func (m *MockGameRepository) AddReaction(ctx context.Context, turnID, playerID string) error {
+	return nil
+}
+func (m *MockGameRepository) CountReactions(ctx context.Context, gameID string) (map[string]int, error) {
+	return nil, nil
+}
 func (m *MockGameRepository) GetPlayedTurns(ctx context.Context, id string) ([]model.PlayedTurn, error) {
 	return nil, nil
 }

@@ -65,7 +65,7 @@ func goodGame() *truth {
 		},
 		messages: []message{{id: "m", turn: "1", player: "b", text: "matrix", created: at(6)}},
 		scores: []score{
-			{message: "m", turn: "1", player: "b", points: 10, created: at(6)}, // half the time left
+			{message: "m", turn: "1", player: "b", points: 13, created: at(6)}, // half the time left, and the first
 			{message: "m", turn: "1", player: "a", points: 5, created: at(6)},
 		},
 	}
@@ -79,7 +79,21 @@ func TestCheckRules(t *testing.T) {
 	if err := checkFullGame(goodGame()); err != nil {
 		t.Fatalf("a good game: %v", err)
 	}
+	two := func(g *truth, points int) {
+		g.players = append(g.players, player{id: "c", name: "Cy", active: true, missed: 1})
+		g.messages = append(g.messages, message{id: "n", turn: "1", player: "c", text: "matrix", created: g.messages[0].created})
+		g.scores = append(g.scores, score{message: "n", turn: "1", player: "c", points: points, created: g.scores[0].created},
+			score{message: "n", turn: "1", player: "a", points: 5, created: g.scores[0].created})
+	}
+	g := goodGame()
+	two(g, 10)
+	if err := checkRules(g, turnTime); err != nil {
+		t.Fatalf("two guessers: %v", err)
+	}
 	for name, spoil := range map[string]func(*truth){
+		"both were first":        func(g *truth) { two(g, 13) },
+		"nothing for the first":  func(g *truth) { g.scores[0].points = 10 },
+		"teller loves own story": func(g *truth) { g.reactions = []reaction{{"1", "a"}} },
 		"too many points":        func(g *truth) { g.scores[0].points++ },
 		"too few points":         func(g *truth) { g.scores[0].points-- },
 		"teller got nothing":     func(g *truth) { g.scores = g.scores[:1] },
