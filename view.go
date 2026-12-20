@@ -5,6 +5,7 @@ import (
 	"emojix/model"
 	"html/template"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -66,6 +67,13 @@ func (p GamePageViewParam) LastMessageID() string {
 		return ""
 	}
 	return p.Messages[len(p.Messages)-1].ID
+}
+
+// NewestFirst is the chat as it is shown: the latest line right under the box.
+func (p GamePageViewParam) NewestFirst() []model.GameStateMessage {
+	lines := slices.Clone(p.Messages)
+	slices.Reverse(lines)
+	return lines
 }
 
 type GameWordViewParam struct {

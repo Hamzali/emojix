@@ -1048,12 +1048,12 @@ func TestGuess(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
-		correct, err := uc.Guess(context.Background(), gameID, userID, "nope")
+		result, err := uc.Guess(context.Background(), gameID, userID, "nope")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if correct {
-			t.Error("expected correct=false on wrong guess")
+		if result != usecase.GuessWrong {
+			t.Errorf("result = %v, want a wrong guess", result)
 		}
 		if !uow.CommitCalled {
 			t.Error("expected Commit to be called once on wrong guess")
@@ -1096,12 +1096,12 @@ func TestGuess(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, _ := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
-		correct, err := uc.Guess(context.Background(), gameID, userID, theWord)
+		result, err := uc.Guess(context.Background(), gameID, userID, theWord)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !correct {
-			t.Error("expected correct=true")
+		if result != usecase.GuessCorrect {
+			t.Errorf("result = %v, want a correct guess", result)
 		}
 		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up.
 		// Teller gets a flat bonus per correct guess.
