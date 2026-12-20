@@ -490,9 +490,16 @@
     font-size: clamp(0.85rem, 5vw, 1.25rem);
   }
 
-  .word .letter.is-blank {
+  .word .letter.is-blank,
+  .is-guessing .word .letter {
     min-width: 0;
     width: 1.55rem;
+  }
+
+  /* From four words on, narrower: the box below has to stay in view. */
+  .is-guessing:has(.word:nth-of-type(7)) .word .letter {
+    width: 1.1rem;
+    height: 1.8rem;
   }
 }
 
@@ -501,41 +508,15 @@
   min-width: 1.4rem;
 }
 
+/* Letters given away as time runs out. */
+.word-display.is-guessing .letter:not(.is-blank, .is-space) {
+  color: var(--ui-blue);
+}
+
 .letter.is-space {
   width: 0.75rem;
   min-width: 0.75rem;
   border: 0;
-}
-
-.guess-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: stretch;
-  width: min(100%, 26rem);
-}
-
-.guess-field {
-  display: contents;
-}
-
-.guess-form input[type="text"] {
-  min-width: 0;
-  flex: 1;
-  min-width: 0;
-  min-height: 2.6rem;
-}
-
-.guess-form button {
-  white-space: nowrap;
-}
-
-.chat-compose {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-height: 0;
 }
 
 .guess-flash {
@@ -546,6 +527,24 @@
   font-weight: 800;
   font-size: 0.85rem;
   color: var(--ui-red);
+}
+
+/* Right above the box, over the stage: below it the phone's keyboard would cover
+   the answer, and in between the box would jump while typing. */
+.say-form .guess-flash {
+  position: absolute;
+  inset: auto 0 calc(100% + 0.4rem);
+  z-index: 1;
+  padding: 0.3rem 0.5rem;
+  border: 2px solid var(--stroke-black);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.say-form .guess-flash.is-close {
+  font-size: 1.05rem;
+  color: var(--text-primary);
+  background: var(--ui-yellow);
 }
 
 .pick-prompt,
@@ -719,15 +718,15 @@
   }
 }
 
-.messages:empty::after {
-  content: "No messages yet. Say hi.";
-  display: grid;
-  place-items: center;
-  height: 100%;
-  min-height: 4rem;
-  color: var(--text-muted);
+.root:not(.is-telling) .messages:not(:has(.msg)) {
+  display: none;
+}
+
+/* Keeps its place, so that the picker does not move when the first guess comes. */
+.is-telling .messages:not(:has(.msg))::after {
+  content: "Guesses show up here";
   font-size: 0.85rem;
-  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .msg {
@@ -747,10 +746,6 @@
   color: var(--ui-blue);
 }
 
-.msg-name ~ * {
-  white-space: pre-line; /* Shift+Enter */
-}
-
 .msg strong {
   color: var(--ui-orange);
   font-weight: 800;
@@ -766,25 +761,36 @@
   opacity: 0.75;
 }
 
-.chat-form {
+.msg-close {
+  margin-right: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 800;
+  background: var(--ui-yellow);
+}
+
+.chat:has(.say-form) {
+  overflow: visible; /* for the flash */
+}
+
+.say-form {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: stretch;
   flex-shrink: 0;
-  padding-top: var(--space-1);
-  border-top: 2px solid color-mix(in srgb, var(--stroke-black) 18%, transparent);
 }
 
-.chat-form textarea {
+.say-form input {
   flex: 1;
-  resize: none;
-  min-height: 2.5rem;
-  field-sizing: content;
-  max-height: 5rem;
+  min-width: 0;
+  min-height: 2.6rem;
 }
 
-.chat-form button {
+.say-form button {
   white-space: nowrap;
 }
 
@@ -938,24 +944,34 @@
     height: 1.7rem;
   }
 
+  /* Two lines of guesses, newest first, above the picker: the on-screen keyboard
+     never covers them, and the picker does not move when the first one comes. */
   .is-telling .messages {
+    order: -1;
     flex: 0 0 auto;
+    display: block;
+    height: 2.5rem;
     min-height: 0;
-    height: 2.9rem;
+    overflow: hidden auto;
   }
 
-  .is-telling .messages:not(:has(.msg)) {
-    display: none;
+  .is-telling .msg {
+    padding: 0;
+    overflow: hidden;
+    font-size: 0.85rem;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* The on-screen keyboard covers half the page: give results the room. */
-  .is-telling:has(.picker-search:focus) :is(.rail, .messages) {
+  .is-telling:has(.picker-search:focus) .rail {
     display: none;
   }
 }
 
 @media screen and (width < 64rem) and (height < 50rem) {
-  .is-telling :is(.actions, .round-progress, .word-meta, .messages) {
+  .is-telling :is(.actions, .round-progress, .word-meta) {
     display: none;
   }
 }

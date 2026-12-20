@@ -48,6 +48,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("GET /game/{id}", e.Game)
 	mux.HandleFunc("GET /game/{id}/leaderboard", e.Leaderboard)
 	mux.HandleFunc("GET /game/{id}/word", e.GameWord)
+	mux.HandleFunc("POST /game/{id}/start", e.StartGame)
 	mux.HandleFunc("POST /game/{id}/message", e.Message)
 	mux.HandleFunc("POST /game/{id}/guess", e.Guess)
 	mux.HandleFunc("POST /game/{id}/pick", e.PickWord)
@@ -269,6 +270,8 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		TurnStartedAt:     gameState.TurnStartedAt,
 		TurnDuration:      gameState.TurnDuration,
 		AwaitingPick:      gameState.AwaitingPick,
+		WaitingRoom:       gameState.WaitingRoom,
+		CanStart:          gameState.CanStart,
 		WaitingForPlayers: gameState.WaitingForPlayers,
 		LeftPlayers:       gameState.LeftPlayers,
 		IsTeller:          gameState.IsTeller,
@@ -287,6 +290,9 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Spectator:         gameState.Spectator,
 		NextGameID:        gameState.NextGameID,
 		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
+	}
+	if pageData.WaitingRoom {
+		pageData.Invite = newInvite(r, gameID)
 	}
 	err = e.view.renderGamePage(w, pageData)
 	if err != nil {
@@ -370,7 +376,7 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	content := r.PostForm.Get("content")
 
 	// process message
-	correct, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
+	result, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to process guess")
 		return
@@ -378,13 +384,22 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 
 	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
-	if correct {
+	msg.Content = content
+	switch result {
+	case usecase.GuessCorrect:
 		w.Header().Set("Hx-Trigger", "guessed")
 		msg.Content = usecase.GotItMessage(msg.Nickname)
 		msg.IsSystem = true
-	} else {
+	case usecase.GuessClose:
+		w.Header().Set("Hx-Trigger", "closeguess")
+		msg.IsGuess, msg.IsClose = true, true
+	case usecase.GuessWordy:
+		w.Header().Set("Hx-Trigger", "wordyguess")
+		msg.IsGuess, msg.IsClose = true, true
+	case usecase.GuessAsChat:
+		w.Header().Set("Hx-Trigger", "notaguess")
+	default:
 		w.Header().Set("Hx-Trigger", "wrongguess")
-		msg.Content = content
 		msg.IsGuess = true
 	}
 	err = e.view.renderGameMsg(w, msg)
@@ -537,6 +552,7 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 				Nickname: msgNotif.Nickname,
 				Content:  msgNotif.Content,
 				IsSystem: msgNotif.IsSystem,
+				IsClose:  msgNotif.IsClose,
 			}
 			e.signMessage(r, gameID, msgNotif.UserID, &msg)
 			return sendGameMsg(msg)

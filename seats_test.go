@@ -50,6 +50,16 @@ func (h releaseHook) SetPlayerState(ctx context.Context, gameID, player string, 
 
 func newSeatGame(t *testing.T, players int) *seatGame {
 	t.Helper()
+	g := newWaitingGame(t, players)
+	if players > 1 {
+		g.start(g.players[0])
+	}
+	return g
+}
+
+// newWaitingGame is a seatGame that nobody started yet.
+func newWaitingGame(t *testing.T, players int) *seatGame {
+	t.Helper()
 	db, err := repository.InitSqliteDB(filepath.Join(t.TempDir(), "seats.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -195,8 +205,8 @@ func (g *seatGame) pick() {
 
 func (g *seatGame) guess(player string) {
 	g.t.Helper()
-	if ok, err := g.uc.Guess(context.Background(), g.id, player, g.state(g.players[0]).Word); !ok || err != nil {
-		g.t.Fatalf("guess = %v, %v", ok, err)
+	if result, err := g.uc.Guess(context.Background(), g.id, player, g.state(g.players[0]).Word); result != usecase.GuessCorrect || err != nil {
+		g.t.Fatalf("guess = %v, %v", result, err)
 	}
 }
 
@@ -396,8 +406,8 @@ func TestAbortedRequestsStillTakeEffect(t *testing.T) {
 	if err := g.uc.Message(aborted, g.id, g.players[1], "hello"); err != nil {
 		t.Errorf("message: %v", err)
 	}
-	if ok, err := g.uc.Guess(aborted, g.id, g.players[1], g.state(g.players[0]).Word); !ok || err != nil {
-		t.Errorf("guess = %v, %v", ok, err)
+	if result, err := g.uc.Guess(aborted, g.id, g.players[1], g.state(g.players[0]).Word); result != usecase.GuessCorrect || err != nil {
+		t.Errorf("guess = %v, %v", result, err)
 	}
 	u, err := g.uc.InitUser(context.Background())
 	if err != nil {

@@ -78,6 +78,9 @@ start() {
       game=$(cli "$session" --raw eval "location.href" | tr -d '"')
     fi
   done
+  if [ "$players" -gt 1 ]; then
+    cli "emojix-$port-p1" click "getByRole('button', { name: 'Start game' })" >/dev/null
+  fi
   ours "$(cat "$state/pid")" || { echo "stopped while starting" >&2; exit 1; }
   trap - EXIT INT TERM HUP
 
@@ -93,7 +96,7 @@ To play, run these from the same folder (the first player tells first):
   s=emojix-$port-p1
   playwright-cli -s=\$s snapshot                              # what the player sees, with element refs
   playwright-cli -s=\$s click "form[action\$='/pick'] button >> nth=0"
-  playwright-cli -s=emojix-$port-p2 fill "#guess-input" "cat" --submit
+  playwright-cli -s=emojix-$port-p2 fill "#say-input" "cat" --submit
   playwright-cli -s=\$s screenshot
   playwright-cli -s=\$s resize 390 844                        # phone size
   ./play.sh stop

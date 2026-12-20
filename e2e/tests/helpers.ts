@@ -3,11 +3,17 @@ import { expect, test as base, type BrowserContext, type BrowserContextOptions, 
 
 // The word buttons only the teller sees. Matched by form target, not copy.
 export const wordOptions = (page: Page): Locator => page.locator('form[action$="/pick"] button');
+// One box: it is labelled for guesses while there is something to guess.
 export const guessInput = (page: Page): Locator => page.getByLabel('Your guess');
 export const chatInput = (page: Page): Locator => page.getByRole('textbox', { name: 'Message' });
+// The newest line comes first.
 export const messages = (page: Page): Locator => page.locator('#messages');
 // The player's own entry is the <strong> one.
 export const playerRows = (page: Page): Locator => page.locator('.players').getByRole('listitem');
+
+// Who is in the waiting room, and the button that ends it.
+export const gathered = (page: Page): Locator => page.locator('#gathered').getByRole('listitem');
+export const startButton = (page: Page): Locator => page.getByRole('button', { name: 'Start game' });
 
 type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
 
@@ -52,6 +58,8 @@ export async function startGame(
     await joinByLink(friend, host.url());
     pages.push(friend);
   }
+  for (const page of pages) await expect(gathered(page)).toHaveCount(players);
+  await startButton(host).click();
   for (const page of pages) await expect(playerRows(page)).toHaveCount(players);
   return pages;
 }
@@ -70,10 +78,13 @@ export async function findTeller(players: Page[]): Promise<{ teller: Page; guess
   return { teller: teller!, guessers: players.filter((p) => p !== teller) };
 }
 
-// The teller picks the first word; returns it once every player can act.
-export async function pickWord(teller: Page, guessers: Page[]): Promise<string> {
-  const option = wordOptions(teller).first();
-  const word = (await option.locator('.word-option-text').innerText()).trim();
+// The teller picks the first word, or the longest if it has to have some letters;
+// returns it once every player can act.
+export async function pickWord(teller: Page, guessers: Page[], letters = 0): Promise<string> {
+  const words = (await wordOptions(teller).locator('.word-option-text').allInnerTexts()).map((w) => w.trim());
+  const word = letters ? words.reduce((a, b) => (b.length > a.length ? b : a)) : words[0];
+  expect(word.length).toBeGreaterThanOrEqual(letters);
+  const option = wordOptions(teller).nth(words.indexOf(word));
   await option.click();
   await expect(teller.getByLabel('Word', { exact: true })).toBeVisible();
   for (const g of guessers) await expect(guessInput(g)).toBeVisible();

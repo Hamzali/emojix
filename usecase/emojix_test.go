@@ -685,8 +685,8 @@ func TestGameState_TurnTimedOut(t *testing.T) {
 		},
 	}
 
-	// Advance the fake clock past the turn duration. turnDuration is 60s.
-	clock.Advance(time.Minute + time.Second)
+	// Advance the fake clock past the turn duration.
+	clock.Advance(usecase.DefaultTimings.Turn + time.Second)
 
 	emojixUsecase := usecase.NewEmojixUsecase(
 		nil,
@@ -723,7 +723,7 @@ func newInitGameUsecase(t *testing.T, mur repository.UserRepository, mgr *repote
 			return uow, newErr
 		},
 	}
-	uc := usecase.NewEmojixUsecase(mur, mgr, mwr, factory, nil, gl, service.NewRealClock())
+	uc := usecase.NewEmojixUsecase(mur, mgr, mwr, factory, nil, gl, servicetest.NewFakeClock())
 	return uc, uow
 }
 
@@ -1048,12 +1048,12 @@ func TestGuess(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, uow := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
-		correct, err := uc.Guess(context.Background(), gameID, userID, "nope")
+		result, err := uc.Guess(context.Background(), gameID, userID, "nope")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if correct {
-			t.Error("expected correct=false on wrong guess")
+		if result != usecase.GuessWrong {
+			t.Errorf("result = %v, want a wrong guess", result)
 		}
 		if !uow.CommitCalled {
 			t.Error("expected Commit to be called once on wrong guess")
@@ -1096,12 +1096,12 @@ func TestGuess(t *testing.T) {
 		gl := &servicetest.MockGameLoop{}
 		uc, _ := newGuessUsecase(mur, mgr, baseWordRepo(), mgn, gl, nil)
 
-		correct, err := uc.Guess(context.Background(), gameID, userID, theWord)
+		result, err := uc.Guess(context.Background(), gameID, userID, theWord)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !correct {
-			t.Error("expected correct=true")
+		if result != usecase.GuessCorrect {
+			t.Errorf("result = %v, want a correct guess", result)
 		}
 		// One second into a 60s turn: 5 + nearly the full speed bonus, rounded up.
 		// Teller gets a flat bonus per correct guess.
@@ -1930,7 +1930,7 @@ func TestOnTurnEnd(t *testing.T) {
 		}
 		mgr := &repotest.MockGameRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Game, error) {
-				return model.Game{ID: id, ListID: "list-1", Rounds: 2}, nil
+				return model.Game{ID: id, ListID: "list-1", Rounds: 2, StartedAt: time.Now()}, nil
 			},
 			GetPlayersMock: func(ctx context.Context, id string) ([]model.Player, error) {
 				return []model.Player{
@@ -2166,7 +2166,7 @@ func TestPickWord(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a pick past the deadline even if the loop still accepts it", func(t *testing.T) {
+	t.Run("takes a pick past the deadline while the loop still waits for one", func(t *testing.T) {
 		clock := servicetest.NewFakeClock()
 		turn := baseTurn
 		turn.CreatedAt = clock.Now()
@@ -2179,11 +2179,11 @@ func TestPickWord(t *testing.T) {
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, &servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, clock)
 		clock.Advance(usecase.DefaultTimings.Pick + time.Millisecond)
-		if err := uc.PickWord(context.Background(), gameID, tellerID, wordID); !errors.Is(err, usecase.ErrPickTooLate) {
-			t.Errorf("err = %v, want ErrPickTooLate", err)
+		if err := uc.PickWord(context.Background(), gameID, tellerID, wordID); err != nil {
+			t.Error(err)
 		}
-		if mgr.SetTurnWordCalled {
-			t.Error("late pick was stored")
+		if !mgr.SetTurnWordCalled {
+			t.Error("the pick was not stored")
 		}
 	})
 

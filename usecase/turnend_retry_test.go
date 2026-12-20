@@ -10,6 +10,7 @@ import (
 	"emojix/usecase"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
@@ -30,7 +31,9 @@ func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 					}
 					return []model.Player{{ID: "a", State: "active"}, {ID: "b", State: "active"}}, nil
 				},
-				FindByIDMock: func(context.Context, string) (model.Game, error) { return model.Game{Rounds: 2}, nil },
+				FindByIDMock: func(context.Context, string) (model.Game, error) {
+					return model.Game{Rounds: 2, StartedAt: time.Now()}, nil
+				},
 				AddTurnMock: func(context.Context, repository.AddTurnParams) (model.GameTurn, error) {
 					return model.GameTurn{ID: "t"}, nil
 				},

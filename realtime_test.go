@@ -110,7 +110,16 @@ func (p *rtPlayer) newGame() string {
 	return loc
 }
 
+// join enters a game and gets it going, if it is not running already.
 func (p *rtPlayer) join(game string) {
+	p.w.t.Helper()
+	p.enter(game)
+	if code, _, _ := p.do("POST", game+"/start", nil); code != http.StatusSeeOther {
+		p.w.t.Fatalf("start status = %d", code)
+	}
+}
+
+func (p *rtPlayer) enter(game string) {
 	p.w.t.Helper()
 	p.game = game
 	if code, _, _ := p.do("GET", game+"/join", nil); code != http.StatusFound {
@@ -353,7 +362,7 @@ func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
 }
 
 func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: 300 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
 	host, friend, ghost := w.player(), w.player(), w.player()
 	friend.join(host.newGame())
 	ghost.join(host.game)
@@ -369,6 +378,7 @@ func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 	turns := func() int { return count(`SELECT COUNT(*) FROM game_turns WHERE game_id = ?`) }
 
 	w.shutdown()
+	w.timings.Rejoin = 300 * time.Millisecond // not before: the old process must not release seats
 	w.boot()
 
 	hostPage, friendPage := host.page(), friend.page()
@@ -399,7 +409,7 @@ func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 }
 
 func TestRealtime_LastPlayerSeesWaitingLive(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 400 * time.Millisecond, Gap: 200 * time.Millisecond, Rejoin: 100 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 400 * time.Millisecond, Gap: 200 * time.Millisecond, Rejoin: 500 * time.Millisecond})
 	host, friend := w.player(), w.player()
 	host.newGame()
 	events := host.connect(host.page())

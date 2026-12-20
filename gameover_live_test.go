@@ -11,14 +11,14 @@ import (
 // A finished game on the real server: connecting, losing the connection and
 // restarting must neither change it nor make any page reload forever.
 func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 50 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: 100 * time.Millisecond, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 500 * time.Millisecond})
 	ann, bob := w.player(), w.player()
 	_, game, _ := ann.do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {"1"}})
 	ann.game = game
 	bob.join(game)
 	live := []*rtStream{ann.connect(ann.page()), bob.connect(bob.page())}
 	for _, s := range live {
-		s.next("gameover") // nobody picks, so both turns run out
+		s.next("gameover") // nobody does anything, so both turns run out
 	}
 
 	for _, when := range []string{"after the end", "after a restart"} {
@@ -32,7 +32,7 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 		if strings.Contains(late.page(), "sse-connect") {
 			t.Errorf("%s: a visitor without a seat would be refused and reload forever", when)
 		}
-		time.Sleep(200 * time.Millisecond) // bob is away for longer than Rejoin
+		time.Sleep(700 * time.Millisecond) // bob is away for longer than Rejoin
 		for len(s.events) > 0 {
 			if e := <-s.events; e.typ != "init" {
 				t.Errorf("%s: event %q", when, e.typ)
@@ -61,7 +61,7 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 }
 
 func TestFinalScreen_FollowsRenames(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute})
+	w := newRtWorld(t, usecase.Timings{Turn: 300 * time.Millisecond, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute})
 	ann, bob := w.player(), w.player()
 	ann.rename("Ada", "🦊")
 	bob.rename("Ada", "🐸")

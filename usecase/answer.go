@@ -114,14 +114,23 @@ func containsAnswer(text, word string) bool {
 }
 
 // maskWord hides every letter and digit of word behind a "*".
-func maskWord(word string) string {
+func maskWord(word string) string { return maskExcept(word, nil) }
+
+// maskExcept is maskWord with some letters shown, given by their position among
+// the letters and digits.
+func maskExcept(word string, shown map[int]bool) string {
 	var masked strings.Builder
 	hidden := false // the previous character was masked
+	letter := -1
 	for _, r := range word {
 		switch {
 		case unicode.IsLetter(r) || unicode.IsNumber(r):
-			masked.WriteByte('*')
-			hidden = true
+			letter++
+			if hidden = !shown[letter]; hidden {
+				masked.WriteByte('*')
+			} else {
+				masked.WriteRune(r)
+			}
 		case unicode.IsMark(r) && hidden:
 			// part of the letter before it
 		default:

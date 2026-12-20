@@ -7,6 +7,7 @@ type Game struct {
 	ListID string
 	Rounds int // how many times everyone gets to tell
 
+	StartedAt  time.Time // zero while players gather in the waiting room
 	FinishedAt time.Time // zero while the game is on
 	NextGameID string    // rematch, set once someone presses "Play again"
 
@@ -109,6 +110,7 @@ type GameStateMessage struct {
 	Avatar   string
 	IsSystem bool // correct-guess announcement, not a chat line
 	IsGuess  bool // wrong-guess line (live response; optional style)
+	IsClose  bool // near miss; only its author and the teller get the line
 }
 
 type GameState struct {
@@ -119,7 +121,9 @@ type GameState struct {
 	TurnDuration      time.Duration // length of the running countdown (pick or guess phase)
 	TurnEnded         bool
 	AwaitingPick      bool
-	WaitingForPlayers bool     // true until min players join and first turn starts
+	WaitingRoom       bool     // nobody pressed Start yet
+	CanStart          bool     // enough players are in the waiting room
+	WaitingForPlayers bool     // a started game has too few players to go on
 	LeftPlayers       []string // names of those who left, only while waiting
 	IsTeller          bool
 	TellerNickname    string

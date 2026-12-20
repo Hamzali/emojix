@@ -5,6 +5,7 @@ import (
 	"emojix/model"
 	"html/template"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -35,6 +36,9 @@ type GamePageViewParam struct {
 	TurnStartedAt     time.Time
 	TurnDuration      time.Duration
 	AwaitingPick      bool
+	WaitingRoom       bool
+	CanStart          bool
+	Invite            Invite // only in the waiting room
 	WaitingForPlayers bool
 	LeftPlayers       []string
 	IsTeller          bool
@@ -63,6 +67,13 @@ func (p GamePageViewParam) LastMessageID() string {
 		return ""
 	}
 	return p.Messages[len(p.Messages)-1].ID
+}
+
+// NewestFirst is the chat as it is shown: the latest line right under the box.
+func (p GamePageViewParam) NewestFirst() []model.GameStateMessage {
+	lines := slices.Clone(p.Messages)
+	slices.Reverse(lines)
+	return lines
 }
 
 type GameWordViewParam struct {
@@ -123,6 +134,7 @@ func NewHTMLView() View {
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
 		"template/game-over-def.gohtml",
+		"template/waiting-room-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-word.gohtml",
