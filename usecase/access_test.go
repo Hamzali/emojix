@@ -19,7 +19,6 @@ import (
 	"time"
 )
 
-// seated is a GetPlayers mock with the given users as active players.
 func seated(ids ...string) func(context.Context, string) ([]model.Player, error) {
 	return func(context.Context, string) ([]model.Player, error) {
 		players := []model.Player{}
@@ -30,33 +29,29 @@ func seated(ids ...string) func(context.Context, string) ([]model.Player, error)
 	}
 }
 
-// shiftedClock is the real clock moved forward by offset.
 type shiftedClock struct {
 	service.RealClock
-	offset atomic.Int64 // a time.Duration
+	offset atomic.Int64
 }
 
 func (c *shiftedClock) Now() time.Time { return time.Now().Add(time.Duration(c.offset.Load())) }
 
-// table is a game on a real database: ann tells, bob and cem guess, and eve has
-// a session but never joined.
 type table struct {
-	uc     usecase.EmojixUsecase
-	db     *sql.DB
-	games  repository.GameRepository
-	clock  *shiftedClock
-	gameID string
-	// published counts chat lines sent to the other players
+	uc        usecase.EmojixUsecase
+	db        *sql.DB
+	games     repository.GameRepository
+	clock     *shiftedClock
+	gameID    string
+	started   bool
 	published atomic.Int32
-	// toTeller counts those sent to the teller only
-	toTeller atomic.Int32
+	toTeller  atomic.Int32
+	mu        sync.Mutex
+	toldIDs   []string
 }
 
-func newTable(t *testing.T, word string) *table {
+func newDB(t *testing.T) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "game.db")
-	db, err := repository.InitSqliteDB(path)
+	db, err := repository.InitSqliteDB(filepath.Join(t.TempDir(), "game.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +63,12 @@ func newTable(t *testing.T, word string) *table {
 	if err := m.UpCmd(); err != nil {
 		t.Fatal(err)
 	}
+	return db
+}
+
+func newTable(t *testing.T, word string) *table {
+	t.Helper()
+	db := newDB(t)
 	if _, err := db.Exec("INSERT INTO word_lists (id, title) VALUES ('l', 'List')"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,11 +92,14 @@ func newTable(t *testing.T, word string) *table {
 						tb.published.Add(1)
 					case "ann":
 						tb.toTeller.Add(1)
+						tb.mu.Lock()
+						tb.toldIDs = append(tb.toldIDs, m.ID)
+						tb.mu.Unlock()
 					}
 				}
 			},
 		}, &servicetest.MockGameLoop{
-			RunningMock: func(string) bool { return tb.gameID != "" },
+			RunningMock: func(string) bool { return tb.started },
 		}, tb.clock)
 
 	game, err := tb.uc.InitGame(ctx, "ann", "l", 2, usecase.PaceNormal)
@@ -110,19 +114,19 @@ func newTable(t *testing.T, word string) *table {
 	if err := tb.uc.StartGame(ctx, game.ID, "ann"); err != nil {
 		t.Fatal(err)
 	}
-	tb.gameID = game.ID // the loop "runs" from now on
+	tb.gameID, tb.started = game.ID, true
 	return tb
 }
 
 func (tb *table) pick(t *testing.T) {
 	t.Helper()
-	if err := tb.uc.PickWord(context.Background(), tb.gameID, "ann", "w"); err != nil {
+	if err := tb.uc.PickWord(ctx, tb.gameID, "ann", "w"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (tb *table) guess(user, content string) (usecase.GuessResult, error) {
-	return tb.uc.Guess(context.Background(), tb.gameID, user, content)
+	return tb.uc.Guess(ctx, tb.gameID, user, content)
 }
 
 func (tb *table) count(t *testing.T, tableName string) int {
@@ -135,20 +139,22 @@ func (tb *table) count(t *testing.T, tableName string) int {
 }
 
 func TestOnlyActivePlayersMayAct(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Die Hard")
 	act := func(user string) map[string]error {
 		_, guessErr := tb.guess(user, "Die Hard")
 		_, wordErr := tb.uc.GameWord(ctx, tb.gameID, user)
+		_, pageErr := tb.uc.GameState(ctx, tb.gameID, user)
+		_, scoresErr := tb.uc.Leaderboard(ctx, tb.gameID, user)
 		return map[string]error{
 			"pick":    tb.uc.PickWord(ctx, tb.gameID, user, "w"),
 			"message": tb.uc.Message(ctx, tb.gameID, user, "hi"),
 			"guess":   guessErr,
 			"word":    wordErr,
 			"check":   tb.uc.CheckPlayer(ctx, tb.gameID, user),
+			"page":    pageErr,
+			"scores":  scoresErr,
 		}
 	}
-	// cem was kicked, eve never joined.
 	if err := tb.games.SetPlayerState(ctx, tb.gameID, "cem", model.InactivePlayerState); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +176,6 @@ func TestOnlyActivePlayersMayAct(t *testing.T) {
 	if err := tb.uc.CheckPlayer(ctx, tb.gameID, "bob"); err != nil {
 		t.Errorf("active player: %v", err)
 	}
-	// Rejoining makes a kicked player a player again.
 	if err := tb.uc.JoinGame(ctx, tb.gameID, "cem"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +186,7 @@ func TestOnlyActivePlayersMayAct(t *testing.T) {
 
 func TestJoinGame_UnknownGame(t *testing.T) {
 	tb := newTable(t, "Heat")
-	if err := tb.uc.JoinGame(context.Background(), "nope", "eve"); !errors.Is(err, usecase.ErrGameNotFound) {
+	if err := tb.uc.JoinGame(ctx, "nope", "eve"); !errors.Is(err, usecase.ErrGameNotFound) {
 		t.Errorf("err = %v, want ErrGameNotFound", err)
 	}
 }
@@ -193,15 +198,21 @@ func TestGuess_VariantSpellingScoresWithoutLeaking(t *testing.T) {
 	if err != nil || result != usecase.GuessCorrect {
 		t.Fatalf("result=%v err=%v", result, err)
 	}
-	s, err := tb.uc.GameState(context.Background(), tb.gameID, "cem")
+	s, err := tb.uc.GameState(ctx, tb.gameID, "cem")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(s.Messages) != 1 || !s.Messages[0].IsSystem || s.Messages[0].Content != "bob got it!" {
 		t.Errorf("history leaks the answer: %+v", s.Messages)
 	}
-	if s.Word != "*** ******-*****" {
-		t.Errorf("mask = %q", s.Word)
+	const mask = "*** ******-*****"
+	if s.Word != mask || s.LetterCount != 14 || s.WordCount != 2 {
+		t.Errorf("mask = %q for %d letters in %d words", s.Word, s.LetterCount, s.WordCount)
+	}
+	for player, want := range map[string]string{"ann": "The Amélie-Story", "bob": "The Amélie-Story", "cem": mask} {
+		if got, err := tb.uc.GameWord(ctx, tb.gameID, player); err != nil || got != want {
+			t.Errorf("%s sees %q, %v, want %q", player, got, err, want)
+		}
 	}
 }
 
@@ -226,7 +237,6 @@ func TestGuess_RejectedInput(t *testing.T) {
 }
 
 func TestGuess_AfterTurnIsOver(t *testing.T) {
-	ctx := context.Background()
 	t.Run("time is up", func(t *testing.T) {
 		tb := newTable(t, "Heat")
 		tb.pick(t)
@@ -286,14 +296,12 @@ func TestGuess_SimultaneousCorrectGuessesScoreOnce(t *testing.T) {
 			t.Errorf("err = %v, want ErrAlreadyGuessed", err)
 		}
 	}
-	// one row for bob, one for the teller, one chat line
 	if scores, msgs := tb.count(t, "game_scores"), tb.count(t, "messages"); ok != 1 || scores != 2 || msgs != 1 {
 		t.Errorf("accepted=%d scores=%d messages=%d, want 1, 2, 1", ok, scores, msgs)
 	}
 }
 
 func TestMessage_Spoilers(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Die Hard")
 	send := func(user, content string) error { return tb.uc.Message(ctx, tb.gameID, user, content) }
 
@@ -301,7 +309,6 @@ func TestMessage_Spoilers(t *testing.T) {
 		t.Errorf("before the pick: %v", err)
 	}
 	tb.pick(t)
-	// Someone still guessing must not learn that the text held the answer.
 	stored := tb.count(t, "messages")
 	for _, content := range []string{"Die Hard", "it's DIE-HARD!!", "diehard"} {
 		if err := send("bob", content); err != nil {
@@ -311,7 +318,6 @@ func TestMessage_Spoilers(t *testing.T) {
 	if n := tb.count(t, "messages"); n != stored {
 		t.Errorf("%d spoilers stored", n-stored)
 	}
-	time.Sleep(20 * time.Millisecond) // publishing is asynchronous
 	if n := tb.published.Load(); n != 1 {
 		t.Errorf("%d messages published, want only the one before the pick", n)
 	}
@@ -330,16 +336,16 @@ func TestMessage_Spoilers(t *testing.T) {
 	if err := send("bob", strings.Repeat("x", 201)); !errors.Is(err, usecase.ErrMessageTooLong) {
 		t.Errorf("long chat: err = %v", err)
 	}
+	if err := send("bob", " "); !errors.Is(err, usecase.ErrEmptyMessage) {
+		t.Errorf("empty chat: err = %v", err)
+	}
 	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
 	if err := send("bob", "ah, die hard"); err != nil {
 		t.Errorf("after the turn: %v", err)
 	}
 }
 
-// Posting every title before the pick and reloading after it must not point at
-// the answer.
 func TestGameState_HistoryDoesNotRevealTheWord(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Heat")
 	posted := []string{"Alien", "heat", "Die Hard"}
 	for _, title := range posted {
@@ -359,8 +365,26 @@ func TestGameState_HistoryDoesNotRevealTheWord(t *testing.T) {
 	}
 }
 
+func TestGameState_OldTellerPenaltyLeavesTheLineAsChat(t *testing.T) {
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	if err := tb.uc.Message(ctx, tb.gameID, "bob", "warm"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tb.db.Exec(`INSERT INTO game_scores (game_id, player_id, message_id, turn_id, score, created_at)
+		SELECT game_id, player_id, id, turn_id, -1, created_at FROM messages`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := tb.uc.GameState(ctx, tb.gameID, "cem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Messages) != 1 || s.Messages[0].IsSystem || s.Messages[0].Content != "warm" {
+		t.Errorf("history = %+v", s.Messages)
+	}
+}
+
 func TestGameState_GotItSurvivesTheTurnAndThePlayer(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Heat")
 	tb.pick(t)
 	if _, err := tb.guess("bob", "heat"); err != nil {
@@ -392,10 +416,14 @@ func TestGameState_GotItSurvivesTheTurnAndThePlayer(t *testing.T) {
 	}
 }
 
-func TestGuess_SolverWhoLeftDoesNotEndTheTurn(t *testing.T) {
-	ctx := context.Background()
+func TestGuess_PlayersWhoLeftDoNotDecideTheEnd(t *testing.T) {
 	tb := newTable(t, "Heat")
-	if err := tb.uc.JoinGame(ctx, tb.gameID, "dan"); err != nil {
+	for _, id := range []string{"dan", "eve"} {
+		if err := tb.uc.JoinGame(ctx, tb.gameID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tb.games.SetPlayerState(ctx, tb.gameID, "eve", model.InactivePlayerState); err != nil {
 		t.Fatal(err)
 	}
 	tb.pick(t)
@@ -416,38 +444,55 @@ func TestGuess_SolverWhoLeftDoesNotEndTheTurn(t *testing.T) {
 	}
 }
 
-// A player who disconnects must not leave an action half done: what is stored
-// is also announced, and the game moves on.
 func TestActionsFinishAfterDisconnect(t *testing.T) {
-	gone, cancel := context.WithCancel(context.Background())
+	gone, cancel := context.WithCancel(ctx)
 	cancel()
 	tb := newTable(t, "Heat")
-	if err := tb.uc.JoinGame(gone, tb.gameID, "dan"); err != nil {
-		t.Errorf("join: %v", err)
-	}
-	if err := tb.uc.PickWord(gone, tb.gameID, "ann", "w"); err != nil {
-		t.Errorf("pick: %v", err)
-	}
-	if err := tb.uc.Message(gone, tb.gameID, "bob", "hello"); err != nil {
-		t.Errorf("message: %v", err)
-	}
-	if result, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); err != nil || result != usecase.GuessCorrect {
-		t.Errorf("guess: result=%v err=%v", result, err)
-	}
-	if _, err := tb.uc.InitGame(gone, "eve", "l", 2, usecase.PaceNormal); err != nil {
-		t.Errorf("new game: %v", err)
-	}
-	for range 100 {
-		if tb.published.Load() == 2 {
-			return
+	turnID := func() string {
+		t.Helper()
+		turn, err := tb.games.GetLatestTurn(ctx, tb.gameID)
+		if err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(10 * time.Millisecond)
+		return turn.ID
 	}
-	t.Errorf("%d chat lines published, want the message and the guess", tb.published.Load())
+	for _, action := range []struct {
+		name string
+		do   func() error
+	}{
+		{"new user", func() error { _, err := tb.uc.InitUser(gone); return err }},
+		{"profile", func() error { return tb.uc.UpdateProfile(gone, "eve", "Eve", "🦊") }},
+		{"new game", func() error { _, err := tb.uc.InitGame(gone, "eve", "l", 2, usecase.PaceNormal); return err }},
+		{"own words", func() error {
+			_, err := tb.uc.InitGameWithWords(gone, "eve", tenWords, 2, usecase.PaceNormal)
+			return err
+		}},
+		{"join", func() error { return tb.uc.JoinGame(gone, tb.gameID, "dan") }},
+		{"start", func() error { return tb.uc.StartGame(gone, tb.gameID, "ann") }},
+		{"late skip", func() error { return tb.uc.SkipTurn(gone, tb.gameID, "ann", "an older turn") }},
+		{"pick", func() error { return tb.uc.PickWord(gone, tb.gameID, "ann", "w") }},
+		{"hint", func() error { return tb.uc.AddHint(gone, tb.gameID, "ann", "🔥") }},
+		{"message", func() error { return tb.uc.Message(gone, tb.gameID, "bob", "hello") }},
+		{"guess", func() error { _, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); return err }},
+		{"reaction", func() error { return tb.uc.React(gone, tb.gameID, "bob", turnID(), "😂") }},
+		{"rematch", func() error {
+			if err := tb.games.FinishGame(ctx, tb.gameID); err != nil {
+				return err
+			}
+			_, err := tb.uc.PlayAgain(gone, tb.gameID, "ann")
+			return err
+		}},
+	} {
+		if err := action.do(); err != nil {
+			t.Errorf("%s: %v", action.name, err)
+		}
+	}
+	if n := tb.published.Load(); n != 2 {
+		t.Errorf("%d chat lines published, want the message and the guess", n)
+	}
 }
 
 func TestJoinGame_SimultaneousJoins(t *testing.T) {
-	ctx := context.Background()
 	join := func(tb *table, ids []string) []error {
 		errs := make([]error, len(ids))
 		start := make(chan struct{})
@@ -483,7 +528,7 @@ func TestJoinGame_SimultaneousJoins(t *testing.T) {
 	})
 
 	t.Run("the room never goes over capacity", func(t *testing.T) {
-		tb := newTable(t, "Heat") // 3 of 10 seats taken
+		tb := newTable(t, "Heat")
 		var ids []string
 		for i := range 20 {
 			id := fmt.Sprintf("guest-%d", i)
@@ -503,9 +548,7 @@ func TestJoinGame_SimultaneousJoins(t *testing.T) {
 	})
 }
 
-// A guess that waited for the one that ended the turn must see that it ended.
 func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Heat")
 	tb.pick(t)
 	turn, err := tb.games.GetLatestTurn(ctx, tb.gameID)
@@ -523,7 +566,7 @@ func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
 		_, err := tb.guess("bob", "heat")
 		result <- err
 	}()
-	time.Sleep(200 * time.Millisecond) // the guess now waits for the write lock
+	time.Sleep(200 * time.Millisecond)
 	if err := ending.GameRepository().EndTurn(ctx, turn.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -535,9 +578,7 @@ func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
 	}
 }
 
-// A typo does not make the answer fit to be read by those still guessing.
 func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
-	ctx := context.Background()
 	for _, tc := range []struct{ word, line string }{
 		{"Skyfall", "skyfal"},
 		{"Skyfall", "it was skyfal, easy"},
@@ -566,9 +607,7 @@ func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
 	}
 }
 
-// While telling, older lines would pass for guesses of the new word.
 func TestGameState_TellerSeesOnlyTheRunningTurn(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Skyfall")
 	if err := tb.uc.Message(ctx, tb.gameID, "bob", "before"); err != nil {
 		t.Fatal(err)

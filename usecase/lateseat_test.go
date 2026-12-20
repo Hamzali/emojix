@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// tellers lets every pick time out and returns who told, until the end or max turns.
 func (g *endingGame) tellers(max int) string {
 	g.t.Helper()
 	var order []string
@@ -28,7 +27,7 @@ func (g *endingGame) leave(player string) {
 func TestLateSeat_TellsFromTheCurrentRoundOn(t *testing.T) {
 	cases := []struct {
 		name   string
-		before int // turns over when the third player sits down
+		before int
 		want   string
 	}{
 		{"first round", 1, "bob stranger ann bob stranger ann bob stranger"},
@@ -65,10 +64,10 @@ func TestLateSeat_LeavingAndComingBack(t *testing.T) {
 	t.Run("also when the seat was freed after a restart", func(t *testing.T) {
 		g := newEndingGame(t, 30, 5, "ann", "bob", "cat")
 		g.boot()
-		g.drop("cat") // resumes the game, so ann's first turn is gone
+		g.drop("cat")
 		g.tellers(3)
 		g.boot()
-		g.join("cat") // resumes too, in round 3
+		g.join("cat")
 		if got, want := g.tellers(20), "bob cat ann bob cat ann bob cat"; got != want {
 			t.Errorf("tellers = %q, want %q", got, want)
 		}
@@ -76,7 +75,7 @@ func TestLateSeat_LeavingAndComingBack(t *testing.T) {
 	t.Run("a short absence costs nothing", func(t *testing.T) {
 		g := newEndingGame(t, 30, 1, "ann", "bob")
 		g.leave("bob")
-		g.join("bob") // while ann tells the first word
+		g.join("bob")
 		if got, want := g.tellers(20), "ann bob"; got != want {
 			t.Errorf("tellers = %q, want %q", got, want)
 		}

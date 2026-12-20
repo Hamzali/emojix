@@ -1,7 +1,6 @@
 package usecase_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -9,7 +8,6 @@ import (
 )
 
 func TestAlternatives_AreTheAnswerToo(t *testing.T) {
-	ctx := context.Background()
 	tb := newTable(t, "Firefighter")
 	if _, err := tb.db.Exec("UPDATE words SET alternatives = 'Fireman|Fire brigade officer'"); err != nil {
 		t.Fatal(err)
@@ -18,10 +16,9 @@ func TestAlternatives_AreTheAnswerToo(t *testing.T) {
 	stored := tb.count(t, "messages")
 
 	for guess, want := range map[string]usecase.GuessResult{
-		"firemen":              usecase.GuessClose, // a typo of the other name
+		"firemen":              usecase.GuessClose,
 		"is it a fireman?":     usecase.GuessWordy,
 		"fire brigade oficcer": usecase.GuessClose,
-		// Mentioned among too much else: kept back, and not told.
 		"the fireman went up a very long ladder today": usecase.GuessAsChat,
 	} {
 		if got, err := tb.guess("bob", guess); got != want || err != nil {
@@ -37,7 +34,6 @@ func TestAlternatives_AreTheAnswerToo(t *testing.T) {
 		t.Errorf("%d lines stored, want none", n-stored)
 	}
 
-	// As many words as the longest name has make a guess, not chat.
 	if got, err := tb.guess("bob", "one two three"); got != usecase.GuessWrong || err != nil {
 		t.Errorf("three words = %v, %v, want GuessWrong", got, err)
 	}

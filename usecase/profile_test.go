@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// profileFixture is a user "u1" (Old 🙂) who once joined game g1.
 type profileFixture struct {
 	turn    model.GameTurn
 	turnErr error
@@ -42,7 +41,7 @@ func (f profileFixture) update(t *testing.T, name, avatar string) (saved *reposi
 		PubAllMock: func(gameID string, n service.GameNotification) { published <- gameID + " " + n.GetType() },
 	}
 	uc := usecase.NewEmojixUsecase(mur, mgr, nil, nil, mgn, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
-	err = uc.UpdateProfile(context.Background(), "u1", name, avatar)
+	err = uc.UpdateProfile(ctx, "u1", name, avatar)
 	return saved, published, err
 }
 
@@ -57,13 +56,11 @@ func TestUpdateProfile(t *testing.T) {
 		if saved == nil || saved.Nickname != "Ada L" || saved.Avatar != "🦊" {
 			t.Errorf("saved %+v", saved)
 		}
-		select {
-		case got := <-published:
-			if got != "g1 profile" {
-				t.Errorf("published %q", got)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("other players were not told")
+		if got := len(published); got != 1 {
+			t.Fatalf("%d announcements, want 1", got)
+		}
+		if got := <-published; got != "g1 profile" {
+			t.Errorf("published %q", got)
 		}
 	})
 
@@ -72,10 +69,8 @@ func TestUpdateProfile(t *testing.T) {
 		if err != nil || saved != nil {
 			t.Errorf("saved %+v, err %v", saved, err)
 		}
-		select {
-		case got := <-published:
-			t.Errorf("published %q", got)
-		case <-time.After(50 * time.Millisecond):
+		if len(published) != 0 {
+			t.Errorf("published %q", <-published)
 		}
 	})
 
@@ -151,7 +146,7 @@ func TestUpdateProfile(t *testing.T) {
 
 func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	at := func(n int64) time.Time { return time.UnixMicro(n) }
-	players := []model.Player{ // deliberately not in join order
+	players := []model.Player{
 		{ID: "p3", Nickname: "ada", Avatar: "🐸", State: model.ActivePlayerState, JoinedAt: at(3)},
 		{ID: "p1", Nickname: "Ada", Avatar: "🦊", State: model.ActivePlayerState, JoinedAt: at(1)},
 		{ID: "p2", Nickname: "ADA", Avatar: "🐱", State: model.ActivePlayerState, JoinedAt: at(2)},
@@ -174,7 +169,6 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 		return model.Word{ID: "w1", Word: "Apple"}, nil
 	}}
 	uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, &servicetest.MockGameLoop{}, service.NewRealClock())
-	ctx := context.Background()
 
 	for id, name := range want {
 		p, err := uc.GamePlayer(ctx, "g1", id)
@@ -203,7 +197,6 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	if gs.TellerNickname != "ada (3)" || gs.TellerAvatar != "🐸" {
 		t.Errorf("teller = %q %q", gs.TellerNickname, gs.TellerAvatar)
 	}
-	// A player who left keeps their name and avatar in the history.
 	if m := gs.Messages[0]; m.Nickname != "Ada (4)" || m.Avatar != "🐶" {
 		t.Errorf("message from a player who left = %+v", m)
 	}

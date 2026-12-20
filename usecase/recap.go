@@ -12,9 +12,6 @@ import (
 	"time"
 )
 
-// turnRecap tells how a turn went: the word, its emojis and who got it how fast.
-// It gives the answer away, so it is only for turns that are over. players
-// includes those who left.
 func turnRecap(turn model.GameTurn, word string, scores []model.Score, players []model.Player, currentUserID string) model.TurnRecap {
 	recap := model.TurnRecap{TurnID: turn.ID, Word: word, Hints: strings.Fields(turn.EmojiHint)}
 	recap.Teller, _ = findPlayer(players, turn.TellerID)
@@ -41,8 +38,6 @@ func turnRecap(turn model.GameTurn, word string, scores []model.Score, players [
 	return recap
 }
 
-// storyBefore returns the turn before the latest one, if its story was told to
-// the end. It is still talked about while the next teller picks a word.
 func (e *emojixUsecase) storyBefore(ctx context.Context, latest model.GameTurn) (story model.PlayedTurn, ok bool, err error) {
 	story, err = e.gameRepo.GetTurnBefore(ctx, latest)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -51,13 +46,10 @@ func (e *emojixUsecase) storyBefore(ctx context.Context, latest model.GameTurn) 
 	if err != nil || story.Word == "" || story.EndReason != "" {
 		return story, false, err
 	}
-	// After a restart a new turn takes the place of the running one, whose word
-	// is to stay a secret.
 	over := !story.EndedAt.IsZero() || !latest.CreatedAt.Before(story.StartedAt.Add(e.paced(latest.Pace).Turn))
 	return story, over, nil
 }
 
-// contender is one try at an award; the lowest value wins, then the lowest tie.
 type contender struct {
 	player model.Player
 	value  int
@@ -65,9 +57,6 @@ type contender struct {
 	word   string
 }
 
-// awards honours what the ranking does not show. Each one needs something to
-// compare, and is left out if half of the players or a crowd would share it.
-// standings lists everyone who played, best first.
 func awards(turns []model.TurnRecap, standings []model.Standing) []model.Award {
 	list := []model.Award{}
 	if loved := mostLoved(turns, standings); loved != nil {
@@ -117,9 +106,6 @@ func awards(turns []model.TurnRecap, standings []model.Standing) []model.Award {
 	return list
 }
 
-// mostLoved is the story that most players reacted to, nil if there is none. Of
-// equally loved ones it takes that of the teller with the fewest points, who has
-// the least to be glad about otherwise.
 func mostLoved(turns []model.TurnRecap, standings []model.Standing) *model.TurnRecap {
 	place := func(turn model.TurnRecap) int {
 		return slices.IndexFunc(standings, func(s model.Standing) bool { return s.PlayerID == turn.Teller.ID })

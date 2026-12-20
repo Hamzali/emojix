@@ -19,28 +19,21 @@ var (
 	ErrNicknameReserved = errors.New("nickname reads like a system line")
 )
 
-// maxStackedMarks leaves room for real scripts but not for "zalgo" text that
-// spills over neighbouring lines.
 const maxStackedMarks = 4
 
-// joiners are invisible, but Persian, Hindi and emoji are spelled with them
-// (ZWNJ, ZWJ and the emoji selector). nameKey ignores them, so they cannot
-// disguise a name.
 const joiners = "\u200c\u200d\ufe0f"
 
-// blankSymbols are symbols to Unicode, but draw nothing of their own: blank
-// braille, null notehead, object replacement.
 const blankSymbols = "\u2800\U0001d159\ufffc"
 
-// reservedNickname matches names that would read like a GotItMessage line. Like
-// numberedNickname it is matched against the nameKey.
+func isInvisible(r rune) bool {
+	return !strings.ContainsRune(joiners, r) && (!unicode.IsPrint(r) || strings.ContainsRune(blankSymbols, r) ||
+		unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector))
+}
+
 var reservedNickname = regexp.MustCompile(`\bgot[^\pL\pN]*it\b`)
 
-// numberedNickname matches the suffix withDisplayNames gives repeated names.
 var numberedNickname = regexp.MustCompile(`[(（]\s*\pN+\s*[)）]$`)
 
-// CleanNickname trims name, collapses its whitespace and checks it can be shown
-// safely next to other players. Letters of every language are kept untouched.
 func CleanNickname(name string) (string, error) {
 	if !utf8.ValidString(name) {
 		return "", ErrNicknameInvalid
@@ -50,33 +43,32 @@ func CleanNickname(name string) (string, error) {
 		return "", ErrNicknameEmpty
 	}
 
-	length, marks := 0, maxStackedMarks // nothing to stack on yet
+	length, marksLeft := 0, 0
 	for _, r := range name {
-		joiner := strings.ContainsRune(joiners, r)
 		switch {
-		case !joiner && (!unicode.IsPrint(r) || strings.ContainsRune(blankSymbols, r) ||
-			unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)):
+		case isInvisible(r):
 			return "", ErrNicknameInvalid
-		case joiner, unicode.IsMark(r):
-			marks++
-			if marks > maxStackedMarks {
+		case strings.ContainsRune(joiners, r), unicode.IsMark(r):
+			if marksLeft == 0 {
 				return "", ErrNicknameInvalid
 			}
+			marksLeft--
 		case r == ' ':
-			marks = maxStackedMarks
+			marksLeft = 0
 			length++
 		default:
-			marks = 0
+			marksLeft = maxStackedMarks
 			length++
 		}
 	}
 	if length > MaxNicknameLength {
 		return "", ErrNicknameTooLong
 	}
-	if reservedNickname.MatchString(nameKey(name)) {
+	key := nameKey(name)
+	if reservedNickname.MatchString(key) {
 		return "", ErrNicknameReserved
 	}
-	if numberedNickname.MatchString(nameKey(name)) {
+	if numberedNickname.MatchString(key) {
 		return "", ErrNicknameNumbered
 	}
 	return name, nil

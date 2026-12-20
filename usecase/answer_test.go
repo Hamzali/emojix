@@ -24,7 +24,6 @@ func TestAnswerMatches(t *testing.T) {
 		{"terminator", "Terminator 2", false},
 		{"heat 2", "Heat", false},
 		{"theheat", "Heat", false},
-		// plural and singular, articles inside
 		{"cats", "Cat", true},
 		{"pancake", "Pancakes", true},
 		{"cherries", "Cherry", true},
@@ -33,8 +32,8 @@ func TestAnswerMatches(t *testing.T) {
 		{"losing my keys", "Losing your keys", true},
 		{"wi fi password", "Wi-Fi password", true},
 		{"hen", "Hens and chicks", false},
+		{"plan", "Plan A", false},
 		{"as", "Ass", false},
-		// other languages
 		{"ışık", "Işık", true},
 		{"IŞIK", "Işık", true},
 		{"isik", "Işık", true},

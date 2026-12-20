@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-var maxRoomCapacity = 10
+const maxRoomCapacity = 10
 
 var ErrJoinGameUserAlreadyJoined = errors.New("already joined")
 var ErrJoinGameRoomFull = errors.New("room is full")
@@ -20,17 +20,12 @@ func (gmn *GameJoinNotification) GetType() string { return "join" }
 func (gmn *GameJoinNotification) GetData() string { return "" }
 
 func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID string) error {
-	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
-	// TODO: in the future there can be multiple users joined the game but only 10 of them can be active at the same time
-	// this repository call only get full list of players who joined the game, after addign activity logic with realtime features
-	// update this call as well
-	player, err := e.userRepo.FindByID(ctx, userID)
+	ctx = context.WithoutCancel(ctx)
+	user, err := e.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	// Read the roster and take the seat in one transaction: simultaneous joins
-	// must not seat a player twice or go over the room capacity.
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
 		return err
@@ -51,46 +46,35 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 	if !game.FinishedAt.IsZero() {
-		return nil // nothing to join, the final screen is open to everyone
+		return nil
 	}
 
-	activePlayers := []model.Player{}
-	prevInactiveUser := false
-	for _, p := range players {
-		if p.State == model.ActivePlayerState {
-			activePlayers = append(activePlayers, p)
-		}
-
-		if p.ID == player.ID && p.State == model.InactivePlayerState {
-			prevInactiveUser = true
-		}
-		if p.ID == player.ID && p.State == model.ActivePlayerState {
-			return ErrJoinGameUserAlreadyJoined
-		}
+	seated := e.filterActivePlayers(players)
+	if e.isPlayerInGame(userID, seated) == nil {
+		return ErrJoinGameUserAlreadyJoined
 	}
-
-	if len(activePlayers) >= maxRoomCapacity {
+	if len(seated) >= maxRoomCapacity {
 		return ErrJoinGameRoomFull
 	}
 
-	if prevInactiveUser {
-		err = gameRepo.SetPlayerState(ctx, gameID, player.ID, model.ActivePlayerState)
+	if playedBefore := e.isPlayerInGame(userID, players) == nil; playedBefore {
+		err = gameRepo.SetPlayerState(ctx, gameID, userID, model.ActivePlayerState)
 	} else {
-		err = gameRepo.AddPlayer(ctx, gameID, player.ID)
+		err = gameRepo.AddPlayer(ctx, gameID, userID)
 	}
-
 	if err != nil {
 		return err
 	}
+
 	turns, err := gameRepo.CountTurnsByTeller(ctx, gameID)
 	if err != nil {
 		return err
 	}
-	if err := gameRepo.SetRoundsMissed(ctx, gameID, player.ID, roundsMissed(player.ID, players, activePlayers, turns)); err != nil {
+	if err := gameRepo.SetRoundsMissed(ctx, gameID, userID, roundsMissed(userID, players, seated, turns)); err != nil {
 		return err
 	}
-	if avatar, ok := freeAvatar(player, players); ok {
-		if err := gameRepo.SetFreeAvatar(ctx, player.ID, avatar); err != nil {
+	if avatar, ok := freeAvatar(user, players); ok {
+		if err := gameRepo.SetFreeAvatar(ctx, userID, avatar); err != nil {
 			return err
 		}
 	}
@@ -98,18 +82,15 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 
-	e.seatAbsent(seat{gameID, player.ID})
+	e.seatAbsent(seat{gameID, userID})
 
-	// May resume a paused game.
-	e.tryStartGame(ctx, gameID)
+	e.tryStartGame(gameID)
 
-	e.gameNotifier.Pub(gameID, player.ID, &GameJoinNotification{})
+	e.gameNotifier.Pub(gameID, userID, &GameJoinNotification{})
 
 	return nil
 }
 
-// freeAvatar returns an avatar nobody else in the game has, if the user's is
-// taken there and any is left.
 func freeAvatar(user model.User, players []model.Player) (string, bool) {
 	taken := map[string]bool{}
 	for _, p := range players {

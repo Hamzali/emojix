@@ -13,10 +13,9 @@ import (
 )
 
 func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
-	ctx := context.Background()
 	for _, tc := range []struct {
 		word        string
-		early, late int // letters shown from 40 % of the turn, and from 70 % on
+		early, late int
 	}{
 		{"Up", 0, 0},
 		{"Jaw", 0, 0},
@@ -27,7 +26,6 @@ func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 		tb := newTable(t, tc.word)
 		tb.pick(t)
 		turn := usecase.DefaultTimings.Turn
-		// shown checks everything a guesser can load, and returns the word they see.
 		shown := func(elapsed time.Duration, want int) string {
 			t.Helper()
 			tb.clock.offset.Store(int64(elapsed))
@@ -79,9 +77,8 @@ func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 	}
 }
 
-// Every open page is told when to load the next letters.
 func TestLetters_AreAnnounced(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	clock := servicetest.NewFakeClock()
 	turn := model.GameTurn{ID: "t", TellerID: "ann"}
@@ -123,26 +120,25 @@ func TestLetters_AreAnnounced(t *testing.T) {
 		t.Fatalf("%d timers, want %d", clock.PendingTimers(), n)
 	}
 	next(usecase.SyncEvent)
-	live <- &usecase.GameJoinNotification{} // read once the stream is past its start
+	live <- &usecase.GameJoinNotification{}
 	next("join")
 	turn.WordID, turn.StartedAt = "w", clock.Now()
 	live <- &usecase.WordPickedNotification{}
 	next("wordpicked")
 	waits(1)
-	clock.Advance(16 * time.Second) // 40 %
+	clock.Advance(16 * time.Second)
 	next("letters")
 	waits(1)
-	clock.Advance(12 * time.Second) // 70 %
+	clock.Advance(12 * time.Second)
 	next("letters")
 	waits(0)
 }
 
 func TestGuess_NearMissStaysWithTheGuesserAndTheTeller(t *testing.T) {
-	ctx := context.Background()
 	for _, tc := range []struct {
 		word, guess string
 		want        usecase.GuessResult
-		public      bool // the other guessers get to see it
+		public      bool
 	}{
 		{"Skyfall", "skyfal", usecase.GuessClose, false},
 		{"Skyfall", "alien", usecase.GuessWrong, true},
@@ -150,11 +146,9 @@ func TestGuess_NearMissStaysWithTheGuesserAndTheTeller(t *testing.T) {
 		{"The Matrix", "matrix reloaded", usecase.GuessWordy, false},
 		{"Skyfall", "is it alien", usecase.GuessAsChat, true},
 		{"Skyfall", "is it skyfal", usecase.GuessClose, false},
-		// The answer with a few words around it is as good as right.
 		{"Skyfall", "is it skyfall?", usecase.GuessWordy, false},
 		{"The Raid", "I think it's the raid", usecase.GuessWordy, false},
 		{"The Lord of the Rings", "is it the lord of the rings", usecase.GuessWordy, false},
-		// A list of titles gets no answer.
 		{"Skyfall", "alien heat taken speed skyfall", usecase.GuessAsChat, false},
 		{"Skyfall", "alien heat taken speed skyfal", usecase.GuessAsChat, false},
 		{"Skyfall", "alien-heat-taken-speed-skyfall", usecase.GuessWrong, false},
@@ -178,12 +172,6 @@ func TestGuess_NearMissStaysWithTheGuesserAndTheTeller(t *testing.T) {
 		if shown := len(s.Messages) > 0; shown != tc.public {
 			t.Errorf("guess %q for %q: others see it after a reload: %v, want %v", tc.guess, tc.word, shown, tc.public)
 		}
-		for range 100 { // publishing is asynchronous
-			if tb.published.Load()+tb.toTeller.Load() > 0 {
-				break
-			}
-			time.Sleep(time.Millisecond)
-		}
 		if all, teller := tb.published.Load(), tb.toTeller.Load(); (all == 1) != tc.public || all+teller != 1 {
 			t.Errorf("guess %q for %q: %d lines to everyone, %d to the teller", tc.guess, tc.word, all, teller)
 		}
@@ -192,7 +180,7 @@ func TestGuess_NearMissStaysWithTheGuesserAndTheTeller(t *testing.T) {
 
 func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 	for user, want := range map[string]string{"ann": "msg join", "bob": "join"} {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(ctx)
 		live := make(chan service.GameNotification)
 		notifier := &servicetest.MockGameNotifier{
 			SubMock: func(string, string) (chan service.GameNotification, func()) { return live, func() {} },
@@ -219,9 +207,8 @@ func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 	}
 }
 
-// A phone that connects when letters are due has just loaded the word without them.
 func TestLetters_AreAnnouncedWhenConnectingRightThen(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	clock := servicetest.NewFakeClock()
 	turn := model.GameTurn{ID: "t", TellerID: "ann", WordID: "w", StartedAt: clock.Now()}
@@ -239,7 +226,7 @@ func TestLetters_AreAnnouncedWhenConnectingRightThen(t *testing.T) {
 
 	got := ""
 	_ = uc.GameUpdates(ctx, "g", "bob", func(typ, _ string) error {
-		if typ == usecase.SyncEvent { // the page is up to date, and then they are due
+		if typ == usecase.SyncEvent {
 			clock.Advance(16 * time.Second)
 			return nil
 		}

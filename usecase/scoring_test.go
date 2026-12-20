@@ -18,7 +18,6 @@ func TestGuessPoints(t *testing.T) {
 		{"exactly 9 tenths left", 54 * time.Second, turn, 14},
 		{"half", 30 * time.Second, turn, 10},
 		{"last moment", time.Nanosecond, turn, 6},
-		// Never 0: rows above 0 are what marks a message as "got it!".
 		{"no time left", 0, turn, 5},
 		{"late", -time.Second, turn, 5},
 		{"more than the whole turn is capped", 2 * turn, turn, 15},

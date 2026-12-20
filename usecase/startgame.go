@@ -11,13 +11,10 @@ import (
 	"slices"
 )
 
-// ErrNeedPlayers is returned when a game is started with too few players.
 var ErrNeedPlayers = errors.New("not enough players to start")
 
-// StartGame ends the waiting room. Any seated player may call it. Once the game
-// is started, calling it again changes nothing, so double taps are harmless.
 func (e *emojixUsecase) StartGame(ctx context.Context, gameID, userID string) error {
-	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	ctx = context.WithoutCancel(ctx)
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
 
@@ -44,10 +41,9 @@ func (e *emojixUsecase) StartGame(ctx context.Context, gameID, userID string) er
 			return err
 		}
 	}
-	return e.startLoop(ctx, gameID)
+	return e.startLoopLocked(ctx, gameID)
 }
 
-// waitingRoom is what players see before anyone pressed Start.
 func (e *emojixUsecase) waitingRoom(game model.Game, currentUserID string, seated []model.Player) model.GameState {
 	return model.GameState{
 		GameID:        game.ID,
@@ -60,9 +56,6 @@ func (e *emojixUsecase) waitingRoom(game model.Game, currentUserID string, seate
 	}
 }
 
-// onPickTimeout runs in the game's loop when the time to pick is over. It picks
-// for a teller who is there but undecided; without a pick the turn is skipped.
-// The teller may still tap meanwhile: beginTurn lets only the first pick through.
 func (e *emojixUsecase) onPickTimeout(ctx context.Context, gameID, turnID string) {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if err != nil {
@@ -80,7 +73,6 @@ func (e *emojixUsecase) onPickTimeout(ctx context.Context, gameID, turnID string
 	}
 }
 
-// beginTurn runs pick, which stores the word, and starts the guessing time.
 func (e *emojixUsecase) beginTurn(gameID string, turn model.GameTurn, pick func() error) error {
 	if err := e.gameLoop.BeginTurn(gameID, turn.ID, pick); err != nil {
 		return err

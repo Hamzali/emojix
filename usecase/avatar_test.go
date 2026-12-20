@@ -1,15 +1,13 @@
 package usecase_test
 
 import (
-	"context"
 	"emojix/repository"
 	"testing"
 	"time"
 )
 
-// Everyone at the table starts with the same avatar.
 func TestJoinGame_GivesAFreeAvatarUnlessChosen(t *testing.T) {
-	ctx, tb := context.Background(), newTable(t, "Heat")
+	tb := newTable(t, "Heat")
 	avatar := func(id string) string {
 		t.Helper()
 		u, err := repository.NewUserRepository(tb.db).FindByID(ctx, id)
@@ -29,7 +27,11 @@ func TestJoinGame_GivesAFreeAvatarUnlessChosen(t *testing.T) {
 	set("cem", "🐼", 0)
 	set("dan", "🦊", 0)
 	set("eve", "🐸", time.Second)
-	for _, id := range []string{"dan", "eve"} {
+	set("cem", "🐼", 0)
+	if err := repository.NewUserRepository(tb.db).CreateOrUpdate(ctx, "fay", repository.UserCreateOrUpdateParams{Nickname: "fay", Avatar: "🐙"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"fay", "dan", "eve"} {
 		if err := tb.uc.JoinGame(ctx, tb.gameID, id); err != nil {
 			t.Fatal(err)
 		}
@@ -39,6 +41,9 @@ func TestJoinGame_GivesAFreeAvatarUnlessChosen(t *testing.T) {
 	}
 	if got := avatar("eve"); got != "🐸" {
 		t.Errorf("eve chose 🐸 and got %s", got)
+	}
+	if got := avatar("fay"); got != "🐙" {
+		t.Errorf("fay's 🐙 was free and she got %s", got)
 	}
 	if got := avatar("ann"); got != "🦊" {
 		t.Errorf("ann was there first and got %s", got)

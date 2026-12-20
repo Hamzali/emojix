@@ -1,10 +1,10 @@
 package usecase
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
-// accented lists, per base letter, the lower-case letters Unicode also lets you
-// write as that letter plus combining marks (Latin, Greek and Cyrillic).
-// It also has the Turkish ı, whose capital is a plain I.
 var accented = map[rune]string{
 	'a': "àáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặ",
 	'b': "ḃḅḇ",
@@ -70,12 +70,9 @@ var unaccented = func() map[rune]rune {
 	return m
 }()
 
-// nameKey is equal for names players could mistake for each other: it ignores
-// case, accents (so both encodings of "Zoë" match) and the joiners
-// CleanNickname allows.
 func nameKey(name string) string {
 	return strings.Map(func(r rune) rune {
-		if strings.ContainsRune(joiners, r) || (r >= '\u0300' && r <= '\u036f') {
+		if strings.ContainsRune(joiners, r) || unicode.Is(combiningAccents, r) {
 			return -1
 		}
 		if base, ok := unaccented[r]; ok {

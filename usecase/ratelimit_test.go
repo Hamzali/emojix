@@ -7,7 +7,7 @@ import (
 )
 
 func TestRateLimiter(t *testing.T) {
-	l := rateLimiter{burst: limitBurst, interval: limitInterval}
+	l := rateLimiter{burst: actionBurst, interval: actionInterval}
 	now := time.Now()
 	allowed := func(user string, tries int) (n int) {
 		for range tries {
@@ -20,17 +20,17 @@ func TestRateLimiter(t *testing.T) {
 		return n
 	}
 
-	if n := allowed("ann", 500); n != limitBurst {
-		t.Errorf("burst of 500: %d allowed, want %d", n, limitBurst)
+	if n := allowed("ann", 500); n != actionBurst {
+		t.Errorf("burst of 500: %d allowed, want %d", n, actionBurst)
 	}
 	if n := allowed("bob", 1); n != 1 {
 		t.Error("one user's flood slows down another")
 	}
-	now = now.Add(time.Second) // refusals must not have made the wait longer
-	if n := allowed("ann", 500); n != int(time.Second/limitInterval) {
-		t.Errorf("a second later: %d allowed, want %d", n, time.Second/limitInterval)
+	now = now.Add(time.Second)
+	if n := allowed("ann", 500); n != int(time.Second/actionInterval) {
+		t.Errorf("a second later: %d allowed, want %d", n, time.Second/actionInterval)
 	}
-	for range 100 { // emojis tapped as fast as a thumb can, 10 s long
+	for range 100 {
 		now = now.Add(100 * time.Millisecond)
 		if allowed("cat", 1) != 1 {
 			t.Fatal("ordinary use is refused")
@@ -39,7 +39,7 @@ func TestRateLimiter(t *testing.T) {
 
 	now = now.Add(2 * time.Minute)
 	allowed("dan", 1)
-	if len(l.busy) != 1 {
-		t.Errorf("%d users remembered, want only the active one", len(l.busy))
+	if len(l.fullAgainAt) != 1 {
+		t.Errorf("%d users remembered, want only the active one", len(l.fullAgainAt))
 	}
 }

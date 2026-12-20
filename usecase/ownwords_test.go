@@ -40,6 +40,7 @@ func TestOwnWords_AreCleaned(t *testing.T) {
 		"bullets":                   {"- cat\n• dog\n" + tenWords, "cat|dog"},
 		"hidden characters":         {"c\u202eat\x00\u200b, dog\xff, نمی\u200cدانم," + tenWords, "cat|dog|نمی\u200cدانم"},
 		"blanks of the board":       {"M*A*S*H, snake_case," + tenWords, "M A S H|snake case"},
+		"stacked marks":             {"c" + strings.Repeat("\u0301", 30) + "at," + tenWords, "c" + strings.Repeat("\u0301", 4) + "at"},
 		"markup stays text":         {"<b>x</b>'," + tenWords, "<b>x</b>'"},
 	} {
 		_, words, err := g.ownGame(tc.text)
@@ -88,7 +89,7 @@ func TestOwnWords_SayWhatIsWrong(t *testing.T) {
 
 func TestOwnWords_BelongToTheGameAndItsRematch(t *testing.T) {
 	g := newEndingGame(t, 3, 1, "ann", "bob")
-	g.rejoin = time.Hour // nobody has the new games' pages open
+	g.rejoin = time.Hour
 	g.boot()
 	listID, words, err := g.ownGame(tenWords)
 	if err != nil || len(words) != 10 {

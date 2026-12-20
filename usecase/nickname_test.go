@@ -107,7 +107,7 @@ func TestInitUser_VariedValidDefaults(t *testing.T) {
 
 	names, avatars := map[string]bool{}, map[string]bool{}
 	for range 300 {
-		u, err := uc.InitUser(context.Background())
+		u, err := uc.InitUser(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,6 @@ func TestInitUser_VariedValidDefaults(t *testing.T) {
 		}
 		names[u.Nickname], avatars[u.Avatar] = true, true
 	}
-	// 300 draws from 1000+ names give ~260 distinct; the old 9 names never could.
 	if len(names) < 200 {
 		t.Errorf("only %d distinct names in 300 draws", len(names))
 	}
