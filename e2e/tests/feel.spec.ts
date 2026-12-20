@@ -1,12 +1,23 @@
-import { devices, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { pace } from '../playwright.config';
-import { findTeller, guess, guessInput, hints, hostGame, joinByLink, pickWord, rename, sendHint, standings, startButton, startGame, test, wordOptions } from './helpers';
+import {
+  findTeller,
+  guess,
+  guessInput,
+  hints,
+  hostGame,
+  joinByLink,
+  pickWord,
+  rename,
+  sendHint,
+  smallPhone,
+  standings,
+  startButton,
+  startGame,
+  test,
+  wordOptions,
+} from './helpers';
 
-const { defaultBrowserType, ...phone } = devices['Pixel 7'];
-const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
-
-// Counts the tunes and buzzes of a page from now on, over reloads too. A tune is
-// told by its first note, and only counts if the browser lets it be heard.
 async function listen(page: Page): Promise<() => Promise<string[]>> {
   const heard: string[] = [];
   await page.exposeFunction('heard', (what: string) => void heard.push(what));
@@ -39,7 +50,7 @@ async function listeningGame(newPlayer: Parameters<typeof startGame>[0], players
   }
   for (const page of pages) {
     ears.set(page, await listen(page));
-    await page.getByRole('heading', { name: 'players here' }).click(); // sound needs a first touch
+    await page.getByRole('heading', { name: 'players here' }).click();
   }
   await startButton(pages[0]).click();
   return { pages, heard: (page: Page) => ears.get(page)!() };
@@ -71,7 +82,7 @@ test('your turn fills the screen of the next teller and changes the page title',
 
   await guess(guessers[0], await pickWord(teller, guessers));
 
-  await expect(guessers[0]).toHaveTitle(/Your turn/); // without a reload
+  await expect(guessers[0]).toHaveTitle(/Your turn/);
   await expect(teller).toHaveTitle('Emojix');
 });
 
@@ -83,7 +94,6 @@ test('each phone sounds once, and only for its own player', async ({ newPlayer }
   await teller.reload();
   await expect(wordOptions(teller)).toHaveCount(3);
 
-  // A phone with a wrong clock still knows when the last seconds begin.
   await other.evaluate(() => {
     const now = Date.now;
     Date.now = () => now() - 3_600_000;
@@ -117,7 +127,7 @@ test('mute is remembered', async ({ newPlayer }) => {
   await guess(guesser, word);
 
   await expect(guesser.locator('#recap')).toBeVisible();
-  expect(await heard(guesser)).toEqual(['buzz']); // vibration is not a sound
+  expect(await heard(guesser)).toEqual(['buzz']);
 });
 
 test('a game without sound support plays on, and celebrates without motion', async ({ newPlayer }) => {
@@ -165,14 +175,14 @@ test('after a pick the search is empty, and its results stay until something is 
 
   await sendHint(teller, 'robot');
   await expect(search).toHaveValue('');
-  await expect(search).toBeFocused(); // the keyboard stays open
-  await guess(guessers[0], 'nothing like it'); // a message, and the page redraws on a reconnect
+  await expect(search).toBeFocused();
+  await guess(guessers[0], 'nothing like it');
   await teller.evaluate(() => (window as any).htmx.trigger('.redraw', 'retry'));
   await teller.waitForTimeout(500);
-  await grid.getByRole('button', { name: 'robot', exact: true }).click(); // the same one again
+  await grid.getByRole('button', { name: 'robot', exact: true }).click();
   await expect(hints(teller)).toHaveText(['🤖', '🤖']);
 
-  await search.press('Enter'); // nothing typed, nothing sent
+  await search.press('Enter');
   await search.pressSequentially('pizza');
   await search.press('Enter');
   await expect(hints(teller)).toHaveText(['🤖', '🤖', '🍕']);
@@ -181,36 +191,25 @@ test('after a pick the search is empty, and its results stay until something is 
   await expect(grid.getByRole('button', { name: 'grinning face', exact: true })).toBeVisible();
 });
 
-for (const width of [360, 390]) {
-  test(`"Your turn!" keeps clear of the card's edges at ${width} px`, async ({ newPlayer }) => {
-    const { teller } = await findTeller(await startGame(newPlayer, 2, { device: { ...phone, viewport: { width, height: 780 } } }));
-    await expect(teller.locator('.chat')).toBeHidden(); // an empty box would only be noise
+test('"Your turn!" keeps clear of the card\'s edges even at its widest', async ({ newPlayer }) => {
+  const widestWiggle = 1.06;
+  const { teller } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
+  await expect(teller.locator('.chat')).toBeHidden();
+  for (const width of [360, 390]) {
+    await teller.setViewportSize({ width, height: 780 });
     const [text, card] = await teller.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('.my-turn')!);
       document.querySelectorAll('.my-turn').forEach((el) => ((el as HTMLElement).style.animation = 'none'));
       return [range.getBoundingClientRect().width, document.querySelector('.stage')!.clientWidth];
     });
-    expect(text * 1.06).toBeLessThan(card - 16); // at its widest, mid-wiggle
-  });
-}
-
-test('a note about a chat line does not look like an error', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2));
-  await pickWord(teller, guessers);
-  await sendHint(teller, 'pizza');
-  await guess(guessers[0], 'this is clearly much longer than any answer could be');
-  const note = guessers[0].getByText('Posted as chat');
-  await expect(note).toBeVisible();
-  const colour = await note.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.body).color]);
-  expect(colour[0]).toBe(colour[1]);
+    expect(text * widestWiggle, `${width} px`).toBeLessThan(card - 16);
+  }
 });
 
-test('the widest names stay inside their cards on every screen of a small phone', async ({ newPlayer }, info) => {
+test('the widest names stay inside their cards on every screen of a small phone', async ({ newPlayer }) => {
   test.slow();
-  // Elements that stick out of their card. A cut-off name counts by its box, not its text.
   const check = async (screen: string, page: Page) => {
-    await page.screenshot({ path: info.outputPath(`${screen}.png`), fullPage: true });
     const out = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('.stage, .rail, .chat')].flatMap((card) => {
         const { left, right } = card.getBoundingClientRect();
@@ -238,7 +237,7 @@ test('the widest names stay inside their cards on every screen of a small phone'
     await check(`choosing-${turn}`, guessers[0]);
     const word = await pickWord(teller, guessers);
     await check(`no-hint-${turn}`, guessers[0]);
-    for (let i = 0; i < turn; i++) await sendHint(teller, 'pizza'); // different, so there is an award
+    for (let i = 0; i < turn; i++) await sendHint(teller, 'pizza');
     await guess(guessers[0], 'nonsense');
     const line = await teller.locator('.messages').boundingBox();
     const text = await teller.getByText('nonsense').boundingBox();

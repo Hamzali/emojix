@@ -1,4 +1,4 @@
-import { devices, expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   findTeller,
   gathered,
@@ -7,16 +7,15 @@ import {
   hostGame,
   joinByLink,
   messages,
+  phone,
   pickWord,
   say,
+  smallPhone,
   startButton,
   startGame,
   test,
   wordOptions,
 } from './helpers';
-
-const { defaultBrowserType, ...phone } = devices['Pixel 7'];
-const smallPhone = { ...phone, viewport: { width: 360, height: 740 } };
 
 async function expectFits(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -25,8 +24,8 @@ async function expectFits(page: Page): Promise<void> {
 
 async function expectReachable(...controls: Locator[]): Promise<void> {
   for (const control of controls) {
-    await control.scrollIntoViewIfNeeded(); // long words push things below the fold
-    await expect(control).toBeInViewport({ ratio: 0.95 }); // scrolling rounds to whole pixels
+    await control.scrollIntoViewIfNeeded();
+    await expect(control).toBeInViewport({ ratio: 0.95 });
   }
 }
 
@@ -39,13 +38,12 @@ test('the waiting room fits a small phone', async ({ newPlayer, baseURL }) => {
   await expect(gathered(host)).toHaveCount(2);
 
   await expectFits(host);
-  // Both without scrolling: one is held out to the others, the other ends the wait.
   await expect(host.getByRole('img', { name: 'QR code' })).toBeInViewport({ ratio: 1 });
   await expect(startButton(host)).toBeInViewport({ ratio: 1 });
 });
 
 test('a whole turn is playable on a phone', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
   const [guesser] = guessers;
   await expectFits(teller);
   await expectReachable(...(await wordOptions(teller).all()));
@@ -53,7 +51,7 @@ test('a whole turn is playable on a phone', async ({ newPlayer }) => {
 
   await pickWord(teller, guessers);
 
-  await expectFits(teller);
+  for (const page of [teller, guesser]) await expectFits(page);
   await expectReachable(teller.getByLabel('Word', { exact: true }));
   await expectReachable(guessInput(guesser), guesser.getByRole('button', { name: 'Guess' }));
 });
@@ -71,7 +69,6 @@ test('the teller starts without lines from before the turn', async ({ newPlayer 
 });
 
 test('the teller sees the guesses next to the picker', async ({ newPlayer }) => {
-  // What is left of a common phone between the browser's bars.
   const device = { ...phone, viewport: { width: 390, height: 664 } };
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device }));
   await pickWord(teller, guessers);
@@ -82,8 +79,8 @@ test('the teller sees the guesses next to the picker', async ({ newPlayer }) => 
 
   const line = messages(teller).getByText('nonsense');
   await expect(line).toBeInViewport({ ratio: 0.95 });
-  expect(await search.boundingBox()).toEqual(before); // nothing moves under a tapping finger
-  await search.focus(); // the keyboard would cover the lower half
+  expect(await search.boundingBox()).toEqual(before);
+  await search.focus();
   await expect(line).toBeInViewport({ ratio: 0.95 });
   expect((await line.boundingBox())!.y).toBeLessThan(664 / 2);
   await expect(teller.getByRole('group', { name: 'Emojis' }).getByRole('button').first()).toBeInViewport({ ratio: 0.95 });
@@ -108,11 +105,4 @@ test('the box keeps the focus after a guess, so the keyboard stays open', async 
   await expect(guessInput(guesser)).toBeFocused();
   await expect(guessInput(guesser)).toHaveValue('third');
   expect(await guesser.evaluate(() => document.body.dataset.blurred)).toBeUndefined();
-});
-
-test('the guessing page does not scroll sideways on a small phone', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
-  await pickWord(teller, guessers);
-
-  await expectFits(guessers[0]);
 });
