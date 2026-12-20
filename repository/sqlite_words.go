@@ -20,12 +20,12 @@ func (r *sqliteWordRepository) GetLists(ctx context.Context) ([]model.WordList, 
 }
 
 func wordColumns(w *model.Word) []any {
-	return []any{&w.ID, &w.ListID, &w.Word, &w.Hint, alternativesColumn{&w.Alternatives}}
+	return []any{&w.ID, &w.ListID, &w.Word, alternativesColumn{&w.Alternatives}}
 }
 
 func (r *sqliteWordRepository) FindByID(ctx context.Context, id string) (model.Word, error) {
 	return findOne(ctx, r.db, wordColumns,
-		"SELECT id, COALESCE(list_id, ''), word, hint, alternatives FROM words WHERE id = ?", id)
+		"SELECT id, COALESCE(list_id, ''), word, alternatives FROM words WHERE id = ?", id)
 }
 
 func (r *sqliteWordRepository) GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error) {
@@ -39,7 +39,7 @@ func (r *sqliteWordRepository) GetWordsToOffer(ctx context.Context, listID, game
 		  WHERE game_id IN (SELECT id FROM series) AND word_id IS NOT NULL
 		  GROUP BY word_id
 		)
-		SELECT w.id, w.list_id, w.word, w.hint, w.alternatives
+		SELECT w.id, w.list_id, w.word, w.alternatives
 		FROM words w
 		LEFT JOIN played ON played.word_id = w.id
 		WHERE w.retired = 0

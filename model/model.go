@@ -25,7 +25,6 @@ type Word struct {
 	ID     string
 	ListID string
 	Word   string
-	Hint   string
 
 	Alternatives []string
 }

@@ -124,7 +124,7 @@ func TestGameState(t *testing.T) {
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
 				assertCalledWith(t, "WordID", expectedWordID, id)
 
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 
@@ -189,7 +189,7 @@ func TestGameState(t *testing.T) {
 
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 
@@ -254,7 +254,7 @@ func TestGameState(t *testing.T) {
 		}
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
@@ -311,7 +311,7 @@ func TestGameState(t *testing.T) {
 		}
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "word-1", Word: "ice cream", Hint: "🍨"}, nil
+				return model.Word{ID: "word-1", Word: "ice cream"}, nil
 			},
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
@@ -399,7 +399,7 @@ func TestGameState(t *testing.T) {
 		}
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
@@ -445,7 +445,7 @@ func TestGameState(t *testing.T) {
 		}
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
@@ -493,7 +493,7 @@ func TestGameState(t *testing.T) {
 		}
 		mwr := &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+				return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 			},
 		}
 		uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
@@ -681,7 +681,7 @@ func TestGameState_TurnTimedOut(t *testing.T) {
 
 	mwr := &repotest.MockWordRepository{
 		FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-			return model.Word{ID: "some-word-id", Word: "Some Word", Hint: "Some Hint"}, nil
+			return model.Word{ID: "some-word-id", Word: "Some Word"}, nil
 		},
 	}
 
@@ -1016,7 +1016,7 @@ func TestGuess(t *testing.T) {
 	baseWordRepo := func() *repotest.MockWordRepository {
 		return &repotest.MockWordRepository{
 			FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-				return model.Word{ID: wordID, Word: theWord, Hint: "h"}, nil
+				return model.Word{ID: wordID, Word: theWord}, nil
 			},
 		}
 	}
@@ -2227,7 +2227,7 @@ func TestGameState_UsesTurnEmojiHint(t *testing.T) {
 	}
 	mwr := &repotest.MockWordRepository{
 		FindByIDMock: func(ctx context.Context, id string) (model.Word, error) {
-			return model.Word{ID: "w1", Word: "Hi", Hint: "seed"}, nil
+			return model.Word{ID: "w1", Word: "Hi"}, nil
 		},
 	}
 	uc := usecase.NewEmojixUsecase(nil, mgr, mwr, nil, nil, runningLoop, service.NewRealClock())
