@@ -694,10 +694,6 @@
   .root.is-over .board {
     grid-column: 1;
   }
-
-  .root.is-over .stage {
-    max-height: 75%;
-  }
 }
 
 /* ── chat ─────────────────────────────────────────────── */

@@ -361,7 +361,7 @@ func TestGameState(t *testing.T) {
 				return nil, nil
 			},
 		}
-		uc := usecase.NewEmojixUsecase(nil, mgr, nil, nil, nil, runningLoop, service.NewRealClock())
+		uc := usecase.NewEmojixUsecase(nil, mgr, &repotest.MockWordRepository{}, nil, nil, runningLoop, service.NewRealClock())
 
 		gs, err := uc.GameState(context.Background(), "game-1", "p-1")
 		if err != nil {

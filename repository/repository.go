@@ -36,6 +36,8 @@ type GameRepository interface {
 	SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)
+	// GetPlayedTurns returns the turns that had a word, oldest first.
+	GetPlayedTurns(ctx context.Context, gameID string) ([]model.PlayedTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)
 	// SetTurnWord assigns the picked word and starts the turn.
 	SetTurnWord(ctx context.Context, turnID string, wordID string) error

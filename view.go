@@ -53,12 +53,72 @@ type GamePageViewParam struct {
 	Rounds            int
 	LastTurn          bool
 
+	// Between turns
+	Recap      model.TurnRecap
+	NextTeller model.Player
+	NextIsMe   bool
+
 	// Final screen
 	Finished   bool
 	Headline   string
 	Standings  []model.Standing
 	Spectator  bool
 	NextGameID string
+	Gallery    []model.TurnRecap
+	Awards     []model.Award
+}
+
+// MyPick is while this player has to pick a word.
+func (p GamePageViewParam) MyPick() bool {
+	return p.IsTeller && p.AwaitingPick && !p.TurnEnded
+}
+
+func (p GamePageViewParam) me() (me model.LeaderboardEntry) {
+	for _, entry := range p.Leaderboard {
+		if entry.Me {
+			me = entry
+		}
+	}
+	return me
+}
+
+// Solved is whether this player guessed the word of the turn.
+func (p GamePageViewParam) Solved() bool {
+	return p.TurnID != "" && !p.IsTeller && p.me().GuessedWord
+}
+
+// MyTurnPoints is what this player scored in the turn.
+func (p GamePageViewParam) MyTurnPoints() int { return p.me().TurnPoints }
+
+// Moment is what feel.js celebrates for this player, once per MomentID: "turn"
+// (time to pick a word), "got" (guessed it), "won", or "over" (others won).
+// Empty if there is nothing to celebrate.
+func (p GamePageViewParam) Moment() string {
+	moment := ""
+	switch {
+	case p.Finished:
+		for _, s := range p.Standings {
+			if s.Winner && s.Me {
+				return "won"
+			}
+			if s.Winner && !p.Spectator {
+				moment = "over"
+			}
+		}
+	case p.MyPick():
+		moment = "turn"
+	case p.Solved():
+		moment = "got"
+	}
+	return moment
+}
+
+// MomentID tells moments of the same kind apart.
+func (p GamePageViewParam) MomentID() string {
+	if p.Finished {
+		return p.GameID
+	}
+	return p.TurnID
 }
 
 // LastMessageID is the newest chat line on the page, empty if there is none.
@@ -134,6 +194,7 @@ func NewHTMLView() View {
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
 		"template/game-over-def.gohtml",
+		"template/game-recap-def.gohtml",
 		"template/waiting-room-def.gohtml",
 	))
 	gameWordTemplate := *template.Must(template.ParseFS(templateFS,

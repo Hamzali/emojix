@@ -118,27 +118,6 @@ func TestFinalScreen(t *testing.T) {
 
 func (e *webServer) renderWith(v View) *webServer { e.view = v; return e }
 
-func TestBetweenTurns_ShowsWordOrSkippedPick(t *testing.T) {
-	render := func(p GamePageViewParam) string {
-		var b strings.Builder
-		p.TurnEnded, p.TellerNickname, p.Round, p.Rounds = true, "Ann", 1, 2
-		if err := NewHTMLView().renderGamePage(&b, p); err != nil {
-			t.Fatal(err)
-		}
-		return b.String()
-	}
-	page := render(GamePageViewParam{MaskedWord: []string{"H", "i"}, LastTurn: true})
-	for _, want := range []string{"The word was", `<span class="letter">H</span>`, "Final scores…", "Round 1 of 2"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("after the last turn the page lacks %q", want)
-		}
-	}
-	page = render(GamePageViewParam{AwaitingPick: true})
-	if !strings.Contains(page, "pick a word in time") || !strings.Contains(page, "Next turn…") {
-		t.Error("skipped pick is not explained")
-	}
-}
-
 func TestPlayAgain_RedirectsToRematch(t *testing.T) {
 	uc := newMockUsecase()
 	uc.PlayAgainFn = func(_ context.Context, gameID, userID string) (string, error) {

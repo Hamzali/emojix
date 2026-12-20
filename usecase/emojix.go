@@ -65,7 +65,7 @@ type Timings struct {
 var DefaultTimings = Timings{
 	Turn: 80 * time.Second,
 	Pick: 20 * time.Second,
-	Gap:  5 * time.Second,
+	Gap:  8 * time.Second, // long enough to read the recap and laugh about it
 
 	Rejoin: 30 * time.Second,
 }
@@ -259,8 +259,20 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		return gameState, err
 	}
 	told := roundsTold(players, turns)
-	_, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
+	next, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
 	gameState.LastTurn = !more
+	// announceNext goes with TurnEnded.
+	announceNext := func() error {
+		over, err := e.noTurnsLeft(ctx, gameID, activePlayers)
+		if err != nil {
+			return err
+		}
+		gameState.LastTurn = over
+		if !over && len(activePlayers) >= minPlayersToStart {
+			gameState.NextTeller = next
+		}
+		return nil
+	}
 	gameState.Round, gameState.Rounds = currentRound(told), game.Rounds
 
 	if gameState.AwaitingPick {
@@ -270,7 +282,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		if e.pickExpired(latestTurn) {
 			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
-			return gameState, nil
+			return gameState, announceNext()
 		}
 		if gameState.IsTeller {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
@@ -322,6 +334,10 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	gameState.TurnEnded = allGuessed || turnOver
 	gameState.Word = gameWord
+	if gameState.TurnEnded {
+		gameState.Recap = turnRecap(latestTurn, word.Word, scores, players, currentUserID)
+		return gameState, announceNext()
+	}
 
 	return gameState, nil
 

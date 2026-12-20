@@ -240,7 +240,7 @@ func TestRealtime_LatePickDoesNotDisturbNextTeller(t *testing.T) {
 
 	events.next("turnended")
 	for name, page := range map[string]string{"old teller": host.page(), "guesser": friend.page()} {
-		if !strings.Contains(page, "Next turn") || len(options(page)) != 0 {
+		if !strings.Contains(page, "next-up") || len(options(page)) != 0 {
 			t.Errorf("%s must see only the between-turns state in the gap", name)
 		}
 	}

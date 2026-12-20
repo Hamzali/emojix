@@ -170,6 +170,7 @@ func (g *endingGame) guess(player, word string) {
 func (g *endingGame) endTurn() {
 	g.t.Helper()
 	g.exec("UPDATE game_turns SET created_at = created_at - 61000000, started_at = started_at - 61000000")
+	g.exec("UPDATE game_scores SET created_at = created_at - 61000000")
 	g.loop.FireOnTurnEnd(ctx, g.id)
 }
 

@@ -284,11 +284,16 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 		Round:             gameState.Round,
 		Rounds:            gameState.Rounds,
 		LastTurn:          gameState.LastTurn,
+		Recap:             gameState.Recap,
+		NextTeller:        gameState.NextTeller,
+		NextIsMe:          gameState.NextTeller.ID == session.UserID,
 		Finished:          gameState.Finished,
 		Headline:          headline(gameState.Standings),
 		Standings:         gameState.Standings,
 		Spectator:         gameState.Spectator,
 		NextGameID:        gameState.NextGameID,
+		Gallery:           gameState.Gallery,
+		Awards:            gameState.Awards,
 		Profile:           newProfileViewParam(session.Nickname, session.Avatar),
 	}
 	if pageData.WaitingRoom {

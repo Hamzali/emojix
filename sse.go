@@ -33,6 +33,9 @@ func stateVersion(gs model.GameState) string {
 	gs.Messages = nil // missed lines are sent one by one, see checkPage
 	gs.Hints = nil    // the board reloads on its own, see hintsVersion
 	gs.TellerNickname, gs.TellerAvatar = "", ""
+	gs.NextTeller.Nickname, gs.NextTeller.Avatar = "", ""
+	// Full of names, and nothing in them changes once they are shown.
+	gs.Recap, gs.Gallery, gs.Awards = model.TurnRecap{}, nil, nil
 	gs.Leaderboard = slices.Clone(gs.Leaderboard)
 	for i := range gs.Leaderboard {
 		gs.Leaderboard[i].Nickname, gs.Leaderboard[i].Avatar = "", ""
