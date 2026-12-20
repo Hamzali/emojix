@@ -128,7 +128,7 @@ func (e *emojixUsecase) profileLocked(ctx context.Context, gameID, userID string
 		return false, err
 	}
 	if turn.WordID == "" {
-		return turn.TellerID == userID && turn.EndedAt.IsZero() && !e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick)), nil
+		return turn.TellerID == userID && turn.EndedAt.IsZero() && !e.pickExpired(turn), nil
 	}
 	return !e.turnOver(turn), nil
 }

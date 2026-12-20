@@ -15,7 +15,7 @@ func TestGameEnding(t *testing.T) {
 	repo := NewGameRepository(db)
 	newGame := func(rounds int) string {
 		t.Helper()
-		game, err := repo.Create(ctx, "list-1", rounds)
+		game, err := repo.Create(ctx, "list-1", rounds, "normal")
 		if err != nil {
 			t.Fatal(err)
 		}
