@@ -60,7 +60,8 @@ export async function startGame(
   }
   for (const page of pages) await expect(gathered(page)).toHaveCount(players);
   await startButton(host).click();
-  for (const page of pages) await expect(playerRows(page)).toHaveCount(players);
+  // Hidden on the teller's phone, so not playerRows.
+  for (const page of pages) await expect(page.locator('.players .player')).toHaveCount(players);
   return pages;
 }
 
