@@ -602,16 +602,12 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if !guessedWord {
 		// Wrong guesses are shown to everyone, except what would give the answer
 		// away. That is not stored either: every player can load the chat.
-		keepBack := false
-		switch {
-		case tooManyWords(content, gameWord):
-			result, keepBack = GuessAsChat, mentionsAnswer(content, gameWord)
-		case nearMiss(content, gameWord):
-			result, keepBack = GuessClose, true
-		default:
-			keepBack = containsAnswer(content, gameWord)
+		if tooManyWords(content, gameWord) {
+			result = GuessAsChat
+		} else if nearMiss(content, gameWord) {
+			result = GuessClose
 		}
-		if keepBack {
+		if givesAway(content, gameWord) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
 				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose, OnlyFor: turn.TellerID,
 			})
@@ -841,7 +837,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		if err != nil {
 			return err
 		}
-		if containsAnswer(content, word.Word) {
+		if givesAway(content, word.Word) {
 			scores, err := e.gameRepo.GetScores(ctx, gameID)
 			if err != nil {
 				return err

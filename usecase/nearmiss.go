@@ -36,6 +36,11 @@ func mentionsAnswer(text, word string) bool {
 	return false
 }
 
+// givesAway reports whether a line must not reach the players still guessing.
+func givesAway(line, word string) bool {
+	return mentionsAnswer(line, word) || (!tooManyWords(line, word) && nearMiss(line, word))
+}
+
 // isTypo allows one mistake from 5 letters on and two from 9 on. Shorter words
 // are a letter away from too many others, and so are those of up to 8 letters
 // that begin differently ("house" for "mouse").

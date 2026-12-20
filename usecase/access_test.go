@@ -531,3 +531,34 @@ func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
 		t.Errorf("err = %v, want ErrTurnOver", err)
 	}
 }
+
+// A typo does not make the answer fit to be read by those still guessing.
+func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ word, line string }{
+		{"Skyfall", "skyfal"},
+		{"Skyfall", "it was skyfal, easy"},
+		{"Skyfall", "yes-skyfal"},
+		{"The Dark Knight Rises", "dark knight"},
+		{"Skyfall", "skyfall"},
+	} {
+		tb := newTable(t, tc.word)
+		tb.pick(t)
+		if _, err := tb.guess("bob", tc.word); err != nil {
+			t.Fatal(err)
+		}
+		stored := tb.count(t, "messages")
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", tc.line); !errors.Is(err, usecase.ErrSpoiler) {
+			t.Errorf("%q by a solver: err = %v, want ErrSpoiler", tc.line, err)
+		}
+		if err := tb.uc.Message(ctx, tb.gameID, "cem", tc.line); err != nil {
+			t.Errorf("%q by a guesser: err = %v, want none", tc.line, err)
+		}
+		if n := tb.count(t, "messages"); n != stored {
+			t.Errorf("%q was stored %d times", tc.line, n-stored)
+		}
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", "that was a nice one"); err != nil {
+			t.Errorf("harmless chat: %v", err)
+		}
+	}
+}
