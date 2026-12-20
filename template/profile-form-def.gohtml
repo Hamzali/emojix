@@ -24,11 +24,8 @@
         {{ if .Error }}aria-invalid="true" autofocus{{ end }}
       />
       <span class="profile-help" id="profile-nickname-help">Up to {{ .MaxLength }} characters</span>
-      {{/* Up here so a phone keyboard does not cover them. */}}
       {{ if .Error }}<p class="profile-error" id="profile-error" role="alert">{{ .Error }}</p>{{ end }}
       {{ if .Pending }}
-        {{/* Sends the form again until the turn is over (204 = not yet). Editing
-             the form removes this, so a half-typed name is never sent. */}}
         <p
           class="profile-pending"
           role="status"

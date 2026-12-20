@@ -12,21 +12,6 @@ import (
 	"time"
 )
 
-func (g *seatGame) start(player string) {
-	g.t.Helper()
-	if err := g.uc.StartGame(context.Background(), g.id, player); err != nil {
-		g.t.Fatal(err)
-	}
-}
-
-func (g *seatGame) turns() (n int) {
-	g.t.Helper()
-	if err := g.db.QueryRow("SELECT COUNT(*) FROM game_turns").Scan(&n); err != nil {
-		g.t.Fatal(err)
-	}
-	return n
-}
-
 func TestStartGame_WaitsUntilSomeonePresses(t *testing.T) {
 	g := newWaitingGame(t, 3)
 	host, friend := g.players[0], g.players[1]
@@ -35,7 +20,7 @@ func TestStartGame_WaitsUntilSomeonePresses(t *testing.T) {
 	}
 	g.seen()
 
-	g.start(friend) // not only the host may
+	g.start(friend)
 	if s := g.state(host); s.WaitingRoom || !s.AwaitingPick || !s.IsTeller {
 		t.Errorf("after the start: %+v", s)
 	}
@@ -94,7 +79,7 @@ func TestStartGame_EveryonePressesAtOnce(t *testing.T) {
 		t.Errorf("%d turns and events %v, want one of each", n, events)
 	}
 	g.pick()
-	g.start(g.players[1]) // a press that arrives late changes nothing
+	g.start(g.players[1])
 	if s := g.state(g.players[0]); g.turns() != 1 || s.AwaitingPick {
 		t.Errorf("a late press disturbed the turn: %+v", s)
 	}
@@ -128,7 +113,8 @@ func TestWaitingRoom_AcrossRestart(t *testing.T) {
 		for _, p := range []*rtPlayer{host, friend} {
 			p.connect(p.page())
 		}
-		time.Sleep(50 * time.Millisecond) // for it to go wrong
+		const timeToGoWrong = 50 * time.Millisecond
+		time.Sleep(timeToGoWrong)
 		return host.page()
 	}
 	if page := connectBoth(); !strings.Contains(page, host.game+`/start"`) || strings.Contains(page, "Pick a word") {
@@ -152,8 +138,6 @@ func TestStartGame_AloneGoesBackToTheWaitingRoom(t *testing.T) {
 	if page := host.page(); !strings.Contains(page, "at least one more player") || !strings.Contains(page, "disabled") {
 		t.Error("the page does not say what is missing")
 	}
-	// Someone without a seat: a stranger, or a phone that was offline for too
-	// long. The game page seats them (again); an error page here would be a dead end.
 	if code, loc, _ := w.player().do("POST", host.game+"/start", nil); code != http.StatusSeeOther || loc != host.game {
 		t.Errorf("start without a seat = %d %q, want a redirect to the game", code, loc)
 	}
@@ -162,7 +146,6 @@ func TestStartGame_AloneGoesBackToTheWaitingRoom(t *testing.T) {
 	}
 }
 
-// Link previews and bots load the page but never open the event stream.
 func TestSeats_LoadingThePageAloneHoldsASeatOnlyForAWhile(t *testing.T) {
 	ctx := context.Background()
 	g := newWaitingGame(t, 1)
@@ -181,7 +164,7 @@ func TestSeats_LoadingThePageAloneHoldsASeatOnlyForAWhile(t *testing.T) {
 	if !g.active(bot) {
 		t.Fatal("seat released before the grace period was over")
 	}
-	g.open(friend) // slow, but in time
+	g.open(friend)
 	g.advance(time.Second)
 	g.waitReleased(bot)
 	g.pass(2 * grace)
@@ -189,7 +172,7 @@ func TestSeats_LoadingThePageAloneHoldsASeatOnlyForAWhile(t *testing.T) {
 		t.Error("a connected player lost the seat")
 	}
 
-	if err := g.uc.JoinGame(ctx, g.id, bot); err != nil { // the same for a restored seat
+	if err := g.uc.JoinGame(ctx, g.id, bot); err != nil {
 		t.Fatal(err)
 	}
 	g.advance(grace)
@@ -200,13 +183,11 @@ func TestSeats_CreatorWhoNeverConnectsIsReleased(t *testing.T) {
 	ctx := context.Background()
 	g := newSeatGame(t, 2)
 	p := g.players[0]
-	game, err := g.uc.InitGame(ctx, p, "l", 1, usecase.PaceNormal)
+	game, err := g.uc.InitGame(ctx, p, "l1", 1, usecase.PaceNormal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.db.Exec("UPDATE games SET finished_at = 1 WHERE id = ?", g.id); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, g.db, "UPDATE games SET finished_at = 1 WHERE id = ?", g.id)
 	rematch, err := g.uc.PlayAgain(ctx, g.id, p)
 	if err != nil {
 		t.Fatal(err)
@@ -234,12 +215,11 @@ func TestPickTimeout_PicksForAConnectedTeller(t *testing.T) {
 	if events := g.seen(); len(events) != 0 || g.turns() != 1 {
 		t.Errorf("%d turns, more events: %v", g.turns(), events)
 	}
-	// The tap that came too late: the teller just goes on with the picked word.
 	err := g.uc.PickWord(context.Background(), g.id, g.players[0], options[0])
 	if !errors.Is(err, usecase.ErrAlreadyPicked) {
 		t.Errorf("late tap = %v, want ErrAlreadyPicked", err)
 	}
-	g.guess(g.players[1]) // and the turn can be won
+	g.guess(g.players[1])
 }
 
 func TestPickTimeout_SkipsADisconnectedTeller(t *testing.T) {

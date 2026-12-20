@@ -12,9 +12,9 @@ type ProfileViewParam struct {
 	Avatar    string
 	Avatars   []usecase.Avatar
 	MaxLength int
-	Error     string // why the last save was rejected, shown to the player
+	Error     string
 	Saved     bool
-	Pending   bool // the page saves it by itself once the turn is over
+	Pending   bool
 }
 
 func newProfileViewParam(nickname, avatar string) ProfileViewParam {
@@ -26,28 +26,24 @@ func newProfileViewParam(nickname, avatar string) ProfileViewParam {
 	}
 }
 
-// UpdateProfile saves the name and avatar and answers with the form again, so
-// it works the same in the lobby and in a running game.
 func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	session, err := e.getSession(w, r)
 	if err != nil {
 		return
 	}
-	// Reading a form that failed to parse just gives empty values.
 	err = parseForm(r)
 	nickname, avatar := r.PostForm.Get("nickname"), r.PostForm.Get("avatar")
 	if err == nil {
 		err = e.emojixUsecase.UpdateProfile(r.Context(), session.UserID, nickname, avatar)
 	}
 	if errors.Is(err, usecase.ErrProfileLocked) {
-		if r.PostForm.Get("pending") != "" { // the page is asking again, see profile-form
+		if pageRetriesByItself := r.PostForm.Get("pending") != ""; pageRetriesByItself {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		param := newProfileViewParam(nickname, avatar)
 		param.Pending = true
-		w.WriteHeader(http.StatusAccepted)
-		_ = e.view.renderProfileForm(w, param)
+		e.renderFragment(w, http.StatusAccepted, "profile-form", param)
 		return
 	}
 	if err != nil {
@@ -58,12 +54,11 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		param := newProfileViewParam(nickname, avatar)
 		param.Error = msg
-		w.WriteHeader(status)
-		_ = e.view.renderProfileForm(w, param)
+		e.renderFragment(w, status, "profile-form", param)
 		return
 	}
 
-	if r.Header.Get("HX-Request") == "" { // htmx did not load
+	if !isHtmx(r) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -76,13 +71,9 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	param := newProfileViewParam(user.Nickname, user.Avatar)
 	param.Saved = true
 	w.Header().Set("HX-Trigger", "profilesaved")
-	if err := e.view.renderProfileForm(w, param); err != nil {
-		e.handleError(w, err, "failed to render profile form")
-	}
+	e.renderFragment(w, http.StatusOK, "profile-form", param)
 }
 
-// signMessage puts the author's current room name and avatar on msg. If they
-// cannot be loaded, msg keeps the name it came with.
 func (e *webServer) signMessage(r *http.Request, gameID, userID string, msg *model.GameStateMessage) {
 	player, err := e.emojixUsecase.GamePlayer(r.Context(), gameID, userID)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 
 func getStatic(t *testing.T, path string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
-	inEmptyDir(t)
+	withoutTheRepoAtHand(t)
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	for k, v := range header {
 		r.Header[k] = v
@@ -39,12 +40,12 @@ func TestStatic_servedFromBinary(t *testing.T) {
 	}
 }
 
-// The hashes are the ones published for these releases on jsDelivr.
 func TestStatic_vendoredScriptsAreUnmodified(t *testing.T) {
-	for path, want := range map[string]string{
+	publishedOnJsDelivr := map[string]string{
 		"/static/script/htmx-2.0.8.min.js":         "/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz",
 		"/static/script/htmx-ext-sse-2.2.4.min.js": "A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N",
-	} {
+	}
+	for path, want := range publishedOnJsDelivr {
 		sum := sha512.Sum384(getStatic(t, path, nil).Body.Bytes())
 		if got := base64.StdEncoding.EncodeToString(sum[:]); got != want {
 			t.Errorf("%s: sha384 %s, want %s", path, got, want)
@@ -52,19 +53,37 @@ func TestStatic_vendoredScriptsAreUnmodified(t *testing.T) {
 	}
 }
 
-func TestPages_loadScriptsFromThisServer(t *testing.T) {
-	page, err := os.ReadFile("template/base.gohtml")
+func TestPages_loadEverythingFromThisServer(t *testing.T) {
+	sources := regexp.MustCompile(`(?:\ssrc|<link[^>]*\shref)="([^"{]*)"|url\(([^)]*)\)`)
+	files, err := filepath.Glob("template/*.gohtml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	scripts := regexp.MustCompile(`<script[^>]*\ssrc="([^"]*)"`).FindAllStringSubmatch(string(page), -1)
-	if len(scripts) == 0 {
-		t.Fatal("no scripts found")
-	}
-	for _, m := range scripts {
-		if w := getStatic(t, m[1], nil); w.Code != http.StatusOK {
-			t.Errorf("%s: status %d", m[1], w.Code)
+	styles, _ := filepath.Glob("static/style/*.css")
+	texts := map[string][]byte{}
+	for _, file := range append(files, styles...) {
+		if texts[file], err = os.ReadFile(file); err != nil {
+			t.Fatal(err)
 		}
+	}
+	found := 0
+	for file, text := range texts {
+		for _, m := range sources.FindAllStringSubmatch(string(text), -1) {
+			ref := strings.Trim(m[1]+m[2], `"'`)
+			if !strings.HasPrefix(ref, "/static/") {
+				if strings.Contains(ref, "//") {
+					t.Errorf("%s loads %s from another server: the page waits for it, and the player's address goes there", file, ref)
+				}
+				continue
+			}
+			found++
+			if w := getStatic(t, ref, nil); w.Code != http.StatusOK || w.Header().Get("Content-Type") == "application/octet-stream" {
+				t.Errorf("%s: %s gives %d %s", file, ref, w.Code, w.Header().Get("Content-Type"))
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("no static files referenced")
 	}
 }
 
@@ -88,8 +107,7 @@ func TestStatic_noDirectoryListing(t *testing.T) {
 	}
 }
 
-// inEmptyDir proves that nothing is read from the repo at run time.
-func inEmptyDir(t *testing.T) {
+func withoutTheRepoAtHand(t *testing.T) {
 	t.Helper()
 	old, err := os.Getwd()
 	if err != nil {

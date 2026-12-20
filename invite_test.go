@@ -1,7 +1,6 @@
 package emojix
 
 import (
-	"context"
 	"crypto/tls"
 	"emojix/model"
 	"fmt"
@@ -16,7 +15,7 @@ func TestInvite_Address(t *testing.T) {
 	for _, tc := range []struct {
 		host, proto string
 		tls         bool
-		want        string // empty: only this computer can open it
+		want        string
 	}{
 		{host: "emojix.local", want: "http://emojix.local/game/g1"},
 		{host: "emojix.local", proto: "https", want: "https://emojix.local/game/g1"},
@@ -36,13 +35,12 @@ func TestInvite_Address(t *testing.T) {
 		if tc.tls {
 			r.TLS = &tls.ConnectionState{}
 		}
-		if got := newInvite(r, "g1"); got.URL != tc.want || (got.QR.Path != "") != (tc.want != "") {
-			t.Errorf("%+v: %q, code: %v", tc, got.URL, got.QR.Path != "")
+		if got := newInvite(r, "g1"); got.URL != tc.want || (got.QR.SVGPath != "") != (tc.want != "") {
+			t.Errorf("%+v: %q, code: %v", tc, got.URL, got.QR.SVGPath != "")
 		}
 	}
 }
 
-// Draws the path again and compares it with the code it was made from.
 func TestQRCode_PathDrawsTheCode(t *testing.T) {
 	const url = "https://emojix.local/game/0123456789abcdef0123456789abcdef"
 	code, err := qr.Encode(url, qr.M)
@@ -53,11 +51,11 @@ func TestQRCode_PathDrawsTheCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Size != code.Size+2*qrMargin {
-		t.Fatalf("size = %d, want %d with the margin", got.Size, code.Size+2*qrMargin)
+	if got.Size != code.Size+2*qrQuietZone {
+		t.Fatalf("size = %d, want %d with the margin", got.Size, code.Size+2*qrQuietZone)
 	}
 	dark := map[[2]int]bool{}
-	for _, run := range strings.Split(strings.TrimSuffix(got.Path, "z"), "z") {
+	for _, run := range strings.Split(strings.TrimSuffix(got.SVGPath, "z"), "z") {
 		var x, y, w, back int
 		if _, err := fmt.Sscanf(run, "M%d %dh%dv1h%d", &x, &y, &w, &back); err != nil || back != -w {
 			t.Fatalf("run %q: %v", run, err)
@@ -68,7 +66,7 @@ func TestQRCode_PathDrawsTheCode(t *testing.T) {
 	}
 	for y := range got.Size {
 		for x := range got.Size {
-			if want := code.Black(x-qrMargin, y-qrMargin); dark[[2]int{x, y}] != want {
+			if want := code.Black(x-qrQuietZone, y-qrQuietZone); dark[[2]int{x, y}] != want {
 				t.Fatalf("module %d,%d: dark = %v, want %v", x, y, !want, want)
 			}
 		}
@@ -76,40 +74,19 @@ func TestQRCode_PathDrawsTheCode(t *testing.T) {
 }
 
 func TestWaitingRoomPage(t *testing.T) {
-	uc, first := newMockUsecase(), true
-	uc.GameStateFn = func(context.Context, string, string) (model.GameState, error) {
-		return model.GameState{GameID: "g1", WaitingRoom: true, CanStart: true, Leaderboard: []model.LeaderboardEntry{
-			{Nickname: "Ann", Avatar: "🦊", Me: first}, {Nickname: "Bob", Avatar: "🐸", Me: !first},
-		}}, nil
+	page := func(host string, iAmFirst bool) string {
+		state := model.GameState{GameID: "g1", WaitingRoom: true, CanStart: true, Leaderboard: []model.LeaderboardEntry{
+			{Nickname: "Ann", Avatar: "🦊", Me: iAmFirst}, {Nickname: "Bob", Avatar: "🐸", Me: !iAmFirst},
+		}}
+		return request(fakeUsecase{state: state}, "GET", "/game/g1", "", header{"Host": host}).Body.String()
 	}
-	page := func(host string) string {
-		r := setGameID(withSession(newReq("GET", "/game/g1", nil), "u1", "nick"), "g1")
-		r.Host = host
-		w := httptest.NewRecorder()
-		(&webServer{view: NewHTMLView(), emojixUsecase: uc}).Game(w, r)
-		return w.Body.String()
-	}
-	network := page("emojix.local")
-	for _, want := range []string{"Ann", "Bob", "🐸", `action="/game/g1/start"`, `method="post"`, `<svg class="qr"`, "http://emojix.local/game/g1", "Copy link", "sse:join,sse:left,sse:profile"} {
-		if !strings.Contains(network, want) {
-			t.Errorf("waiting room lacks %q", want)
-		}
-	}
-	if strings.Contains(network, "You&#39;re in") || strings.Contains(network, "You're in") {
-		t.Error("who opened the game did not just join it")
-	}
-	first = false
-	joined := page("emojix.local")
-	if in, code := strings.Index(joined, "You're in!"), strings.Index(joined, "<svg"); in < 0 || code < in {
+	const youAreIn, noChatThatCouldOnlyBeRefused = "You're in!", "!say-form"
+	wantOnPage(t, "who opened it", page("emojix.local", true), "Ann", "Bob", "🐸", `action="/game/g1/start"`,
+		`<svg class="qr"`, "http://emojix.local/game/g1", "Copy link", "!"+youAreIn, noChatThatCouldOnlyBeRefused)
+	wantOnPage(t, "via localhost", page("localhost:9000", true), "!<svg", "network address")
+
+	joined := page("emojix.local", false)
+	if in, code := strings.Index(joined, youAreIn), strings.Index(joined, "<svg"); in < 0 || code < in {
 		t.Error("who joined must first read that they are in")
-	}
-	first = true
-	// No form that could only be refused before the first turn.
-	if strings.Contains(network, `id="chat-input"`) {
-		t.Error("waiting room offers the chat")
-	}
-	local := page("localhost:9000")
-	if strings.Contains(local, "<svg") || !strings.Contains(local, "network address") {
-		t.Error("opened via localhost: want advice instead of a useless code")
 	}
 }

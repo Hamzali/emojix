@@ -8,8 +8,6 @@
   box-shadow: none;
 }
 
-/* As high as a board with emojis: the picker below must not move when the first
-   one lands. */
 .idle-note {
   display: flex;
   align-items: center;
@@ -27,10 +25,24 @@
   color: var(--ui-red);
 }
 
-/* Just appeared: a tap meant for what was there before must not hit it. Keys
-   still work. */
-.is-arriving :is(.word-options, .skip-form) {
-  pointer-events: none;
+@property --taps-on-arrival {
+  syntax: "none | auto";
+  inherits: true;
+  initial-value: auto;
+}
+
+:is(.word-options, .skip-form) {
+  pointer-events: var(--taps-on-arrival);
+}
+
+.root {
+  transition: --taps-on-arrival 0s 500ms allow-discrete;
+}
+
+@starting-style {
+  .root {
+    --taps-on-arrival: none;
+  }
 }
 
 @media screen and (width < 64rem) {
