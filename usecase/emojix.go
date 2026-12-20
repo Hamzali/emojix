@@ -50,6 +50,8 @@ type EmojixUsecase interface {
 	AddHint(ctx context.Context, gameID, userID, emoji string) error
 	UndoHint(ctx context.Context, gameID, userID string) error
 	ClearHint(ctx context.Context, gameID, userID string) error
+	// React sends one of Reactions to the story of a turn.
+	React(ctx context.Context, gameID, userID, turnID, emoji string) error
 	GameState(ctx context.Context, gameID string, userID string) (model.GameState, error)
 	GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error
 	CheckPlayer(ctx context.Context, gameID, userID string) error
@@ -107,6 +109,7 @@ func NewEmojixUsecase(
 		timings:           DefaultTimings,
 		limiter:           rateLimiter{burst: limitBurst, interval: limitInterval},
 		gameLimiter:       rateLimiter{burst: gameBurst, interval: gameInterval},
+		reactionLimiter:   rateLimiter{burst: reactionBurst, interval: reactionInterval},
 	}
 	for _, opt := range opts {
 		opt(uc)
@@ -133,6 +136,7 @@ type emojixUsecase struct {
 	seats             seatWatcher
 	limiter           rateLimiter
 	gameLimiter       rateLimiter
+	reactionLimiter   rateLimiter
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -168,6 +172,10 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 				letters = e.nextLetters(ctx, gameID)
 			case *GameMsgNotification:
 				if n.OnlyFor != "" && n.OnlyFor != userID {
+					continue
+				}
+			case *ReactionNotification:
+				if !n.isFor(userID) {
 					continue
 				}
 			}
@@ -721,6 +729,9 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	turnLength := e.paced(turn.Pace).Turn
 	left := turn.StartedAt.Add(turnLength).Sub(e.clock.Now())
 	point := guessPoints(left, turnLength)
+	if !slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == turnID }) {
+		point += firstGuessPoints
+	}
 
 	err = gameRepo.AddScore(ctx, gameID, userID, msg.ID, turnID, point)
 	if err != nil {

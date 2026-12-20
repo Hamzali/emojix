@@ -174,6 +174,19 @@
     }
   }
 
+  // ── reactions ────────────────────────────────────────────
+  const REACTION_MS = 2400; // as long as the animation in feel.css
+  const MAX_REACTIONS = 10; // on the screen at once
+  const LANES = [2, 76, 14, 88, 8, 82]; // %, at the sides: the middle is for reading
+  let lane = 0;
+  document.addEventListener("htmx:load", ({ target }) => {
+    if (!target.matches?.(".reaction")) return;
+    while (target.parentElement.childElementCount > MAX_REACTIONS) target.parentElement.firstElementChild.remove();
+    target.style.setProperty("--x", `${LANES[lane++ % LANES.length]}%`);
+    target.classList.add("is-flying");
+    setTimeout(() => target.remove(), REACTION_MS);
+  });
+
   showMute();
   document.addEventListener("htmx:load", draw);
 })();

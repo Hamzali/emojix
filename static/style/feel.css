@@ -176,43 +176,59 @@ html:not(.is-muted) .mute-off {
   font-size: clamp(1.5rem, 6.5vw, 2.2rem);
 }
 
-.solvers {
+.nowrap {
+  white-space: nowrap;
+}
+
+.recap-players {
   list-style: none;
   margin: 0;
   padding: 0;
+  width: min(100%, 26rem);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.35rem;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
-.solver {
+.recap-player {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  max-width: 100%;
-  padding: 0.2rem 0.6rem;
+  padding: 0.15rem 0.6rem;
   background: var(--bg-window);
   border: 2px solid var(--stroke-black);
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.solver.is-me {
+.recap-player.is-me {
   background: color-mix(in srgb, var(--ui-orange) 22%, var(--bg-window));
 }
 
-.solver-name {
+.recap-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: start;
 }
 
-.solver-time {
-  white-space: nowrap;
+.recap-time {
   color: var(--text-muted);
+}
+
+.recap-first {
+  padding: 0 0.3rem;
+  border-radius: var(--radius-sm);
+  background: var(--ui-yellow);
+  color: var(--text-primary);
+}
+
+.recap-total {
+  min-width: 1.6rem;
+  text-align: end;
 }
 
 .recap-nobody {
@@ -243,10 +259,53 @@ html:not(.is-muted) .mute-off {
     display: none;
   }
 
-  .solver {
+  .recap-player {
     gap: 0.35rem;
-    padding: 0.1rem 0.5rem;
+    padding: 0.1rem 0.4rem;
     font-size: 0.85rem;
+  }
+
+  /* With the points and the reactions on one screen. */
+  .is-between .round-progress {
+    display: none;
+  }
+
+  .recap,
+  .recap-players {
+    gap: 0.2rem;
+  }
+
+  .recap .hint-list {
+    font-size: clamp(1.8rem, 10vw, 2.4rem);
+  }
+
+  .recap :is(.recap-teller, .next-up) bdi {
+    display: inline-block;
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+
+  .recap :is(.recap-label, .recap-teller, .next-up:not(.is-me)) {
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  /* A full room takes the place of the buttons on top for these seconds. */
+  .root.is-between:has(.is-long) .rail {
+    display: none;
+  }
+
+  .recap-players.is-long {
+    gap: 0;
+  }
+
+  .recap-players.is-long .recap-player {
+    padding-block: 0;
+    border-width: 1px;
+    font-size: 0.75rem;
   }
 }
 
@@ -276,6 +335,94 @@ html:not(.is-muted) .mute-off {
 
   .root.is-over .messages {
     max-height: 12rem;
+  }
+}
+
+/* ── reactions ────────────────────────────────────────── */
+.reaction-bar {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.reaction-bar button {
+  width: 3rem;
+  height: 2.6rem;
+  padding: 0;
+  font-size: 1.5rem;
+  background: var(--bg-window);
+  box-shadow: none;
+  touch-action: manipulation; /* quick taps must not zoom */
+}
+
+.reaction-bar button:active {
+  transform: scale(1.2);
+}
+
+/* Over the stage only, where there is nothing to press but the bar below, and
+   out of the flow: nothing moves. */
+.reactions {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage:has(.reaction-bar) .reactions {
+  bottom: 3.6rem;
+}
+
+/* As high as the stage, so that moving by 100% is all the way up. */
+.reaction {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  opacity: 0;
+}
+
+.reaction.is-flying {
+  animation: rise 2400ms ease-out;
+}
+
+.reaction-emoji {
+  font-size: 2.2rem;
+  line-height: 1;
+}
+
+.reaction .avatar {
+  margin-left: -0.6rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(-8%);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-85%);
+  }
+}
+
+/* It shows up, stays where it is and goes. */
+@media (prefers-reduced-motion: reduce) {
+  .reaction.is-flying {
+    animation: none;
+    opacity: 1;
   }
 }
 

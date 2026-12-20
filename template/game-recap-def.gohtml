@@ -11,21 +11,21 @@
         <ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ . }}</li>{{ end }}</ol>
       {{ end }}
       {{ if and .Teller.ID (not $.EndReason) }}
-        <p class="recap-teller">told by {{ template "who" .Teller }}{{ if .TellerPoints }} <small class="turn-points">+{{ .TellerPoints }}</small>{{ end }}</p>
+        <p class="recap-teller">told by {{ template "who" .Teller }}{{ if .TellerPoints }}, <span class="nowrap">+5 for each right guess</span>{{ end }}</p>
       {{ end }}
-      {{ if .Solvers }}
-        <ol class="solvers">
-          {{ range .Solvers }}
-            <li class="solver{{ if .Me }} is-me{{ end }}">
-              <span class="solver-name">{{ template "who" . }}</span>
-              <span class="solver-time">{{ .Seconds }} s</span>
-              <strong class="turn-points">+{{ .Points }}</strong>
-            </li>
-          {{ end }}
-        </ol>
-      {{ else if not $.EndReason }}
+      {{ if not (or .Solvers $.EndReason) }}
         <p class="recap-nobody">Nobody got it. That was a tough one! 🤷</p>
       {{ end }}
+      <ol class="recap-players{{ if gt (len $.Leaderboard) 6 }} is-long{{ end }}" aria-label="Points">
+        {{ range $.RecapRows }}
+          <li class="recap-player{{ if .Me }} is-me{{ end }}">
+            <span class="recap-name">{{ if .Leader }}<span role="img" aria-label="Leads">👑</span>&nbsp;{{ end }}{{ template "who" . }}</span>
+            {{ with .Solved }}<span class="recap-time">{{ .Seconds }} s</span>{{ end }}
+            <span class="turn-points">{{ with .Solved }}+{{ .Points }}{{ with .Extra }} <span class="recap-first">first +{{ . }}</span>{{ end }}{{ else }}{{ with .TurnPoints }}+{{ . }}{{ end }}{{ end }}</span>
+            <strong class="recap-total">{{ .Score }}</strong>
+          </li>
+        {{ end }}
+      </ol>
     {{ else if and $.TellerNickname (not $.EndReason) }}
       <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
     {{ end }}{{ end }}

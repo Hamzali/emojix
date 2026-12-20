@@ -3,25 +3,32 @@ package usecase
 import (
 	"emojix/model"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAwards(t *testing.T) {
-	// "ann 3: bob 5, cat 7" is a word told by ann with 3 emojis, guessed after 5 s and 7 s.
+	// "ann 3: bob 5.2, cat 7 *2" is a word told by ann with 3 emojis, guessed after
+	// 5.2 s and 7 s, which two players reacted to.
 	game := func(lines ...string) (turns []model.TurnRecap) {
 		for i, line := range lines {
+			line, loved, _ := strings.Cut(line, "*")
 			told, solved, _ := strings.Cut(line, ":")
 			turn := model.TurnRecap{Word: fmt.Sprint("W", i)}
+			fmt.Sscan(loved, &turn.Loved)
 			var emojis int
 			fmt.Sscanf(told, "%s %d", &turn.Teller.ID, &emojis)
 			if turn.Teller.ID == "-" {
 				turn.Teller.ID = ""
 			}
-			turn.Hints = make([]string, emojis)
+			turn.Hints = slices.Repeat([]string{"🙂"}, emojis)
 			for _, s := range strings.Split(solved, ",") {
 				var p model.Solver
-				if n, _ := fmt.Sscanf(s, "%s %d", &p.ID, &p.Seconds); n == 2 {
+				var seconds float64
+				if n, _ := fmt.Sscanf(s, "%s %f", &p.ID, &seconds); n == 2 {
+					p.Took = time.Duration(seconds * float64(time.Second))
 					turn.Solvers = append(turn.Solvers, p)
 				}
 			}
@@ -29,27 +36,37 @@ func TestAwards(t *testing.T) {
 		}
 		return turns
 	}
-	const fast, told, few = "Fastest guess", "Best storytelling", "Fewest emojis"
+	const loved, fast, few = "Most loved story", "Fastest guess", "Fewest emojis"
 	for _, tc := range []struct {
-		name    string
-		players int
-		turns   []model.TurnRecap
-		want    map[string]string
+		name  string
+		rank  string // best player first
+		turns []model.TurnRecap
+		want  map[string]string
 	}{
-		{"nothing played", 3, nil, nil},
-		{"nobody guessed", 3, game("ann 3:", "bob 2:", "cat 1:"), nil},
-		{"one guess is nothing to compare", 3, game("ann 3: bob 5", "bob 2:"), map[string]string{told: "ann / 1 right guess"}},
-		{"a shared time is shared", 4, game("ann 3: bob 5, cat 5, dan 9", "bob 4:"), map[string]string{
-			fast: "bob cat / a word in 5 s", told: "ann / 3 right guesses"}},
-		{"the same player twice is named once", 3, game("ann 3: bob 5", "cat 3: bob 5"), map[string]string{
-			fast: "bob / a word in 5 s", told: "ann cat / 1 right guess", few: "ann cat / a word with 3 emojis"}},
-		{"what everybody has is no award", 2, game("ann 2: bob 5", "bob 2: ann 5"), nil},
-		{"nor what half the room has", 9, game("ann 1: bob 5", "bob 1: cat 5", "cat 1: dan 5", "dan 1: ann 5"), nil},
-		{"told without emojis or teller", 3, game("ann 0: bob 5", "bob 2: ann 6", "- 1: ann 7"), map[string]string{
-			fast: "bob / “W0” in 5 s", told: "ann bob / 1 right guess"}},
+		{"nothing played", "ann bob cat", nil, nil},
+		{"nobody guessed", "ann bob cat", game("ann 3:", "bob 2:", "cat 1:"), nil},
+		{"one guess is nothing to compare", "ann bob cat", game("ann 3: bob 5", "bob 2:"), nil},
+		{"finer time breaks a tie", "ann bob cat dan", game("ann 3: bob 5.31, cat 5.28", "bob 4: dan 9"), map[string]string{
+			fast: "cat / “W0” in 5.3 s", few: "ann / “W0” with 3 emojis"}},
+		{"equally short, but more got it", "ann bob cat dan", game("ann 2: bob 5", "bob 2: cat 6, dan 7"), map[string]string{
+			fast: "bob / “W0” in 5.0 s", few: "bob / “W1” with 2 emojis"}},
+		{"two of four may share", "ann bob cat dan", game("ann 2: bob 5", "bob 2: cat 6"), map[string]string{
+			fast: "bob / “W0” in 5.0 s", few: "ann bob / a word with 2 emojis"}},
+		{"two of three may not", "ann bob cat", game("ann 2: bob 5", "bob 2: cat 6"), map[string]string{fast: "bob / “W0” in 5.0 s"}},
+		{"nor three of many", "a b c d e f g h", game("a 1: b 5", "b 1: c 6", "c 1: d 7"), map[string]string{fast: "b / “W0” in 5.0 s"}},
+		{"the same player twice is named once", "ann bob cat", game("ann 3: bob 5", "cat 3: bob 5", "ann 4:"), map[string]string{
+			fast: "bob / a word in 5.0 s"}},
+		{"loved by most", "ann bob cat", game("ann 2: *1", "bob 1: *2", "cat 3:"), map[string]string{loved: "bob / “W1” 🙂"}},
+		{"equally loved: the one further back", "ann bob cat", game("bob 1: *2", "cat 2: *2", "ann 1: *2"), map[string]string{loved: "cat / “W1” 🙂🙂"}},
+		{"without emojis or teller", "ann bob cat", game("ann 0: bob 5", "bob 2: ann 6", "- 1: ann 7 *3"), map[string]string{
+			fast: "bob / “W0” in 5.0 s"}},
 	} {
 		got := map[string]string{}
-		for _, a := range awards(tc.turns, tc.players) {
+		standings := []model.Standing{}
+		for _, id := range strings.Fields(tc.rank) {
+			standings = append(standings, model.Standing{LeaderboardEntry: model.LeaderboardEntry{PlayerID: id}})
+		}
+		for _, a := range awards(tc.turns, standings) {
 			ids := []string{}
 			for _, w := range a.Winners {
 				ids = append(ids, w.ID)

@@ -27,6 +27,9 @@ func describe(r model.TurnRecap) string {
 	s := fmt.Sprintf("%s %v by %s +%d:", r.Word, r.Hints, r.Teller.Nickname, r.TellerPoints)
 	for _, p := range r.Solvers {
 		s += fmt.Sprintf(" %s %ds +%d", p.Nickname, p.Seconds, p.Points)
+		if p.Extra > 0 {
+			s += fmt.Sprintf(" +%d first", p.Extra)
+		}
 		if p.Me {
 			s += " (me)"
 		}
@@ -38,19 +41,19 @@ func TestRecap_AfterATurn(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
 	word := g.pick("ann")
 	g.hint("ann", "🍕", "🚀")
-	g.guess("cat", word)
-	g.took("cat", 41.2)
+	g.guess("bob", word)
+	g.took("bob", 0.2)
 	for _, player := range []string{"ann", "bob", "cat"} {
 		if s := g.state(player); s.Recap.Word != "" || s.Recap.Teller.ID != "" || s.NextTeller.ID != "" {
 			t.Errorf("%s gets a recap of the running turn: %+v", player, s.Recap)
 		}
 	}
-	g.guess("bob", word)
-	g.took("bob", 0.2)
+	g.guess("cat", word)
+	g.took("cat", 41.2)
 
 	s := g.state("bob")
 	// Fastest first, and nobody needs zero seconds.
-	if got, want := describe(s.Recap), word+" [🍕 🚀] by ann +10: bob 1s +15 (me) cat 41s +15"; !s.TurnEnded || got != want {
+	if got, want := describe(s.Recap), word+" [🍕 🚀] by ann +10: bob 1s +15 +3 first (me) cat 41s +15"; !s.TurnEnded || got != want {
 		t.Errorf("recap = %q, want %q", got, want)
 	}
 	if s.NextTeller.ID != "bob" {
@@ -109,8 +112,8 @@ func TestFinalState_GalleryAndAwards(t *testing.T) {
 		if viewer == "ann" {
 			me = " (me)"
 		}
-		want := first + " [🍕 🚀] by ann +10: bob 5s +15 cat 9s +15\n" +
-			second + " [🐝] by bob +5: ann 7s +15" + me + "\n" +
+		want := first + " [🍕 🚀] by ann +10: bob 5s +15 +3 first cat 9s +15\n" +
+			second + " [🐝] by bob +5: ann 7s +15 +3 first" + me + "\n" +
 			third + " [] by cat +0:\n"
 		if got != want {
 			t.Errorf("gallery for %s:\n%swant:\n%s", viewer, got, want)
@@ -119,8 +122,7 @@ func TestFinalState_GalleryAndAwards(t *testing.T) {
 		for _, a := range s.Awards {
 			got += fmt.Sprintf("%s: %s, %s\n", a.Title, a.Winners[0].Nickname, a.Detail)
 		}
-		want = "Fastest guess: bob, “" + first + "” in 5 s\n" +
-			"Best storytelling: ann, 2 right guesses\n" +
+		want = "Fastest guess: bob, “" + first + "” in 5.0 s\n" +
 			"Fewest emojis: bob, “" + second + "” with 1 emoji\n"
 		if got != want {
 			t.Errorf("awards:\n%swant:\n%s", got, want)

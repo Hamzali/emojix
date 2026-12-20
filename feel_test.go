@@ -77,16 +77,18 @@ func TestBetweenTurns(t *testing.T) {
 	ann := model.Player{ID: "u1", Nickname: "Ann", Avatar: "🦊"}
 	bob := model.Player{ID: "u2", Nickname: "Bob", Avatar: "🐸"}
 	gs := model.GameState{GameID: "g1", TurnID: "t1", TurnEnded: true, Word: "Jaws", Round: 1, Rounds: 2, TellerNickname: "Bob", NextTeller: ann,
+		Leaderboard: []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Ann", Avatar: "🦊", Me: true, Score: 40, TurnPoints: 17}, {PlayerID: "u2", Nickname: "Bob", Avatar: "🐸", IsTeller: true, Score: 25, TurnPoints: 5}},
 		Recap: model.TurnRecap{Word: "Jaws", Hints: []string{"🦈", "🌊"}, Teller: bob, TellerPoints: 5,
-			Solvers: []model.Solver{{Player: ann, Me: true, Seconds: 12, Points: 14}}}}
-	wantOnPage(t, "guessed", getPage(t, gs), ">Jaws</h1>", "<li>🦈</li><li>🌊</li>", "<bdi>Ann</bdi>", "12 s", "+14", "<bdi>Bob</bdi>", "+5",
+			Solvers: []model.Solver{{Player: ann, Me: true, Seconds: 12, Points: 14, Extra: 3}}}}
+	wantOnPage(t, "guessed", getPage(t, gs), ">Jaws</h1>", "<li>🦈</li><li>🌊</li>", "<bdi>Ann</bdi>", "12 s", "+14", "first +3", "<bdi>Bob</bdi>", "+5 for each right guess",
+		`<strong class="recap-total">40</strong>`, `<strong class="recap-total">25</strong>`, `value="😂"`,
 		"You're next!", "Round 1 of 2", "!Nobody got it", "!data-hurry")
 
 	gs.Recap.Solvers, gs.Recap.Hints, gs.Recap.TellerPoints, gs.NextTeller = nil, nil, 0, bob
-	wantOnPage(t, "nobody", getPage(t, gs), "Nobody got it", "!hint-list", "!+0", "!You're next", "Next up:")
+	wantOnPage(t, "nobody", getPage(t, gs), "Nobody got it", "!hint-list", "!+0", "!for each right guess", "!You're next", "Next up:")
 
 	gs.EndReason = usecase.EndedIdle
-	wantOnPage(t, "idle", getPage(t, gs), "sent no emoji in time", ">Jaws</h1>", "!Nobody got it", "!told by", "Next up:")
+	wantOnPage(t, "idle", getPage(t, gs), "sent no emoji in time", ">Jaws</h1>", "!Nobody got it", "!told by", "Next up:", "!reaction-bar")
 	gs.Recap.Solvers = []model.Solver{{Player: ann, Seconds: 3, Points: 15}}
 	wantOnPage(t, "idle, but guessed", getPage(t, gs), "sent no emoji in time", "3 s")
 	gs.Recap.Solvers, gs.EndReason = nil, ""

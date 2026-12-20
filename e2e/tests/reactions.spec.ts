@@ -1,0 +1,148 @@
+import { devices, expect, type Page } from '@playwright/test';
+import { findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test } from './helpers';
+
+const { defaultBrowserType, ...phone } = devices['Pixel 7'];
+const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
+
+const bar = (page: Page) => page.getByRole('group', { name: 'React to the story' });
+const flying = (page: Page) => page.locator('.reactions .reaction');
+
+// Counts the reactions that a page is sent, over redraws.
+async function countReactions(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    (window as any).reactionsSeen = 0;
+    document.body.addEventListener('htmx:load', (e) => {
+      if ((e.target as HTMLElement).matches('.reaction')) (window as any).reactionsSeen++;
+    });
+  });
+  return () => page.evaluate(() => (window as any).reactionsSeen);
+}
+
+test('reactions fly on the screens of those who know the word, then for all', async ({ newPlayer }, info) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { device: smallPhone }));
+  const [solver, guesser] = guessers;
+  const word = await pickWord(teller, guessers);
+  await sendHint(teller, 'pizza');
+  await expect(bar(guesser)).toHaveCount(0);
+  await expect(bar(teller)).toHaveCount(0);
+  const seenByGuesser = await countReactions(guesser);
+  await guess(solver, word);
+  for (const button of await bar(solver).getByRole('button').all()) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  const layout = () => teller.evaluate(() => [...document.querySelectorAll('.hint-board, .picker, .word-display')].map((e) => JSON.stringify(e.getBoundingClientRect())));
+  const before = await layout();
+  await bar(solver).getByRole('button', { name: 'Funny' }).click();
+  for (const page of [teller, solver]) await expect(flying(page)).toContainText('😂');
+  expect(await layout()).toEqual(before);
+  await teller.waitForTimeout(600);
+  await teller.screenshot({ path: info.outputPath('teller.png') });
+  await solver.screenshot({ path: info.outputPath('solver.png') });
+  for (const page of [teller, solver]) await expect(flying(page)).toHaveCount(0); // gone by themselves
+  expect(await seenByGuesser()).toBe(0);
+
+  await guess(guesser, word);
+  await expect(bar(guesser)).toBeVisible();
+  await bar(guesser).getByRole('button', { name: 'Love it' }).click();
+  for (const page of [teller, solver, guesser]) await expect(flying(page)).toContainText('❤️');
+});
+
+test('many reactions stay few on the screen, and none moves with reduced motion', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: { ...smallPhone, reducedMotion: 'reduce' } }));
+  await guess(guessers[0], await pickWord(teller, guessers));
+  await bar(teller).getByRole('button', { name: 'Party' }).click();
+  await expect(flying(guessers[0])).toBeVisible();
+  expect(await flying(guessers[0]).evaluate((el) => [el.getAnimations().length, getComputedStyle(el).opacity])).toEqual([0, '1']);
+
+  const most = await teller.evaluate(async () => {
+    const htmx = (window as any).htmx;
+    let max = 0;
+    for (let i = 0; i < 40; i++) {
+      htmx.swap('.reactions', '<span class="reaction">🥳</span>', { swapStyle: 'beforeend' });
+      await new Promise((done) => setTimeout(done, 30));
+      max = Math.max(max, document.querySelectorAll('.reaction').length);
+    }
+    return max;
+  });
+  expect(most).toBeLessThanOrEqual(12);
+});
+
+test('the recap of a full room, with totals and reactions, fits on one small phone', async ({ newPlayer }, info) => {
+  test.slow();
+  const pages = [await newPlayer(smallPhone)];
+  await hostGame(pages[0], 1);
+  while (pages.length < 4) {
+    pages.push(await newPlayer(smallPhone));
+    await joinByLink(pages.at(-1)!, pages[0].url());
+  }
+  await rename(pages[1], 'W'.repeat(20));
+  await startButton(pages[0]).click();
+  const { teller, guessers } = await findTeller(pages);
+  const word = await pickWord(teller, guessers, 8);
+  for (const hint of ['pizza', 'rocket', 'robot']) await sendHint(teller, hint);
+  for (const page of guessers) await guess(page, word);
+
+  // The next turn comes soon here: keep the recap for as long as it is looked at.
+  for (const page of [teller, guessers[0]]) await page.locator('.is-between > .redraw').evaluate((el) => el.remove());
+  await bar(teller).getByRole('button', { name: 'Well told' }).click();
+  await expect(flying(guessers[0])).toContainText('👏');
+  await guessers[0].waitForTimeout(500);
+  await guessers[0].screenshot({ path: info.outputPath('recap.png') });
+  for (const page of [teller, guessers[0]]) {
+    const recap = page.locator('#recap');
+    await expect(recap.getByRole('list', { name: 'Points' }).getByRole('listitem')).toHaveCount(4);
+    await expect(recap.getByText('first +3')).toHaveCount(1);
+    await expect(recap.getByText('+5 for each right guess')).toHaveCount(1);
+    await expect(recap.getByRole('heading', { name: word })).toBeInViewport({ ratio: 1 });
+    await expect(recap.getByRole('list', { name: 'Points' })).toBeInViewport({ ratio: 1 });
+    await expect(recap.locator('.next-up')).toBeInViewport({ ratio: 1 });
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  }
+
+  // The same with every seat taken.
+  await teller.evaluate(() => {
+    const list = document.querySelector('.recap-players')!;
+    while (list.children.length < 10) list.append(list.children[1].cloneNode(true));
+    list.classList.add('is-long');
+  });
+  await teller.screenshot({ path: info.outputPath('recap-full-room.png') });
+  await expect(teller.locator('.next-up')).toBeInViewport({ ratio: 1 });
+  await expect(bar(teller)).toBeInViewport({ ratio: 1 });
+});
+
+test('the story that others reacted to wins an award', async ({ newPlayer }, info) => {
+  const players = await startGame(newPlayer, 2, { rounds: 1, device: smallPhone });
+  let loved = '';
+  for (const story of ['pizza', 'rocket']) {
+    const { teller, guessers } = await findTeller(players);
+    const word = await pickWord(teller, guessers);
+    await sendHint(teller, story);
+    await guess(guessers[0], word);
+    const fan = story === 'pizza' ? guessers[0] : teller; // a teller's own does not count
+    await bar(fan).getByRole('button', { name: 'Funny' }).click();
+    if (story === 'pizza') loved = word;
+  }
+  for (const page of players) {
+    const award = page.locator('.award').filter({ hasText: 'Most loved story' });
+    await expect(award).toContainText(`“${loved}” 🍕`);
+  }
+  await players[0].screenshot({ path: info.outputPath('final.png'), fullPage: true });
+
+  // The longest names we give are not broken in the title.
+  const title = players[0].locator('.final-title');
+  for (const text of ['🐧\u00a0DancingNarwhal and 🐼\u00a0SnappyHedgehog tie!', '🐧\u00a0DancingNarwhal wins!']) {
+    const lines = await title.evaluate((el, text) => {
+      el.textContent = text;
+      return [...text.matchAll(/[A-Z]\w+/g)].map((name) => {
+        const range = document.createRange();
+        range.setStart(el.firstChild!, name.index);
+        range.setEnd(el.firstChild!, name.index + name[0].length);
+        return range.getClientRects().length;
+      });
+    }, text);
+    expect(lines.every((n) => n === 1), text).toBe(true);
+    await title.screenshot({ path: info.outputPath(`title-${lines.length}.png`) });
+  }
+});

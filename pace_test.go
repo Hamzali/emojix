@@ -85,10 +85,33 @@ func TestPace_SpeedPointsAreRelative(t *testing.T) {
 		g.pass(turn / 2)
 		g.guess(g.players[1])
 		for _, e := range g.state(g.players[1]).Leaderboard {
-			// 5, and half of the 10 speed points rounded up.
-			if e.Me && e.Score != 11 {
+			// 5, half of the 10 speed points rounded up, and 3 for being first.
+			if e.Me && e.Score != 14 {
 				t.Errorf("%s: %d points at half time", pace.ID, e.Score)
 			}
+		}
+		if solvers := g.state(g.players[0]).Recap.Solvers; len(solvers) != 1 || solvers[0].Points != 11 || solvers[0].Extra != 3 {
+			t.Errorf("%s: recap = %+v", pace.ID, solvers)
+		}
+	}
+}
+
+// Reactions are for everyone once the turn is over, and not before: a relaxed
+// turn still runs when a normal one would be over.
+func TestPace_ReactionsWaitForTheEndOfTheTurn(t *testing.T) {
+	for pace, tc := range map[string]struct {
+		after time.Duration
+		want  error
+	}{
+		usecase.PaceRelaxed: {100 * time.Second, usecase.ErrGuessFirst},
+		usecase.PaceFast:    {50 * time.Second, nil},
+	} {
+		g := newPacedGame(t, pace)
+		g.pick()
+		turn := g.state(g.players[0]).TurnID
+		g.pass(tc.after)
+		if err := g.uc.React(context.Background(), g.id, g.players[1], turn, "👏"); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", pace, err, tc.want)
 		}
 	}
 }

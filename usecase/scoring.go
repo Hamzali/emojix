@@ -5,6 +5,7 @@ import "time"
 const (
 	guessBasePoints  = 5
 	guessSpeedPoints = 10
+	firstGuessPoints = 3 // on top, for the first correct guess of a turn
 	tellerPoints     = 5 // per correct guess
 )
 

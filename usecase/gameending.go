@@ -170,13 +170,19 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	if err != nil {
 		return state, err
 	}
+	reactions, err := e.gameRepo.CountReactions(ctx, game.ID)
+	if err != nil {
+		return state, err
+	}
 	for _, turn := range turns {
 		if turn.EndReason != "" {
 			continue // cut short before anything was told
 		}
-		state.Gallery = append(state.Gallery, turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID))
+		recap := turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID)
+		recap.Loved = reactions[turn.ID]
+		state.Gallery = append(state.Gallery, recap)
 	}
-	state.Awards = awards(state.Gallery, len(players))
+	state.Awards = awards(state.Gallery, state.Standings)
 
 	messages, err := e.gameRepo.GetMessages(ctx, game.ID)
 	if err != nil {
