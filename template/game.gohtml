@@ -3,6 +3,8 @@
   <script defer src="/static/script/emoji-picker.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
   <link rel="stylesheet" href="/static/style/waiting-room.css" />
+  <link rel="stylesheet" href="/static/style/idle-teller.css" />
+  <script defer src="/static/script/idle-teller.js"></script>
 {{ end }}
 
 {{ define "base" }}
@@ -16,7 +18,7 @@
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
   {{ $guessing := and $playing (not .IsTeller) (not $hasGuessed) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}" hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ end }} hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -70,10 +72,11 @@
             {{ end }}
           </p>
         {{ else if .TurnEnded }}
+          {{ template "turn-cut" . }}
           {{ if .MaskedWord }}
             <p class="pick-prompt">The word was</p>
             <div class="word-display" aria-label="Word">{{ template "game-word" . }}</div>
-          {{ else if .TellerNickname }}
+          {{ else if and .TellerNickname (not .EndReason) }}
             <p class="pick-prompt">{{ .TellerNickname }} didn't pick a word in time</p>
           {{ end }}
           <p class="pick-wait turn-wait">{{ if .LastTurn }}Final scores…{{ else }}Next turn…{{ end }}</p>
@@ -117,6 +120,7 @@
               {{ end }}
             </div>
             <p class="pick-wait">Can't decide? When the time is up, one is picked for you.</p>
+            {{ template "skip-turn" . }}
           {{ else }}
             {{ if .TellerNickname }}
               <p
@@ -131,13 +135,14 @@
             {{ end }}
           {{ end }}
         {{ else }}
-          {{/* sse:profile: the empty board names the teller. */}}
+          {{/* sse:profile: the empty board names the teller. sse:guessed: a solved
+               turn cannot be skipped any more. */}}
           <div
             class="hint-board"
             role="status"
             aria-label="Emoji hints"
             hx-get="/game/{{ .GameID }}/hint"
-            hx-trigger="sse:hint,sse:profile"
+            hx-trigger="sse:hint,sse:profile{{ if .IsTeller }},sse:guessed{{ end }}"
           >
             {{ template "hint-board" . }}
           </div>
@@ -252,10 +257,11 @@
     </div>
 
     <div
+      class="redraw"
       hidden
       aria-hidden="true"
       hx-get="/game/{{ .GameID }}"
-      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body"
+      hx-trigger="sse:turnended,sse:wordpicked,sse:newturn,sse:paused,sse:resync,sse:gameover,sse:playagain,guessed from:body,retry"
       hx-select=".root"
       hx-target="closest .root"
       hx-swap="outerHTML"
@@ -266,8 +272,17 @@
         const root = document.currentScript.closest(".root");
         if (!root) return;
 
+        // Every time from the server is compared with this, not with the phone's clock.
+        const ahead = Number(root.dataset.now ?? Date.now()) - Date.now();
+        window.serverNow = () => Date.now() + ahead;
+
         // The pick timer is running: don't let the name editor cover the words.
         if (root.querySelector(".word-option")) document.getElementById("profile-dialog")?.close();
+
+        if (root.querySelector(".word-option, .skip-form")) {
+          root.classList.add("is-arriving"); // see idle-teller.css
+          requestAnimationFrame(() => setTimeout(() => root.classList.remove("is-arriving"), 500));
+        }
 
         const btn = root.querySelector("#copy-game-id");
         if (btn) {
@@ -320,7 +335,7 @@
             }
 
             function update() {
-              const remaining = Math.max(0, durationMs - (Date.now() - startMs));
+              const remaining = Math.max(0, durationMs - (serverNow() - startMs));
               const fraction = remaining / durationMs;
               bar.style.width = fraction * 100 + "%";
               const secs = String(Math.ceil(remaining / 1000));
@@ -395,6 +410,20 @@
         document.body.addEventListener("htmx:timeout", unreachable);
         document.body.addEventListener("htmx:responseError", (e) => {
           if (e.detail.xhr.status >= 500) unreachable(e);
+        });
+
+        // A lost redraw leaves an outdated page, and after a right guess chat lines
+        // wait for it. The live updates may have noticed nothing, so ask again.
+        let redrawTimer; // one for all that failed
+        const redrawAgain = (e) => {
+          if (!e.target.matches(".redraw")) return;
+          clearTimeout(redrawTimer);
+          redrawTimer = setTimeout(() => e.target.isConnected && htmx.trigger(e.target, "retry"), 1000);
+        };
+        document.body.addEventListener("htmx:sendError", redrawAgain);
+        document.body.addEventListener("htmx:timeout", redrawAgain);
+        document.body.addEventListener("htmx:responseError", (e) => {
+          if (e.detail.xhr.status >= 500) redrawAgain(e);
         });
 
         // Guesses and chat lines. The box empties right away, so that the next line

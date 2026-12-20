@@ -64,7 +64,11 @@ type GameLoop interface {
 	// is returned and the turn keeps waiting.
 	BeginTurn(gameID, turnID string, pick func() error) error
 
-	// EndGameTurn signals that all players have guessed turnID. No-op unless
+	// SkipPick ends turnID without a pick. It runs store (which stores that) under
+	// the same rules as BeginTurn runs pick, so only one of the two happens.
+	SkipPick(gameID, turnID string, store func() error) error
+
+	// EndGameTurn signals that turnID is over before its time, e.g. all have guessed. No-op unless
 	// that turn is being played.
 	EndGameTurn(gameID, turnID string)
 
@@ -97,9 +101,9 @@ type loopTurn struct {
 
 	mu        sync.Mutex // held while the pick is stored; guards phase
 	phase     turnPhase
-	playTimer <-chan time.Time // set before began is closed
-	began     chan struct{}
-	ended     chan struct{} // buffered; all players guessed
+	playTimer <-chan time.Time // set before decided is closed
+	decided   chan struct{}    // closed once the turn began or was skipped
+	ended     chan struct{}    // buffered; over before its time
 }
 
 type runningGame struct {
@@ -170,7 +174,7 @@ func (l *gameLoop) NextTurn(gameID, turnID string) {
 	t := &loopTurn{
 		id:        turnID,
 		pickTimer: l.clock.After(g.pickDuration),
-		began:     make(chan struct{}),
+		decided:   make(chan struct{}),
 		ended:     make(chan struct{}, 1),
 	}
 	select {
@@ -207,7 +211,25 @@ func (l *gameLoop) BeginTurn(gameID, turnID string, pick func() error) error {
 	}
 	t.phase = turnPlaying
 	t.playTimer = l.clock.After(turnDuration)
-	close(t.began)
+	close(t.decided)
+	return nil
+}
+
+func (l *gameLoop) SkipPick(gameID, turnID string, store func() error) error {
+	t, _ := l.turn(gameID, turnID)
+	if t == nil {
+		return ErrTurnOver
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.phase != turnPicking {
+		return ErrTurnOver
+	}
+	if err := store(); err != nil {
+		return err
+	}
+	t.phase = turnOver
+	close(t.decided)
 	return nil
 }
 
@@ -256,7 +278,7 @@ func (l *gameLoop) run(ctx context.Context, gameID string, g *runningGame) {
 
 		select {
 		case <-ctx.Done():
-		case <-t.began:
+		case <-t.decided:
 		case <-t.pickTimer:
 			if l.onPickTimeout != nil && ctx.Err() == nil {
 				l.onPickTimeout(ctx, gameID, t.id)
