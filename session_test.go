@@ -4,10 +4,12 @@ import (
 	"context"
 	"emojix/model"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -305,5 +307,36 @@ func TestNoCookies_NoEndlessPlayers(t *testing.T) {
 	}
 	if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != 0 {
 		t.Errorf("%d players stored for a browser that keeps none", n)
+	}
+}
+
+func TestNoCookies_TryAgainOnceAllowedKeepsTheJoinCode(t *testing.T) {
+	w := newRtWorld(t, calmTimings)
+	game := w.player().newGame()
+	joinByCode := w.ts.URL + "/game/join?game-id=" + strings.TrimPrefix(game, "/game/")
+
+	refused, err := http.Get(joinByCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(refused.Body)
+	refused.Body.Close()
+	tryAgain := regexp.MustCompile(`<a[^>]*href="([^"]*)"[^>]*>Try again</a>`).FindStringSubmatch(string(page))
+	if tryAgain == nil {
+		t.Fatalf("no way on after the refusal:\n%s", page)
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry := w.ts.URL + html.UnescapeString(tryAgain[1])
+	resp, err := (&http.Client{Jar: jar}).Get(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Request.URL.Path != game {
+		t.Errorf("try again at %s ends on %s with %d, want the game", retry, resp.Request.URL, resp.StatusCode)
 	}
 }

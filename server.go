@@ -70,7 +70,7 @@ func (e *webServer) mux() *http.ServeMux {
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 	log.Printf("%s: %v", msg, err)
 	status, userMsg := userError(err)
-	e.renderPage(w, status, e.view.failure, userMsg)
+	e.renderPage(w, status, e.view.failure, failure{Message: userMsg})
 }
 
 func isHtmx(r *http.Request) bool { return r.Header.Get("HX-Request") != "" }
@@ -81,6 +81,11 @@ func (e *webServer) rejectForm(w http.ResponseWriter, r *http.Request, err error
 		return
 	}
 	e.handleError(w, err, logMsg)
+}
+
+type failure struct {
+	Message  string
+	TryAgain string
 }
 
 const userIdCookieKey = "userid"
@@ -134,7 +139,10 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := r.Cookie(cookieCheckKey); err != nil {
 		if r.URL.Query().Has(cookieCheckKey) {
-			e.renderPage(w, http.StatusBadRequest, e.view.failure, "Emojix needs cookies to know who you are. Allow them for this site and reload.")
+			e.renderPage(w, http.StatusBadRequest, e.view.failure, failure{
+				Message:  "Emojix needs cookies to know who you are. Allow them for this site, then try again.",
+				TryAgain: "/init?from=" + url.QueryEscape(from),
+			})
 			return
 		}
 		e.setCookie(w, cookieCheckKey, "1", time.Minute)
