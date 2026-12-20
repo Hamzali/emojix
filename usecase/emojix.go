@@ -57,7 +57,7 @@ type EmojixUsecase interface {
 type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
 	Pick time.Duration // after it a word is picked for the teller
-	Gap  time.Duration // pause between turns
+	Gap  time.Duration // pause between turns; see gapAfter
 	// Rejoin is how long a seated player may stay disconnected before losing
 	// the seat. Zero means the default.
 	Rejoin time.Duration
@@ -133,11 +133,12 @@ func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID s
 	defer e.streamClosed(seat{gameID, userID})
 
 	// Events published from here on are queued, so a state check now can't miss any.
+	// Letters due during the check still get their event.
+	letters := e.nextLetters(ctx, gameID)
 	if err := handler(SyncEvent, ""); err != nil {
 		return err
 	}
 	e.playerConnected(ctx, gameID)
-	letters := e.nextLetters(ctx, gameID)
 
 	for {
 
@@ -722,10 +723,22 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	return GuessCorrect, nil
 }
 
+// shortGap is the pause when there is no more to read than why the turn ended.
+const shortGap = 4 * time.Second
+
+// gapAfter is the pause after the turn that just ended.
+func (e *emojixUsecase) gapAfter(ctx context.Context, gameID string) time.Duration {
+	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
+	if err == nil && (turn.WordID == "" || turn.EndReason != "") {
+		return min(shortGap, e.timings.Gap)
+	}
+	return e.timings.Gap
+}
+
 // onTurnEnd runs in the game's loop; ctx is done once that loop is stopped.
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
-	<-e.clock.After(e.timings.Gap)
+	<-e.clock.After(e.gapAfter(ctx, gameID))
 
 	err := e.nextTurn(ctx, gameID)
 	if err != nil {

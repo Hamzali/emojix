@@ -124,3 +124,42 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	}
 	<-done
 }
+
+// Without a word that was told there is little to read between two turns.
+func TestGap_ShortAfterATurnWithNothingToShow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		turn      model.GameTurn
+		gap, want time.Duration
+	}{
+		"told":             {model.GameTurn{WordID: "w"}, 8 * time.Second, 8 * time.Second},
+		"nobody picked":    {model.GameTurn{}, 8 * time.Second, 4 * time.Second},
+		"idle":             {model.GameTurn{WordID: "w", EndReason: usecase.EndedIdle}, 8 * time.Second, 4 * time.Second},
+		"skipped":          {model.GameTurn{EndReason: usecase.EndedSkipped}, 8 * time.Second, 4 * time.Second},
+		"idle, quick game": {model.GameTurn{EndReason: usecase.EndedIdle}, time.Second, time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			games := &repotest.MockGameRepository{
+				GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return tc.turn, nil },
+				GetPlayersMock:    func(context.Context, string) ([]model.Player, error) { return nil, nil },
+			}
+			loop, clock := &servicetest.MockGameLoop{}, servicetest.NewFakeClock()
+			usecase.NewEmojixUsecase(nil, games, nil, nil, &servicetest.MockGameNotifier{}, loop, clock,
+				usecase.WithTimings(usecase.Timings{Gap: tc.gap}))
+			done := make(chan struct{})
+			go func() { defer close(done); loop.FireOnTurnEnd(context.Background(), "g") }()
+			for clock.PendingTimers() == 0 {
+				time.Sleep(time.Millisecond)
+			}
+			clock.Advance(tc.want - time.Millisecond)
+			if clock.PendingTimers() == 0 {
+				t.Fatalf("pause is shorter than %v", tc.want)
+			}
+			clock.Advance(time.Millisecond)
+			if clock.PendingTimers() != 0 {
+				t.Errorf("pause is longer than %v", tc.want)
+				clock.Advance(time.Minute)
+			}
+			<-done
+		})
+	}
+}

@@ -1,6 +1,20 @@
 import { devices, expect } from '@playwright/test';
 import { pace } from '../playwright.config';
-import { findTeller, gathered, hostGame, joinByLink, sendHint, startGame, test, wordOptions } from './helpers';
+import {
+  chatInput,
+  findTeller,
+  gathered,
+  guess,
+  hostGame,
+  joinByLink,
+  messages,
+  pickWord,
+  say,
+  sendHint,
+  startGame,
+  test,
+  wordOptions,
+} from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 740 } };
@@ -77,4 +91,39 @@ test('who scanned the code first reads that they are in', async ({ newPlayer, ba
   await expect(host.getByText("You're in!")).toHaveCount(0);
   const top = async (text: string) => (await friend.getByText(text).boundingBox())!.y;
   expect(await top("You're in!")).toBeLessThan(await top('Others can scan this to join'));
+});
+
+for (const [name, hours] of [['ahead', 1], ['behind', -1]] as const) {
+  test(`a phone whose clock is ${name} shows the right time left`, async ({ newPlayer }) => {
+    const { teller } = await findTeller(await startGame(newPlayer));
+    await teller.addInitScript((ms) => {
+      const now = Date.now;
+      Date.now = () => now() + ms;
+    }, hours * 3_600_000);
+    await teller.reload();
+    const left = teller.getByRole('progressbar');
+    const seconds = async () => Number(await left.getAttribute('aria-valuenow'));
+    await expect.poll(seconds).toBeLessThanOrEqual(pace.pick);
+    expect(await seconds()).toBeGreaterThan(0);
+
+    await wordOptions(teller).first().click();
+    await expect(teller.getByText('Tap an emoji to start')).toBeVisible();
+    await teller.waitForTimeout(600); // the warning is checked four times a second
+    await expect(teller.getByText('No emoji yet!')).toBeHidden();
+    await expect(teller.getByText('No emoji yet!')).toBeVisible();
+    await expect(teller.locator('.idle-left')).toHaveText(/^[12]$/);
+  });
+}
+
+test('a lost redraw after the right guess is made up for', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const [lucky] = guessers;
+  const word = await pickWord(teller, guessers);
+  await lucky.route(lucky.url(), (route) => route.abort(), { times: 1 }); // the live updates stay connected
+  await guess(lucky, word);
+  await expect(messages(teller)).toContainText('got it');
+
+  await expect(chatInput(lucky)).toBeVisible({ timeout: 4_000 }); // well before the turn ends
+  await say(lucky, 'that was easy');
+  await expect(messages(guessers[1])).toContainText('that was easy');
 });

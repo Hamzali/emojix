@@ -169,7 +169,7 @@
     const bar = root.querySelector(".turn-timer-bar");
     if (root.dataset.hurry && bar) {
       const length = Number(bar.dataset.duration);
-      const wait = Number(bar.dataset.start) + length - Math.min(10_000, length / 4) - Date.now();
+      const wait = Number(bar.dataset.start) + length - Math.min(10_000, length / 4) - serverNow(); // see game.gohtml
       if (wait > 0) hurry = setTimeout(play, wait, "hurry");
     }
   }

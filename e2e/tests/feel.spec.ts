@@ -83,6 +83,11 @@ test('each phone sounds once, and only for its own player', async ({ newPlayer }
   await teller.reload();
   await expect(wordOptions(teller)).toHaveCount(3);
 
+  // A phone with a wrong clock still knows when the last seconds begin.
+  await other.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() - 3_600_000;
+  });
   const word = await pickWord(teller, guessers);
   await guess(solver, word);
   await expect(solver.getByText('You got it!')).toBeVisible();
