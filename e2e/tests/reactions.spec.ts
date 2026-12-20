@@ -1,5 +1,5 @@
 import { devices, expect, type Page } from '@playwright/test';
-import { chatInput, findTeller, guess, guessInput, hints, hostGame, joinByLink, openGameOptions, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
+import { chatInput, findTeller, guess, guessInput, hints, hostGame, joinByLink, longWords, openGameOptions, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -72,7 +72,7 @@ test('many reactions stay few on the screen, and none moves with reduced motion'
 test('the recap of a full room, with totals and reactions, fits on one small phone', async ({ newPlayer }, info) => {
   test.slow();
   const pages = [await newPlayer(smallPhone)];
-  await hostGame(pages[0], 1);
+  await hostGame(pages[0], 1, longWords);
   while (pages.length < 4) {
     pages.push(await newPlayer(smallPhone));
     await joinByLink(pages.at(-1)!, pages[0].url());
@@ -80,7 +80,7 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
   await rename(pages[1], 'W'.repeat(20));
   await startButton(pages[0]).click();
   const { teller, guessers } = await findTeller(pages);
-  const word = await pickWord(teller, guessers, 8);
+  const word = await pickWord(teller, guessers);
   for (const hint of ['pizza', 'rocket', 'robot']) await sendHint(teller, hint);
   for (const page of guessers) await guess(page, word);
 
@@ -223,9 +223,9 @@ const laptops = [{ width: 1280, height: 720 }, { width: 1366, height: 650 }];
 
 test('on a laptop the reactions are in view without scrolling, also in a room of 8', async ({ newPlayer }, info) => {
   test.slow();
-  const players = await startGame(newPlayer, 8, { device: { viewport: laptops[0] } });
+  const players = await startGame(newPlayer, 8, { words: longWords, device: { viewport: laptops[0] } });
   const { teller, guessers } = await findTeller(players);
-  const word = await pickWord(teller, guessers, 10);
+  const word = await pickWord(teller, guessers);
   for (const hint of ['pizza', 'rocket', 'robot', 'crab']) await sendHint(teller, hint);
   const [reader] = guessers;
   // Nothing may scroll for it, so no click of Playwright, which would scroll.

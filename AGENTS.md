@@ -18,6 +18,7 @@ always go for simplicity in mind, avoid dependencies unless you have to, if you 
 always validate your changes using standard go tools and tests, vet, fmt and test
 `database/seed.sql` runs on every boot: only add missing rows. Never edit a migration that has shipped; add a new one
 before committing run `gofmt -l .`, `go vet ./...`, and `go test -race -cover ./...`
+For UI changes, run `npx playwright test` in `e2e/` and play a round with `e2e/play.sh start 2`; stop it afterwards.
 always commit and push changes when you are done, use conventional commit style
 always ask questions to clarify and improve, ask one by one, if answer is in the code find it
 
