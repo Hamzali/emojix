@@ -91,6 +91,8 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 
+	e.seatAbsent(seat{gameID, player.ID})
+
 	// May resume a paused game.
 	e.tryStartGame(ctx, gameID)
 

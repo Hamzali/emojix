@@ -16,7 +16,15 @@ func TestNearMiss(t *testing.T) {
 		{"the lion kign", "The Lion King", true},
 		{"terminator", "Terminator 2", true},
 		{"washing mashine", "Washing Machine", true},
+		// a short answer with a letter missing or two swapped
+		{"the aid", "The Raid", true},
+		{"rad", "The Raid", true},
+		{"haet", "Heat", true},
+		{"hte", "The", true},
+		{"ca", "Car", false},
 		// a different short word is not close
+		{"said", "The Raid", false},
+		{"cheat", "Heat", false},
 		{"meat", "Heat", false},
 		{"cat", "Car", false},
 		{"house", "Mouse", false},
@@ -51,6 +59,7 @@ func TestMentionsAnswer(t *testing.T) {
 		{"maybe sky fal or so", "Skyfall", true},
 		{"i think the lion kign", "The Lion King", true},
 		{"i would eat meat", "Heat", false},
+		{"we need aid", "The Raid", false},
 		{"that was hard to see", "Die Hard", false},
 		{"i have no idea", "Skyfall", false},
 	} {

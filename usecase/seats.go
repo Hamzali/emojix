@@ -58,8 +58,9 @@ func (e *emojixUsecase) streamClosed(s seat) {
 	}
 }
 
-// seatAbsent starts the grace period of a seat that has no stream to close,
-// e.g. after a server restart. No-op if it is being watched already.
+// seatAbsent starts the grace period of a seat that has no stream to close:
+// after a server restart, or when it was just taken. Not everyone who loads the
+// page ever connects, e.g. link previews. No-op if it is being watched already.
 func (e *emojixUsecase) seatAbsent(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()

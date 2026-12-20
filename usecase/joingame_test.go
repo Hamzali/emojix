@@ -72,7 +72,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -117,7 +117,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "other-player-id")
@@ -164,7 +164,7 @@ func TestJoinGame(t *testing.T) {
 				pubCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "kicked-player-id")
@@ -227,7 +227,7 @@ func TestJoinGame(t *testing.T) {
 			},
 		}
 
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, nil, uowFor(mgr), mgns, &servicetest.MockGameLoop{}, servicetest.NewFakeClock())
 
 		ctx := context.Background()
 		err := emojiUsecase.JoinGame(ctx, "some-game-id", "new-player-id")
@@ -296,7 +296,7 @@ func TestJoinGame(t *testing.T) {
 				pubAllCh <- struct{}{}
 			},
 		}
-		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, service.NewRealClock())
+		emojiUsecase := usecase.NewEmojixUsecase(mur, mgr, mwr, uowFor(mgr), mgns, gl, servicetest.NewFakeClock())
 		err := emojiUsecase.JoinGame(context.Background(), "some-game-id", "new-player-id")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

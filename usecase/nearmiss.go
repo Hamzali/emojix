@@ -16,7 +16,33 @@ func nearMiss(guess, word string) bool {
 	if len(g) > len(w)+1 {
 		return false // several guesses in one, like "alien-heat-taken"
 	}
-	return isTypo(strings.Join(g, ""), strings.Join(w, "")) || hasMostWords(g, w) || containsAnswer(guess, word)
+	typed, answer := strings.Join(g, ""), strings.Join(w, "")
+	return isTypo(typed, answer) || isShortTypo(typed, answer) || hasMostWords(g, w) || containsAnswer(guess, word)
+}
+
+// maxWordsAround is how many words may surround the answer for its author to be
+// told. Allowing more would reward listing many titles in one line.
+const maxWordsAround = 3
+
+// judgeWrongGuess decides what the author of a wrong guess gets to know.
+func judgeWrongGuess(guess, word string) GuessResult {
+	around := -len(withoutArticle(answerWords(word)))
+	// "it's the" is one word here: no apostrophes, no articles.
+	for _, w := range answerWords(strings.NewReplacer("'", "", "’", "").Replace(guess)) {
+		if w != "the" && w != "a" && w != "an" {
+			around++
+		}
+	}
+	few, long := around <= maxWordsAround, tooManyWords(guess, word)
+	switch {
+	case few && containsAnswer(guess, word):
+		return GuessWordy
+	case few && mentionsAnswer(guess, word), !long && nearMiss(guess, word):
+		return GuessClose
+	case long:
+		return GuessAsChat
+	}
+	return GuessWrong
 }
 
 // mentionsAnswer reports whether text has the answer, or a small typo of it, in it.
@@ -36,6 +62,11 @@ func mentionsAnswer(text, word string) bool {
 	return false
 }
 
+// givesAway reports whether a line must not reach the players still guessing.
+func givesAway(line, word string) bool {
+	return mentionsAnswer(line, word) || (!tooManyWords(line, word) && nearMiss(line, word))
+}
+
 // isTypo allows one mistake from 5 letters on and two from 9 on. Shorter words
 // are a letter away from too many others, and so are those of up to 8 letters
 // that begin differently ("house" for "mouse").
@@ -50,6 +81,24 @@ func isTypo(guess, answer string) bool {
 		return a == b && typos(guess, answer) <= 1
 	}
 	return typos(guess, answer) <= 2
+}
+
+// isShortTypo is for answers of 3 or 4 letters: two neighbours swapped ("haet"),
+// or one of 4 letters missing ("aid" for "Raid"). Changed or added letters make
+// other words too often ("meat", "cheat"). Only for whole guesses: inside a
+// sentence such short words are mostly meant as they are.
+func isShortTypo(guess, answer string) bool {
+	g, n := []rune(guess), utf8.RuneCountInString(answer)
+	if n != 3 && n != 4 || typos(guess, answer) != 1 {
+		return false
+	}
+	if len(g) != n {
+		return n == 4 && len(g) == 3
+	}
+	a := []rune(answer)
+	slices.Sort(g)
+	slices.Sort(a)
+	return slices.Equal(g, a) // the same letters, so one swap
 }
 
 // typos counts the letters to add, drop, change or swap with their neighbour to

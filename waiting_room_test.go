@@ -152,8 +152,68 @@ func TestStartGame_AloneGoesBackToTheWaitingRoom(t *testing.T) {
 	if page := host.page(); !strings.Contains(page, "at least one more player") || !strings.Contains(page, "disabled") {
 		t.Error("the page does not say what is missing")
 	}
-	if code, _, _ := w.player().do("POST", host.game+"/start", nil); code != http.StatusForbidden {
-		t.Errorf("a stranger starting = %d, want 403", code)
+	// Someone without a seat: a stranger, or a phone that was offline for too
+	// long. The game page seats them (again); an error page here would be a dead end.
+	if code, loc, _ := w.player().do("POST", host.game+"/start", nil); code != http.StatusSeeOther || loc != host.game {
+		t.Errorf("start without a seat = %d %q, want a redirect to the game", code, loc)
+	}
+	if code, _, _ := host.do("POST", "/game/nope/start", nil); code != http.StatusNotFound {
+		t.Errorf("starting an unknown game = %d, want 404", code)
+	}
+}
+
+// Link previews and bots load the page but never open the event stream.
+func TestSeats_LoadingThePageAloneHoldsASeatOnlyForAWhile(t *testing.T) {
+	ctx := context.Background()
+	g := newWaitingGame(t, 1)
+	visit := func() string {
+		u, err := g.uc.InitUser(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := g.uc.JoinGame(ctx, g.id, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	bot, friend := visit(), visit()
+	g.pass(grace - time.Second)
+	if !g.active(bot) {
+		t.Fatal("seat released before the grace period was over")
+	}
+	g.open(friend) // slow, but in time
+	g.advance(time.Second)
+	g.waitReleased(bot)
+	g.pass(2 * grace)
+	if !g.active(friend) || !g.active(g.players[0]) {
+		t.Error("a connected player lost the seat")
+	}
+
+	if err := g.uc.JoinGame(ctx, g.id, bot); err != nil { // the same for a restored seat
+		t.Fatal(err)
+	}
+	g.advance(grace)
+	g.waitReleased(bot)
+}
+
+func TestSeats_CreatorWhoNeverConnectsIsReleased(t *testing.T) {
+	ctx := context.Background()
+	g := newSeatGame(t, 2)
+	p := g.players[0]
+	game, err := g.uc.InitGame(ctx, p, "l", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.db.Exec("UPDATE games SET finished_at = 1 WHERE id = ?", g.id); err != nil {
+		t.Fatal(err)
+	}
+	rematch, err := g.uc.PlayAgain(ctx, g.id, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.advance(grace)
+	for what, id := range map[string]string{"new game": game.ID, "rematch": rematch} {
+		g.eventually(what+": the seat is released", func() bool { return g.uc.CheckPlayer(ctx, id, p) != nil })
 	}
 }
 

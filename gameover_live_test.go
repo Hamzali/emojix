@@ -11,7 +11,7 @@ import (
 // A finished game on the real server: connecting, losing the connection and
 // restarting must neither change it nor make any page reload forever.
 func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: 100 * time.Millisecond, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 50 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: 100 * time.Millisecond, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 500 * time.Millisecond})
 	ann, bob := w.player(), w.player()
 	_, game, _ := ann.do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {"1"}})
 	ann.game = game
@@ -32,7 +32,7 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 		if strings.Contains(late.page(), "sse-connect") {
 			t.Errorf("%s: a visitor without a seat would be refused and reload forever", when)
 		}
-		time.Sleep(200 * time.Millisecond) // bob is away for longer than Rejoin
+		time.Sleep(700 * time.Millisecond) // bob is away for longer than Rejoin
 		for len(s.events) > 0 {
 			if e := <-s.events; e.typ != "init" {
 				t.Errorf("%s: event %q", when, e.typ)

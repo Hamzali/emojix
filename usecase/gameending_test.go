@@ -28,8 +28,10 @@ type endingGame struct {
 	events chan string
 	id     string
 
-	online     []string // who has an event stream
+	online     atomic.Value // []string: who has an event stream
 	rejoin     time.Duration
+	held       chan service.GameNotification // the next stream, if it is to stay open
+	pages      map[string]func()             // closes the stream of a player's open page
 	failFinish atomic.Bool
 }
 
@@ -63,7 +65,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 	if err := migrator.UpCmd(); err != nil {
 		t.Fatal(err)
 	}
-	g := &endingGame{t: t, db: db, rejoin: time.Millisecond}
+	g := &endingGame{t: t, db: db, rejoin: time.Hour}
 	g.exec("INSERT INTO word_lists (id, title) VALUES ('l', 'List')")
 	for i := range words {
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
@@ -77,6 +79,9 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		t.Fatal(err)
 	}
 	g.id = game.ID
+	g.rejoin = time.Millisecond // only now can a page be open before the seat counts as absent
+	g.boot()
+	g.open(players[0])
 	for _, p := range players[1:] {
 		g.join(p)
 	}
@@ -90,7 +95,8 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 
 // boot starts a new server process on the same database.
 func (g *endingGame) boot() {
-	g.online = []string{"ann", "bob", "cat", "stranger"}
+	g.online.Store([]string{"ann", "bob", "cat", "stranger"})
+	g.pages = map[string]func(){} // those of the old process never end, so they release nothing
 	events := make(chan string, 100)
 	g.events = events
 	var mu sync.Mutex
@@ -104,11 +110,14 @@ func (g *endingGame) boot() {
 	notifier := &servicetest.MockGameNotifier{
 		PubAllMock: func(_ string, n service.GameNotification) { events <- n.GetType() },
 		SubMock: func(string, string) (chan service.GameNotification, func()) {
+			if g.held != nil {
+				return g.held, func() {}
+			}
 			lost := make(chan service.GameNotification)
 			close(lost) // see connect
 			return lost, func() {}
 		},
-		SubsMock: func(string) []string { return g.online },
+		SubsMock: func(string) []string { return g.online.Load().([]string) },
 	}
 	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), flakyRepo{repository.NewGameRepository(g.db), g},
 		repository.NewWordRepository(g.db), repository.NewUnitOfWorkFactory(g.db), notifier, g.loop,
@@ -130,8 +139,32 @@ func (g *endingGame) count(query string) (n int) {
 	return n
 }
 
+// open keeps an event stream open, as a page does, until connect loses it.
+func (g *endingGame) open(player string) {
+	streamCtx, cancel := context.WithCancel(ctx)
+	held, settled, done := make(chan service.GameNotification), make(chan struct{}), make(chan struct{})
+	g.held = held
+	go func() {
+		defer close(done)
+		_ = g.uc.GameUpdates(streamCtx, g.id, player, func(typ, _ string) error {
+			if typ != usecase.SyncEvent {
+				close(settled)
+			}
+			return nil
+		})
+	}()
+	held <- &usecase.ResyncNotification{} // taken once all the work of connecting is done
+	<-settled
+	g.held = nil
+	g.pages[player] = func() { cancel(); <-done }
+}
+
+// join opens the page first: the seat would be gone within a millisecond.
 func (g *endingGame) join(player string) {
 	g.t.Helper()
+	if g.pages[player] == nil {
+		g.open(player)
+	}
 	if err := g.uc.JoinGame(ctx, g.id, player); err != nil {
 		g.t.Fatal(err)
 	}
@@ -174,13 +207,17 @@ func (g *endingGame) endTurn() {
 	g.loop.FireOnTurnEnd(ctx, g.id)
 }
 
-// connect opens an event stream and closes it again; the seat is then released
-// after the grace period of a millisecond.
+// connect opens an event stream and loses every stream of the player; the seat is
+// then released after the grace period of a millisecond.
 func (g *endingGame) connect(player string) {
 	g.t.Helper()
 	err := g.uc.GameUpdates(ctx, g.id, player, func(string, string) error { return nil })
 	if !errors.Is(err, usecase.ErrFellBehind) {
 		g.t.Fatal(err)
+	}
+	if leave := g.pages[player]; leave != nil {
+		delete(g.pages, player)
+		leave()
 	}
 }
 
@@ -473,7 +510,7 @@ func TestUnsavedEndIsSavedOnReconnect(t *testing.T) {
 			t.Fatal("the end was not stored")
 		}
 		g.boot()
-		g.online = []string{"ann"}
+		g.online.Store([]string{"ann"})
 		g.failFinish.Store(false)
 		g.connect("ann")
 		g.waitFor("gameover")
@@ -564,6 +601,9 @@ func TestPlayAgain(t *testing.T) {
 	if _, err := g.uc.PlayAgain(ctx, g.id, "stranger"); !errors.Is(err, usecase.ErrUserNotInGame) {
 		t.Fatalf("stranger: %v, want ErrUserNotInGame", err)
 	}
+
+	g.rejoin = time.Hour // nobody opens the rematch here
+	g.boot()
 
 	// Everyone presses at once.
 	const presses = 8

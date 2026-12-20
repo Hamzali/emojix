@@ -111,11 +111,11 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	if e := next(); e != "turnended" {
 		t.Fatalf("broadcast = %q, want turnended", e)
 	}
-	for clock.PendingTimers() == 0 {
+	for clock.PendingTimers() < 2 { // the gap, and friend has not connected yet
 		time.Sleep(time.Millisecond)
 	}
 	clock.Advance(want.Gap - time.Millisecond)
-	if clock.PendingTimers() != 1 {
+	if clock.PendingTimers() != 2 {
 		t.Fatal("next turn started before the gap was over")
 	}
 	clock.Advance(time.Millisecond)

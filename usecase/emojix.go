@@ -333,6 +333,11 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	gameState.TurnEnded = allGuessed || turnOver
+	if gameState.IsTeller && !gameState.TurnEnded {
+		// While telling, older lines would pass for guesses of this word.
+		messages = slices.DeleteFunc(messages, func(m model.Message) bool { return m.CreatedAt.Before(latestTurn.StartedAt) })
+		gameState.Messages = chatLines(messages, scores, players, currentUserID)
+	}
 	gameState.Word = gameWord
 	if gameState.TurnEnded {
 		gameState.Recap = turnRecap(latestTurn, word.Word, scores, players, currentUserID)
@@ -453,6 +458,7 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	if err = uow.Commit(); err != nil {
 		return model.Game{}, err
 	}
+	e.seatAbsent(seat{game.ID, userID})
 	return game, nil
 }
 
@@ -552,6 +558,9 @@ const (
 	GuessCorrect
 	// GuessClose is a near miss. The other guessers don't see it.
 	GuessClose
+	// GuessWordy is the answer itself with a few words around it ("is it Heat?").
+	// Like a near miss, only its author and the teller know.
+	GuessWordy
 	// GuessAsChat is a line with too many words for a guess, posted as chat. If it
 	// mentions the answer the other guessers don't get it, and as that would
 	// confirm the answer, the result does not tell.
@@ -609,18 +618,10 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	if !guessedWord {
 		// Wrong guesses are shown to everyone, except what would give the answer
 		// away. That is not stored either: every player can load the chat.
-		keepBack := false
-		switch {
-		case tooManyWords(content, gameWord):
-			result, keepBack = GuessAsChat, mentionsAnswer(content, gameWord)
-		case nearMiss(content, gameWord):
-			result, keepBack = GuessClose, true
-		default:
-			keepBack = containsAnswer(content, gameWord)
-		}
-		if keepBack {
+		result = judgeWrongGuess(content, gameWord)
+		if givesAway(content, gameWord) {
 			e.gameNotifier.Pub(gameID, userID, &GameMsgNotification{
-				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose, OnlyFor: turn.TellerID,
+				UserID: userID, Nickname: currPlayer.Nickname, Content: content, IsClose: result == GuessClose || result == GuessWordy, OnlyFor: turn.TellerID,
 			})
 			return result, nil
 		}
@@ -848,7 +849,7 @@ func (e *emojixUsecase) Message(ctx context.Context, gameID string, userID strin
 		if err != nil {
 			return err
 		}
-		if containsAnswer(content, word.Word) {
+		if givesAway(content, word.Word) {
 			scores, err := e.gameRepo.GetScores(ctx, gameID)
 			if err != nil {
 				return err

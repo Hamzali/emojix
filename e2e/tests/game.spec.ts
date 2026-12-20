@@ -193,6 +193,20 @@ test('a near miss is cheered on without helping the others', async ({ newPlayer 
   await expect(guessInput(guesser)).toBeVisible(); // it did not count as right
 });
 
+test('the answer asked as a question is not brushed off', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const [guesser, other] = guessers;
+  const word = await pickWord(teller, guessers);
+
+  await guess(guesser, `is it ${word}?`);
+  await expect(guesser.getByText('Type only the answer')).toBeVisible();
+  await expect(messages(teller)).toContainText(word);
+  await guess(guesser, word);
+
+  await expect(messages(other)).toContainText('got it!');
+  await expect(messages(other)).not.toContainText(word);
+});
+
 test('letters appear as time runs out, the same for everyone and after a reload', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const [one, two] = guessers;

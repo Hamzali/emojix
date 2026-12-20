@@ -362,7 +362,7 @@ func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
 }
 
 func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: 300 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: time.Minute, Rejoin: time.Minute})
 	host, friend, ghost := w.player(), w.player(), w.player()
 	friend.join(host.newGame())
 	ghost.join(host.game)
@@ -378,6 +378,7 @@ func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 	turns := func() int { return count(`SELECT COUNT(*) FROM game_turns WHERE game_id = ?`) }
 
 	w.shutdown()
+	w.timings.Rejoin = 300 * time.Millisecond // not before: the old process must not release seats
 	w.boot()
 
 	hostPage, friendPage := host.page(), friend.page()
@@ -408,7 +409,7 @@ func TestRealtime_ResumesAfterRestartAndFreesGhostSeats(t *testing.T) {
 }
 
 func TestRealtime_LastPlayerSeesWaitingLive(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 400 * time.Millisecond, Gap: 200 * time.Millisecond, Rejoin: 100 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: 400 * time.Millisecond, Gap: 200 * time.Millisecond, Rejoin: 500 * time.Millisecond})
 	host, friend := w.player(), w.player()
 	host.newGame()
 	events := host.connect(host.page())

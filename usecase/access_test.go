@@ -33,10 +33,10 @@ func seated(ids ...string) func(context.Context, string) ([]model.Player, error)
 // shiftedClock is the real clock moved forward by offset.
 type shiftedClock struct {
 	service.RealClock
-	offset time.Duration
+	offset atomic.Int64 // a time.Duration
 }
 
-func (c *shiftedClock) Now() time.Time { return time.Now().Add(c.offset) }
+func (c *shiftedClock) Now() time.Time { return time.Now().Add(time.Duration(c.offset.Load())) }
 
 // table is a game on a real database: ann tells, bob and cem guess, and eve has
 // a session but never joined.
@@ -230,7 +230,7 @@ func TestGuess_AfterTurnIsOver(t *testing.T) {
 	t.Run("time is up", func(t *testing.T) {
 		tb := newTable(t, "Heat")
 		tb.pick(t)
-		tb.clock.offset = usecase.DefaultTimings.Turn + time.Second
+		tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
 		for _, content := range []string{"heat", "wrong"} {
 			if _, err := tb.guess("bob", content); !errors.Is(err, usecase.ErrTurnOver) {
 				t.Errorf("guess %q: err = %v, want ErrTurnOver", content, err)
@@ -330,7 +330,7 @@ func TestMessage_Spoilers(t *testing.T) {
 	if err := send("bob", strings.Repeat("x", 201)); !errors.Is(err, usecase.ErrMessageTooLong) {
 		t.Errorf("long chat: err = %v", err)
 	}
-	tb.clock.offset = usecase.DefaultTimings.Turn + time.Second
+	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
 	if err := send("bob", "ah, die hard"); err != nil {
 		t.Errorf("after the turn: %v", err)
 	}
@@ -532,5 +532,74 @@ func TestGuess_WaitingBehindTheEndOfTheTurn(t *testing.T) {
 	}
 	if err := <-result; !errors.Is(err, usecase.ErrTurnOver) {
 		t.Errorf("err = %v, want ErrTurnOver", err)
+	}
+}
+
+// A typo does not make the answer fit to be read by those still guessing.
+func TestMessage_NearMissIsKeptBackLikeTheAnswer(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ word, line string }{
+		{"Skyfall", "skyfal"},
+		{"Skyfall", "it was skyfal, easy"},
+		{"Skyfall", "yes-skyfal"},
+		{"The Dark Knight Rises", "dark knight"},
+		{"Skyfall", "skyfall"},
+	} {
+		tb := newTable(t, tc.word)
+		tb.pick(t)
+		if _, err := tb.guess("bob", tc.word); err != nil {
+			t.Fatal(err)
+		}
+		stored := tb.count(t, "messages")
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", tc.line); !errors.Is(err, usecase.ErrSpoiler) {
+			t.Errorf("%q by a solver: err = %v, want ErrSpoiler", tc.line, err)
+		}
+		if err := tb.uc.Message(ctx, tb.gameID, "cem", tc.line); err != nil {
+			t.Errorf("%q by a guesser: err = %v, want none", tc.line, err)
+		}
+		if n := tb.count(t, "messages"); n != stored {
+			t.Errorf("%q was stored %d times", tc.line, n-stored)
+		}
+		if err := tb.uc.Message(ctx, tb.gameID, "bob", "that was a nice one"); err != nil {
+			t.Errorf("harmless chat: %v", err)
+		}
+	}
+}
+
+// While telling, older lines would pass for guesses of the new word.
+func TestGameState_TellerSeesOnlyTheRunningTurn(t *testing.T) {
+	ctx := context.Background()
+	tb := newTable(t, "Skyfall")
+	if err := tb.uc.Message(ctx, tb.gameID, "bob", "before"); err != nil {
+		t.Fatal(err)
+	}
+	tb.pick(t)
+	lines := func(player string) string {
+		t.Helper()
+		s, err := tb.uc.GameState(ctx, tb.gameID, player)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, m := range s.Messages {
+			all = append(all, m.Content)
+		}
+		return strings.Join(all, ", ")
+	}
+	if got := lines("ann"); got != "" {
+		t.Errorf("teller starts with %q", got)
+	}
+	if _, err := tb.guess("bob", "alien"); err != nil {
+		t.Fatal(err)
+	}
+	if got := lines("ann"); got != "alien" {
+		t.Errorf("teller sees %q, want the guess", got)
+	}
+	if got := lines("cem"); got != "before, alien" {
+		t.Errorf("guesser sees %q, want everything", got)
+	}
+	tb.clock.offset.Store(int64(usecase.DefaultTimings.Turn + time.Second))
+	if got := lines("ann"); got != "before, alien" {
+		t.Errorf("after the turn the teller sees %q, want everything", got)
 	}
 }

@@ -85,8 +85,9 @@ func (e *webServer) StartGame(w http.ResponseWriter, r *http.Request) {
 	}
 	gameID := r.PathValue("id")
 	err = e.emojixUsecase.StartGame(r.Context(), gameID, session.UserID)
-	// Somebody left just before the tap: the waiting room says what is missing.
-	if err != nil && !errors.Is(err, usecase.ErrNeedPlayers) {
+	// The game page deals with both: it says that players are missing, and seats
+	// whoever lost the seat, e.g. a phone that was offline for a while.
+	if err != nil && !errors.Is(err, usecase.ErrNeedPlayers) && !errors.Is(err, usecase.ErrUserNotInGame) {
 		e.handleError(w, err, "failed to start game")
 		return
 	}
