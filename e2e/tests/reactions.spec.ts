@@ -1,5 +1,5 @@
 import { devices, expect, type Page } from '@playwright/test';
-import { findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
+import { chatInput, findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -215,4 +215,57 @@ test('the countdown goes on when names are redrawn while the next teller picks',
   const time = () => line.locator('.turn-timer-text').textContent();
   const before = await time();
   await expect.poll(time).not.toBe(before);
+});
+
+const laptops = [{ width: 1280, height: 720 }, { width: 1366, height: 650 }];
+
+test('on a laptop the reactions are in view without scrolling, also in a room of 8', async ({ newPlayer }, info) => {
+  test.slow();
+  const players = await startGame(newPlayer, 8, { device: { viewport: laptops[0] } });
+  const { teller, guessers } = await findTeller(players);
+  const word = await pickWord(teller, guessers, 10);
+  for (const hint of ['pizza', 'rocket', 'robot', 'crab']) await sendHint(teller, hint);
+  const [reader] = guessers;
+  // Nothing may scroll for it, so no click of Playwright, which would scroll.
+  const check = async (screen: string, page = reader) => {
+    for (const size of laptops) {
+      await page.setViewportSize(size);
+      const name = `${screen}-${size.width}x${size.height}`;
+      await page.screenshot({ path: info.outputPath(`${name}.png`) });
+      for (const button of await bar(page).getByRole('button').all()) {
+        const box = (await button.boundingBox())!;
+        const hit = await button.evaluate((el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect();
+          const points = [[left + 4, top + 4], [right - 4, bottom - 4]];
+          return points.every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+        });
+        expect.soft(hit && box.y >= 0 && box.y + box.height <= size.height, name).toBe(true);
+      }
+      const cut = await page.locator('.stage').evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect.soft(cut, `${name}: part of the stage is cut off`).toBeLessThanOrEqual(1);
+      await expect.soft(chatInput(page), name).toBeInViewport({ ratio: 1 });
+    }
+  };
+
+  await guess(reader, word);
+  await expect(reader.getByText('You got it!')).toBeVisible();
+  await check('solved');
+  const funny = (await bar(reader).getByRole('button', { name: 'Funny' }).boundingBox())!;
+  await reader.mouse.click(funny.x + funny.width / 2, funny.y + funny.height / 2);
+  await expect(flying(reader)).toContainText('😂');
+
+  for (const page of guessers.slice(1)) await guess(page, word);
+  await expect(reader.locator('.is-between')).toBeVisible();
+  await reader.locator('.is-between > .redraw').evaluate((el) => el.remove()); // look at it for longer
+  await expect(reader.locator('.recap-player')).toHaveCount(8);
+  await check('recap');
+
+  // The next one picks, and the room is full.
+  await expect(teller.locator('.picking')).toBeVisible();
+  await teller.evaluate(() => {
+    document.querySelector('.is-between > .redraw')!.remove();
+    const list = document.querySelector('.recap-players')!;
+    while (list.children.length < 10) list.append(list.children[1].cloneNode(true));
+  });
+  await check('picking', teller);
 });

@@ -334,15 +334,6 @@ html:not(.is-muted) .mute-off {
     display: none;
   }
 
-  .recap-players.is-long {
-    gap: 0;
-  }
-
-  .recap-players.is-long .recap-player {
-    padding-block: 0;
-    border-width: 1px;
-    font-size: 0.75rem;
-  }
 }
 
 /* Desktop: the chat makes room. */
@@ -351,8 +342,68 @@ html:not(.is-muted) .mute-off {
     max-height: none;
   }
 
-  .root:is(.is-between, .is-my-turn) .chat {
+  .root:is(.is-between, .is-my-turn) .chat,
+  .board:has(.reaction-bar) .chat {
     min-height: 7rem;
+  }
+
+  /* Laptops are wide, but not high: the reactions must not end up below the edge. */
+  .board:has(.reaction-bar) .stage {
+    max-height: none;
+    gap: 0.4rem;
+    padding-block: var(--space-2);
+  }
+
+  .stage:has(.reaction-bar) :is(.round-progress, .word-meta) {
+    display: none;
+  }
+
+  /* Only matters if the rest still is too high and scrolls. */
+  .stage .reaction-box {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-direction: row;
+    gap: 0.8rem;
+    padding-inline: 0.5rem;
+    background: var(--bg-surface);
+  }
+
+  /* The story on the left, the players on the right. */
+  .recap:has(.recap-players) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    justify-items: center;
+    gap: 0.3rem var(--space-2);
+  }
+
+  .recap:has(.recap-players) .recap-word {
+    font-size: 1.9rem;
+  }
+
+  .recap:has(.recap-players) .hint-list {
+    font-size: 2rem;
+  }
+
+  .recap:has(.recap-players) :is(.recap-label, .recap-teller, .recap-nobody, .next-up) {
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  .recap:has(.recap-players) .next-up.is-me {
+    font-size: 1.2rem;
+  }
+
+  .recap:has(.recap-players) > .recap-players {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  .recap-player {
+    font-size: 0.85rem;
+    padding-block: 0.05rem;
   }
 
   /* The final screen scrolls as a whole, or the gallery would be easy to miss. */
@@ -372,6 +423,17 @@ html:not(.is-muted) .mute-off {
   .root.is-over .messages {
     max-height: 12rem;
   }
+}
+
+/* A room of 7 to 10 on one screen. */
+.recap-players.is-long {
+  gap: 0;
+}
+
+.recap-players.is-long .recap-player {
+  padding-block: 0;
+  border-width: 1px;
+  font-size: 0.75rem;
 }
 
 /* ── reactions ────────────────────────────────────────── */
@@ -394,6 +456,14 @@ html:not(.is-muted) .mute-off {
 
 .reaction-bar button:active {
   transform: scale(1.2);
+}
+
+.reaction-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  max-width: 100%;
 }
 
 .reaction-ask {
