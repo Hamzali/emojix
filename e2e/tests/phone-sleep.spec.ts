@@ -15,8 +15,7 @@ import {
   test,
 } from './helpers';
 
-// Chrome waits 3 s before it connects again by itself.
-const atOnce = { timeout: 1_500 };
+const beforeChromeReconnects = { timeout: 1_500 };
 
 for (const how of ['dropped', 'silently dead'] as const) {
   test(`coming back to a ${how} connection shows what was missed at once`, async ({ newPlayer, baseURL }) => {
@@ -38,7 +37,7 @@ for (const how of ['dropped', 'silently dead'] as const) {
     await expect(messages(sleeper)).not.toContainText('meanwhile');
     await setVisible(sleeper, true);
 
-    await expect(messages(sleeper).getByText('meanwhile')).toHaveCount(1, atOnce);
+    await expect(messages(sleeper).getByText('meanwhile')).toHaveCount(1, beforeChromeReconnects);
     await expect(guessInput(sleeper)).toHaveValue('half');
     await guess(other, 'and live again');
     await expect(messages(sleeper).getByText('and live again')).toHaveCount(1);
@@ -58,7 +57,6 @@ test('a short look at another app redraws nothing', async ({ newPlayer }) => {
   expect(await page.locator('.root').evaluate((e) => (e as any).same)).toBe(true);
 });
 
-// Stands in for the browser's wake lock and counts the locks that are held.
 async function fakeWakeLock(page: Page): Promise<() => Promise<number>> {
   await page.addInitScript(() => {
     const held = new Set<object>();
@@ -73,7 +71,6 @@ async function fakeWakeLock(page: Page): Promise<() => Promise<number>> {
         },
       };
       held.add(lock);
-      // Browsers take the lock away from a page that is not seen.
       document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && lock.release());
       return lock;
     };
@@ -89,7 +86,7 @@ test('the screen stays on from the first turn to the final screen', async ({ new
   const friend = await newPlayer();
   await joinByLink(friend, host.url());
   await expect(startButton(host)).toBeEnabled();
-  expect(await locks()).toBe(0); // nobody plays yet
+  expect(await locks()).toBe(0);
 
   await startButton(host).click();
   await expect.poll(locks).toBe(1);
@@ -101,7 +98,7 @@ test('the screen stays on from the first turn to the final screen', async ({ new
   for (let turn = 0; turn < 2; turn++) {
     const { teller, guessers } = await findTeller([host, friend]);
     const word = await pickWord(teller, guessers);
-    expect(await locks()).toBe(1); // redraws ask for no second one
+    expect(await locks()).toBe(1);
     await guess(guessers[0], word);
   }
   await expect(standings(host)).toHaveCount(2);
