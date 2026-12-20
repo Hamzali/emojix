@@ -1,5 +1,5 @@
 import { devices, expect, type Page } from '@playwright/test';
-import { chatInput, findTeller, guess, hostGame, joinByLink, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
+import { chatInput, findTeller, guess, guessInput, hints, hostGame, joinByLink, openGameOptions, pickWord, rename, sendHint, startButton, startGame, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -269,3 +269,67 @@ test('on a laptop the reactions are in view without scrolling, also in a room of
   });
   await check('picking', teller);
 });
+
+for (const count of [3, 8]) {
+  test(`a word of five words is in view as a whole with ${count} players`, async ({ newPlayer }, info) => {
+    test.slow();
+    const names = ['Charlie', 'Matilda', 'Barbara', 'Caitlin', 'Dominic', 'Francis', 'Gabriel', 'Jessica', 'Melissa', 'Natalie'];
+    const host = await newPlayer({ viewport: laptops[0] });
+    await host.goto('/');
+    await openGameOptions(host);
+    await host.getByLabel('Words', { exact: true }).selectOption('Your own words');
+    await host.getByLabel('Your own words').fill(names.map((n) => `${n} and the Chocolate Factory`).join('\n'));
+    await host.getByRole('button', { name: 'New game' }).click();
+    await expect(host).toHaveURL(/\/game\/(?!new)[^/]+$/);
+    const players = [host];
+    while (players.length < count) {
+      const friend = await newPlayer({ viewport: laptops[0] });
+      await joinByLink(friend, host.url());
+      players.push(friend);
+    }
+    await startButton(host).click();
+    const { teller, guessers } = await findTeller(players);
+    const [reader] = guessers;
+    await pickWord(teller, guessers);
+    // The end of the turn must not redraw what is looked at.
+    for (const page of [reader, teller]) await page.locator('.root > .redraw').evaluate((el) => el.remove());
+
+    const check = async (board: string) => {
+      for (const size of [...laptops, smallPhone.viewport]) {
+        await reader.setViewportSize(size);
+        const name = `${board}-${size.width}x${size.height}`;
+        await reader.screenshot({ path: info.outputPath(`${name}.png`) });
+        const parts = ['.word .letter', '.word-meta', '.hint-board', '.turn-timer-row', '#say-input', '.say-form button'];
+        const hidden = await reader.evaluate((parts) => {
+          const seen = (el: Element) => {
+            const { left, right, top, bottom } = el.getBoundingClientRect();
+            const x = (left + right) / 2;
+            const ends = [top + 1, bottom - 1].map((y) => document.elementFromPoint(x, y));
+            return left >= 0 && right <= innerWidth && ends.every((hit) => el.contains(hit));
+          };
+          return parts.filter((part) => {
+            const all = [...document.querySelectorAll(part)];
+            return !all.length || !all.every(seen);
+          });
+        }, parts);
+        expect.soft(hidden, name).toEqual([]);
+        await expect.soft(reader.getByText('29 letters · 5 words'), name).toBeInViewport({ ratio: 1, timeout: 500 });
+        await expect.soft(guessInput(reader), name).toBeInViewport({ ratio: 1, timeout: 500 });
+      }
+    };
+    for (const emoji of ['🍫', '🏭', '🎩']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    for (const page of guessers) await guess(page, 'Willy Wonka');
+    await expect(hints(reader)).toHaveCount(3);
+    await check('three');
+    for (const emoji of ['🍬', '👦', '🎫', '🍭', '👴', '🛏️', '🥤', '🐿️', '🍇', '🌰', '🧒', '🏠', '🥚', '📺', '🍬', '🧪', '🛗']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    await expect(hints(reader)).toHaveCount(20);
+    await check('full');
+
+    for (const size of laptops) {
+      await teller.setViewportSize(size);
+      await teller.screenshot({ path: info.outputPath(`teller-${size.width}x${size.height}.png`) });
+      const rows = await teller.locator('.picker-grid').evaluate((el) => el.clientHeight / el.querySelector('button')!.offsetHeight);
+      expect.soft(rows, `rows of emojis at ${size.width}x${size.height}`).toBeGreaterThan(3);
+    }
+  });
+}
