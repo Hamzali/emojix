@@ -355,6 +355,34 @@ test('typed text survives redraws, and a rename between turns shows live', async
   wire.close();
 });
 
+for (const back of ['at once', 'after a proxy answered 502']) {
+  test(`a page that reconnects ${back} shows what changed back meanwhile`, async ({ newPlayer, baseURL }) => {
+    const host = await newPlayer(); // in the waiting room nothing else redraws the page
+    await hostGame(host);
+    await rename(host, 'Ada');
+    const wire = await openWire(new URL(baseURL!));
+    const unlucky = await newPlayer();
+    await joinByLink(unlucky, wire.url + new URL(host.url()).pathname);
+    await expect(gathered(unlucky).filter({ hasText: 'Ada' })).toHaveCount(1);
+    await rename(host, 'Grace');
+    await expect(gathered(unlucky).filter({ hasText: 'Grace' })).toHaveCount(1);
+
+    wire.cut();
+    await rename(host, 'Ada');
+    if (back !== 'at once') {
+      // Caddy while the game restarts. The browser gives up on the stream then.
+      await unlucky.route('**/game/**', (route) => route.fulfill({ status: 502 }));
+      await unlucky.waitForResponse((r) => r.url().includes('/sse') && r.status() === 502);
+      await unlucky.waitForResponse((r) => !r.url().includes('/sse') && r.status() === 502);
+      await unlucky.unroute('**/game/**');
+    }
+    wire.restore();
+
+    await expect(gathered(unlucky).filter({ hasText: 'Ada' })).toHaveCount(1);
+    wire.close();
+  });
+}
+
 test('a short connection loss keeps typed text and delivers missed chat once', async ({ newPlayer, baseURL }) => {
   const [host, other] = await startGame(newPlayer);
   const wire = await openWire(new URL(baseURL!));
