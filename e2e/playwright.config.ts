@@ -21,7 +21,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: `./serve.sh ${port} -turn ${pace.turn}s -pick ${pace.pick}s -gap ${pace.gap}s -rejoin ${pace.rejoin}s`,
+    command: `./serve.sh ${port} -turn ${pace.turn}s -pick ${pace.pick}s -gap ${pace.gap}s -rejoin ${pace.rejoin}s -rounds 1`,
     url: `${baseURL}/static/style/base.css`,
     reuseExistingServer: false,
     timeout: 120_000,

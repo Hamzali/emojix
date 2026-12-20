@@ -26,7 +26,7 @@
         <div class="window-content">
           <form method="post" action="/game/new" class="lobby-form">
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
-              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span>&nbsp;· <span data-chosen="rounds"></span><br /><span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
+              <summary><span class="game-options-chosen" id="list-chosen"></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
                 <label for="list-id">Words</label>
                 <select id="list-id" name="list-id" required>
@@ -52,43 +52,8 @@
                 >{{ .Form.OwnWords }}</textarea>
                 <span class="field-help" id="own-words-help">At least 10, one per line or with commas. Any language. Nobody else's game gets them.</span>
               </div>
-              <div class="field">
-                <label for="rounds">Rounds</label>
-                <select id="rounds" name="rounds" required>
-                  {{ range .Rounds }}
-                    <option value="{{ .Value }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
-                  {{ end }}
-                </select>
-                <span class="field-help">Everyone tells one word per round.</span>
-              </div>
-              <div class="field">
-                <label for="pace">Time</label>
-                <select id="pace" name="pace" required>
-                  {{ range .Paces }}
-                    <option value="{{ .ID }}" data-chosen-as="{{ .LabelOnceChosen }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
-                  {{ end }}
-                </select>
-                <span class="field-help">To guess one word. Relaxed is good with small children and grandparents.</span>
-              </div>
             </details>
             <button type="submit" class="btn-primary">New game</button>
-          </form>
-
-          <div class="form-divider" aria-hidden="true"><span>or</span></div>
-
-          <form method="get" action="/game/join" class="lobby-form">
-            <label for="game-id">Game link or code</label>
-            <div class="join-row">
-              <input
-                id="game-id"
-                name="game-id"
-                placeholder="Paste here"
-                autocomplete="off"
-                spellcheck="false"
-                required
-              />
-              <button type="submit" class="btn-secondary">Join game</button>
-            </div>
           </form>
 
           <details class="profile-details">
@@ -106,7 +71,7 @@
 
   <script>
     (() => {
-      const selects = ['list-id', 'rounds', 'pace'].map((id) => document.getElementById(id))
+      const list = document.getElementById('list-id')
       const ownWords = document.getElementById('own-words-field')
       const text = document.getElementById('own-words')
       const checkLength = () => {
@@ -115,13 +80,11 @@
       text.addEventListener('input', checkLength)
       text.addEventListener('invalid', () => { text.closest('details').open = true })
       const update = () => {
-        for (const select of selects) {
-          document.querySelector(`[data-chosen="${select.id}"]`).textContent = select.selectedOptions[0].dataset.chosenAs ?? select.selectedOptions[0].label
-        }
-        ownWords.hidden = text.disabled = selects[0].value !== 'own'
+        document.getElementById('list-chosen').textContent = list.selectedOptions[0].label
+        ownWords.hidden = text.disabled = list.value !== 'own'
         checkLength()
       }
-      for (const select of selects) select.addEventListener('change', update)
+      list.addEventListener('change', update)
       addEventListener('pageshow', update)
       update()
     })()

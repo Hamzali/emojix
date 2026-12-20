@@ -6,7 +6,6 @@ type Game struct {
 	ID     string
 	ListID string
 	Rounds int
-	Pace   string
 
 	StartedAt  time.Time
 	FinishedAt time.Time
@@ -40,7 +39,6 @@ func (w Word) Answers() []string {
 type GameTurn struct {
 	ID        string
 	GameID    string
-	Pace      string
 	WordID    string
 	TellerID  string
 	OptionA   string
@@ -189,7 +187,6 @@ type GameState struct {
 
 	Round    int
 	Rounds   int
-	Pace     string
 	LastTurn bool
 
 	Recap      TurnRecap

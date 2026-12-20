@@ -38,11 +38,10 @@ export const longWords = [
   'Basketball', 'Toothbrush', 'Rollercoaster', 'Grandmother', 'Hairdresser', 'Firefighter',
 ];
 
-export async function hostGame(page: Page, rounds?: number, words?: string[]): Promise<void> {
+export async function hostGame(page: Page, words?: string[]): Promise<void> {
   await page.goto('/');
-  if (rounds || words) await openGameOptions(page);
-  if (rounds) await page.getByLabel('Rounds').selectOption(String(rounds));
   if (words) {
+    await openGameOptions(page);
     await page.getByLabel('Words', { exact: true }).selectOption('Your own words');
     await page.getByLabel('Your own words').fill(words.join('\n'));
   }
@@ -58,10 +57,10 @@ export async function joinByLink(page: Page, url: string): Promise<void> {
 export async function startGame(
   newPlayer: NewPlayer,
   players = 2,
-  { rounds, device, words }: { rounds?: number; device?: BrowserContextOptions; words?: string[] } = {},
+  { device, words }: { device?: BrowserContextOptions; words?: string[] } = {},
 ): Promise<Page[]> {
   const host = await newPlayer(device);
-  await hostGame(host, rounds, words);
+  await hostGame(host, words);
   const pages = [host];
   while (pages.length < players) {
     const friend = await newPlayer(device);

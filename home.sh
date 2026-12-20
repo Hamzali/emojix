@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[ $# = 0 ] || { echo "usage: [HOME_PORT=9000] [HOME_DATA=~/.local/share/emojix] ./home.sh" >&2; exit 2; }
+for arg in "$@"; do
+  [[ $arg =~ ^--?(addr|db)(=|$) ]] && { echo "usage: [HOME_PORT=9000] [HOME_DATA=~/.local/share/emojix] ./home.sh [serve flags like -rounds 3 -turn 90s]" >&2; exit 2; }
+done
 cd "$(dirname "$(realpath "$0")")"
 
 port=${HOME_PORT:-9000}
@@ -12,7 +14,9 @@ backups_to_keep=10
 
 if [ -n "$(ss -tlnH "( sport = :$port )")" ]; then
   if curl -sf -m 3 -o /dev/null "http://127.0.0.1:$port/healthz"; then
-    echo "already running on port $port"; exit 0
+    echo "already running on port $port"
+    [ $# = 0 ] || { echo "$* not applied: stop it first to change the settings" >&2; exit 1; }
+    exit 0
   fi
   echo "port $port is used by another program" >&2; exit 1
 fi
@@ -36,4 +40,4 @@ fi
 
 echo "database: $db"
 echo "admin: http://localhost:$port/admin, password in $password_file"
-exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db" -admin-password-file "$password_file"
+exec "$data/emojix" serve -addr "0.0.0.0:$port" -db "$db" -admin-password-file "$password_file" "$@"

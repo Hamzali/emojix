@@ -29,7 +29,7 @@ var ErrLineStored = errors.New("line is stored already")
 
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
-	Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error)
+	Create(ctx context.Context, listID string, rounds int) (model.Game, error)
 	AddPlayer(ctx context.Context, gameID string, userID string) error
 	SetPlayerState(ctx context.Context, gameID string, userID string, state model.PlayerState) error
 	GetPlayers(ctx context.Context, gameID string) ([]model.Player, error)

@@ -17,7 +17,7 @@ const (
 var ErrTooLateToSkip = errors.New("an emoji is on the board or the word is solved")
 
 func (e *emojixUsecase) idleAfter(turn model.GameTurn) time.Duration {
-	return e.paced(turn.Pace).Turn * 3 / 8
+	return e.timings.Turn * 3 / 8
 }
 
 func (e *emojixUsecase) watchIdleTeller(gameID string, turn model.GameTurn) {

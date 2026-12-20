@@ -229,7 +229,7 @@ func TestPlayAgain_TheSecondPressJoinsTheFirstRematch(t *testing.T) {
 			return game, nil
 		},
 		GetPlayersMock: seated("ann", "bob"),
-		CreateMock: func(context.Context, string, int, string) (model.Game, error) {
+		CreateMock: func(context.Context, string, int) (model.Game, error) {
 			return model.Game{ID: "second"}, nil
 		},
 		SetNextGameMock: func(context.Context, string, string) (bool, error) {

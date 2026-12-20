@@ -84,7 +84,7 @@ test('many reactions stay few on the screen, and none moves with reduced motion'
 test('the recap of a full room, with totals and reactions, fits on one small phone', async ({ newPlayer }) => {
   test.slow();
   const pages = [await newPlayer(smallPhone)];
-  await hostGame(pages[0], 1, longWords);
+  await hostGame(pages[0], longWords);
   while (pages.length < 4) {
     pages.push(await newPlayer(smallPhone));
     await joinByLink(pages.at(-1)!, pages[0].url());
@@ -124,7 +124,7 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
 });
 
 test('the story that others reacted to wins an award', async ({ newPlayer }) => {
-  const players = await startGame(newPlayer, 2, { rounds: 1, device: smallPhone });
+  const players = await startGame(newPlayer, 2, { device: smallPhone });
   let loved = '';
   for (const story of ['pizza', 'rocket']) {
     const { teller, guessers } = await findTeller(players);

@@ -152,7 +152,7 @@ func TestAdminList_IsOfferedOnceShownWithEnoughWords(t *testing.T) {
 	if w, err := d.admin.UpdateWord(ctx, words[0].ID, hide(true)); err != nil || !w.Hidden {
 		t.Errorf("hid a word: %+v, %v", w, err)
 	}
-	if _, err := d.game.InitGame(ctx, "ann", list.ID, 2, usecase.PaceNormal); err != nil {
+	if _, err := d.game.InitGame(ctx, "ann", list.ID); err != nil {
 		t.Errorf("new game: %v", err)
 	}
 	if _, err := d.admin.UpdateList(ctx, list.ID, show(false)); err != nil {
@@ -161,7 +161,7 @@ func TestAdminList_IsOfferedOnceShownWithEnoughWords(t *testing.T) {
 	if slices.Contains(d.offered(), "Our cousins") {
 		t.Error("a hidden list is offered")
 	}
-	if _, err := d.game.InitGame(ctx, "bob", list.ID, 2, usecase.PaceNormal); !errors.Is(err, usecase.ErrUnknownList) {
+	if _, err := d.game.InitGame(ctx, "bob", list.ID); !errors.Is(err, usecase.ErrUnknownList) {
 		t.Errorf("new game on a hidden list: %v", err)
 	}
 }

@@ -44,7 +44,6 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /healthz", e.Healthz)
 	mux.HandleFunc("POST /game/new", e.NewGame)
-	mux.HandleFunc("GET /game/join", e.JoinGame)
 	mux.HandleFunc("GET /game/{id}/join", e.JoinGame)
 	mux.HandleFunc("GET /game/{id}", e.Game)
 	mux.HandleFunc("GET /game/{id}/leaderboard", e.Leaderboard)
@@ -175,7 +174,7 @@ func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	e.renderLobby(w, r, session, http.StatusOK, lobbyForm{Rounds: usecase.DefaultRounds})
+	e.renderLobby(w, r, session, http.StatusOK, lobbyForm{})
 }
 
 func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
@@ -183,11 +182,7 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	gameID := r.PathValue("id")
-	if gameID == "" {
-		gameID = gameIDFrom(r.URL.Query().Get("game-id"))
-	}
-	e.seat(w, r, gameID, session.UserID)
+	e.seat(w, r, r.PathValue("id"), session.UserID)
 }
 
 func (e *webServer) seat(w http.ResponseWriter, r *http.Request, gameID, userID string) {
@@ -211,8 +206,8 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	err = parseForm(r)
 	if errors.Is(err, usecase.ErrMessageTooLong) {
 		e.renderLobby(w, r, session, http.StatusRequestEntityTooLarge, lobbyForm{
-			ListID: ownWordsID, Rounds: usecase.DefaultRounds,
-			Error: fmt.Sprintf("That's far too much text: %d words is the most. Go back to get it and shorten it.", usecase.MaxOwnWords),
+			ListID: ownWordsID,
+			Error:  fmt.Sprintf("That's far too much text: %d words is the most. Go back to get it and shorten it.", usecase.MaxOwnWords),
 		})
 		return
 	}
@@ -220,17 +215,13 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
-	form, err := readLobbyForm(r.PostForm)
-	if err != nil {
-		e.handleError(w, err, "failed to read rounds")
-		return
-	}
+	form := lobbyForm{ListID: r.PostForm.Get("list-id"), OwnWords: r.PostForm.Get("own-words")}
 
 	var game model.Game
 	if form.ListID == ownWordsID {
-		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds, form.Pace)
+		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords)
 	} else {
-		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds, form.Pace)
+		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID)
 	}
 	var wordsErr usecase.OwnWordsError
 	if errors.As(err, &wordsErr) {
@@ -288,7 +279,6 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	}
 	if gs.WaitingRoom {
 		page.Invite = newInvite(r, gameID)
-		page.PaceLabel = usecase.PaceLabel(gs.Pace)
 		openedTheGame := len(gs.Leaderboard) > 0 && gs.Leaderboard[0].Me
 		page.Joined = !openedTheGame
 	}

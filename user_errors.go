@@ -21,8 +21,6 @@ var userErrors = []struct {
 }{
 	{errBadForm, http.StatusBadRequest, "That didn't come through, try again."},
 	{usecase.ErrTooFast, http.StatusTooManyRequests, "That was a bit fast. Wait a moment and try again."},
-	{usecase.ErrInvalidPace, http.StatusBadRequest, "Pick one of the offered paces."},
-	{usecase.ErrInvalidRounds, http.StatusBadRequest, "Pick one of the offered numbers of rounds."},
 	{usecase.ErrUnknownList, http.StatusBadRequest, "Pick one of the offered word lists."},
 	{usecase.ErrGameNotOver, http.StatusConflict, "This game is still running."},
 	{usecase.ErrUserNotFound, http.StatusUnauthorized, "Your session expired, reload the page."},
@@ -86,17 +84,6 @@ func parseForm(r *http.Request) error {
 		return errBadForm
 	}
 	return nil
-}
-
-func gameIDFrom(idOrLink string) string {
-	if _, rest, isLink := strings.Cut(idOrLink, "/game/"); isLink {
-		id, _, _ := strings.Cut(rest, "/")
-		if end := strings.IndexFunc(id, func(r rune) bool { return r == '?' || r == '#' || unicode.IsSpace(r) }); end >= 0 {
-			id = id[:end]
-		}
-		return id
-	}
-	return strings.TrimSpace(idOrLink)
 }
 
 func localPath(from string) string {

@@ -27,6 +27,7 @@ type endingGame struct {
 
 	online     atomic.Value
 	rejoin     time.Duration
+	rounds     int
 	staysOpen  chan service.GameNotification
 	pages      map[string]func()
 	failFinish atomic.Bool
@@ -57,7 +58,7 @@ func (r hookedRepo) SetPlayerState(ctx context.Context, gameID, player string, s
 func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGame {
 	t.Helper()
 	db := newDB(t)
-	g := &endingGame{t: t, db: db, rejoin: time.Hour}
+	g := &endingGame{t: t, db: db, rounds: rounds, rejoin: time.Hour}
 	g.exec("INSERT INTO word_lists (id, title) VALUES ('l', 'List')")
 	for i := range words {
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
@@ -66,7 +67,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 1)", p, p)
 	}
 	g.boot()
-	game, err := g.uc.InitGame(ctx, players[0], "l", rounds, usecase.PaceNormal)
+	game, err := g.uc.InitGame(ctx, players[0], "l")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func (g *endingGame) boot() {
 	}
 	g.uc = usecase.NewEmojixUsecase(repository.NewUserRepository(g.db), hookedRepo{repository.NewGameRepository(g.db), g},
 		repository.NewWordRepository(g.db), repository.NewUnitOfWorkFactory(g.db), notifier, g.loop,
-		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute, Rejoin: g.rejoin}))
+		service.NewRealClock(), usecase.WithTimings(usecase.Timings{Turn: time.Minute, Pick: time.Minute, Rejoin: g.rejoin, Rounds: g.rounds}))
 }
 
 func (g *endingGame) exec(query string, args ...any) {
@@ -607,7 +608,7 @@ func TestPlayAgain(t *testing.T) {
 		t.Fatalf("stranger: %v, want ErrUserNotInGame", err)
 	}
 
-	g.rejoin = time.Hour
+	g.rejoin, g.rounds = time.Hour, 3
 	g.boot()
 
 	const presses = 8
@@ -650,17 +651,15 @@ func TestPlayAgain(t *testing.T) {
 	if n := g.count("SELECT COUNT(*) FROM game_turns WHERE game_id = '" + next + "'"); n != 1 {
 		t.Errorf("%d first turns, want 1", n)
 	}
-	if s := g.state("ann"); s.Rounds != 1 || s.Finished || len(s.Leaderboard) != 3 || s.Leaderboard[0].Score != 0 {
+	if s := g.state("ann"); s.Rounds != 3 || s.Finished || len(s.Leaderboard) != 3 || s.Leaderboard[0].Score != 0 {
 		t.Errorf("rematch state: %+v", s)
 	}
 }
 
-func TestInitGame_RejectsOtherRounds(t *testing.T) {
-	g := newEndingGame(t, 9, 1, "ann")
-	for _, rounds := range []int{-1, 0, 4, 1000} {
-		if _, err := g.uc.InitGame(ctx, "ann", "l", rounds, usecase.PaceNormal); !errors.Is(err, usecase.ErrInvalidRounds) {
-			t.Errorf("rounds %d: err = %v, want ErrInvalidRounds", rounds, err)
-		}
+func TestNewGames_LastTheRoundsTheServerWasStartedWith(t *testing.T) {
+	g := newEndingGame(t, 9, 3, "ann")
+	if n := g.count("SELECT rounds FROM games WHERE id = '" + g.id + "'"); n != 3 {
+		t.Errorf("a game of %d rounds, want 3", n)
 	}
 }
 

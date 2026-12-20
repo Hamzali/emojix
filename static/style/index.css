@@ -127,60 +127,12 @@
   margin-top: 0.5rem;
 }
 
-.join-row {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.join-row input {
-  flex: 1;
-  min-width: 0;
-  padding-inline: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.join-row button {
-  width: auto;
-  padding-inline: 0.6rem;
-  flex-shrink: 0;
-}
-
-.btn-primary,
-.btn-secondary {
+.btn-primary {
   width: 100%;
 }
 
 .btn-primary {
   background-color: var(--ui-orange);
-}
-
-.btn-secondary {
-  background-color: var(--bg-surface);
-}
-
-.btn-secondary:hover {
-  background-color: color-mix(in srgb, var(--ui-yellow) 40%, var(--bg-surface));
-}
-
-.form-divider {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--text-muted);
-  font-family: "Fredoka", system-ui, sans-serif;
-  font-weight: 600;
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.form-divider::before,
-.form-divider::after {
-  content: "";
-  flex: 1;
-  height: 2px;
-  background: var(--color-shadow);
-  opacity: 0.22;
 }
 
 .footer {

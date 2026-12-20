@@ -105,10 +105,10 @@ func TestHintBoard_CatchesUpAfterReconnectAndRestart(t *testing.T) {
 }
 
 func TestHintBoard_EndsWithTheGame(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 200 * time.Millisecond, Rejoin: time.Minute})
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 200 * time.Millisecond, Rejoin: time.Minute, Rounds: 1})
 	w.onlyWord("Skyfall")
 	ann, bob := w.player(), w.player()
-	bob.join(ann.newGameOfOneRound())
+	bob.join(ann.newGame())
 	live := ann.connect(ann.page())
 
 	for _, turn := range []struct {

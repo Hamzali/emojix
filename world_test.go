@@ -166,11 +166,6 @@ func (p *rtPlayer) newGame() string {
 	return p.game
 }
 
-func (p *rtPlayer) newGameOfOneRound() string {
-	_, p.game, _ = p.do("POST", "/game/new", url.Values{"list-id": {"l1"}, "rounds": {"1"}})
-	return p.game
-}
-
 func (p *rtPlayer) join(game string) {
 	p.w.t.Helper()
 	p.enter(game)

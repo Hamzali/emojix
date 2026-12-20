@@ -91,6 +91,7 @@ func serveFlags(cfg *serveConfig) *flag.FlagSet {
 	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
 	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")
 	fs.DurationVar(&t.Rejoin, "rejoin", t.Rejoin, "how long a player may be disconnected before losing the seat")
+	fs.IntVar(&t.Rounds, "rounds", t.Rounds, "times each player tells a word in a new game")
 	return fs
 }
 
@@ -106,6 +107,9 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	}
 	if t.Turn < shortestPhase || t.Pick < shortestPhase || t.Rejoin < shortestPhase || t.Gap < 0 {
 		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", shortestPhase)
+	}
+	if t.Rounds < 1 {
+		return cfg, fmt.Errorf("-rounds must be at least 1")
 	}
 	return cfg, nil
 }

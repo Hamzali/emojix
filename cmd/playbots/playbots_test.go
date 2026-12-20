@@ -156,7 +156,7 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 	loop := service.NewGameLoop(clock)
 	uc := usecase.NewEmojixUsecase(repository.NewUserRepository(db), repository.NewGameRepository(db), repository.NewWordRepository(db),
 		repository.NewUnitOfWorkFactory(db), service.NewGameNotifier(), loop, clock,
-		usecase.WithTimings(usecase.Timings{Turn: 2 * time.Second, Pick: time.Second, Gap: 200 * time.Millisecond}))
+		usecase.WithTimings(usecase.Timings{Turn: 2 * time.Second, Pick: time.Second, Gap: 200 * time.Millisecond, Rounds: 1}))
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 		loop.Stop()
 		db.Close()
 	})
-	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, pace: "normal", maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
+	return config{url: front.URL, db: file, players: 3, games: 1, seed: 7, maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
 }
 
 func long(t *testing.T) {

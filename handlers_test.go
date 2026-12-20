@@ -9,11 +9,9 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 type fakeUsecase struct {
@@ -27,11 +25,10 @@ func (f fakeUsecase) GetUser(_ context.Context, id string) (model.User, error) {
 	return model.User{ID: id, Nickname: "Ann"}, nil
 }
 func (f fakeUsecase) CheckPlayer(context.Context, string, string) error { return f.err }
-func (f fakeUsecase) TurnLength(string) time.Duration                   { return time.Minute }
 func (f fakeUsecase) ListWordLists(context.Context) ([]model.WordList, error) {
 	return nil, f.err
 }
-func (f fakeUsecase) InitGame(context.Context, string, string, int, string) (model.Game, error) {
+func (f fakeUsecase) InitGame(context.Context, string, string) (model.Game, error) {
 	return model.Game{}, f.err
 }
 func (f fakeUsecase) PlayAgain(context.Context, string, string) (string, error) { return "", f.err }
@@ -151,7 +148,6 @@ func TestRejectedInput_TellsThePlayerInPlace(t *testing.T) {
 }
 
 func TestJoin(t *testing.T) {
-	const strangersLink = "https://evil.example/game/g1"
 	for _, tc := range []struct {
 		path     string
 		err      error
@@ -159,8 +155,6 @@ func TestJoin(t *testing.T) {
 		location string
 	}{
 		{"/game/g1/join", nil, 302, "/game/g1"},
-		{"/game/join?game-id=g1", nil, 302, "/game/g1"},
-		{"/game/join?game-id=" + url.QueryEscape(strangersLink), nil, 302, "/game/g1"},
 		{"/game/g1/join", usecase.ErrJoinGameUserAlreadyJoined, 302, "/game/g1"},
 		{"/game/g1/join", usecase.ErrJoinGameRoomFull, 409, ""},
 	} {
@@ -172,36 +166,6 @@ func TestJoin(t *testing.T) {
 	unseated := fakeUsecase{err: usecase.ErrUserNotInGame, joinErr: usecase.ErrJoinGameRoomFull}
 	if w := request(unseated, "GET", "/game/g1", "", nil); w.Code != 409 || !strings.Contains(w.Body.String(), "This game is full.") {
 		t.Errorf("page of a full game: %d %s", w.Code, w.Body)
-	}
-}
-
-func TestJoinByPastedText_StaysOnThisSite(t *testing.T) {
-	for _, pasted := range []string{
-		"//evil.example", "https://evil.example/", `\\evil.example`, "../../evil", "g1?x#y", "a b\r\nX: y",
-	} {
-		w := request(fakeUsecase{}, "GET", "/game/join?game-id="+url.QueryEscape(pasted), "", nil)
-		loc, err := url.Parse(w.Header().Get("Location"))
-		if err != nil || loc.Host != "" || loc.Scheme != "" || !strings.HasPrefix(loc.EscapedPath(), "/game/") ||
-			strings.Count(loc.EscapedPath(), "/") != 2 || loc.RawQuery != "" {
-			t.Errorf("%q redirects to %q (%v)", pasted, w.Header().Get("Location"), err)
-		}
-	}
-}
-
-func TestGameIDFrom(t *testing.T) {
-	for input, want := range map[string]string{
-		"  abc123\n":                                "abc123",
-		"http://localhost:9000/game/abc123/":        "abc123",
-		"https://x.example/game/abc123/join":        "abc123",
-		"https://x.example/game/abc123?a=/game/b#c": "abc123",
-		"x.example/game/abc123":                     "abc123",
-		"Play with me: http://x/game/abc123 now":    "abc123",
-		"https://x.example/game/":                   "",
-		"":                                          "",
-	} {
-		if got := gameIDFrom(input); got != want {
-			t.Errorf("%q = %q, want %q", input, got, want)
-		}
 	}
 }
 

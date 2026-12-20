@@ -18,7 +18,7 @@ const tenWords = "one,two,three,four,five,six,seven,eight,nine,ten"
 func TestLobby_OwnWords(t *testing.T) {
 	p := newRtWorld(t, calmTimings).player()
 	post := func(words string) (int, string, string) {
-		return p.do("POST", "/game/new", url.Values{"list-id": {"own"}, "rounds": {"3"}, "own-words": {words}})
+		return p.do("POST", "/game/new", url.Values{"list-id": {"own"}, "own-words": {words}})
 	}
 
 	status, _, page := post("</textarea><b>hi</b>\nkedi")
@@ -28,7 +28,7 @@ func TestLobby_OwnWords(t *testing.T) {
 	for _, want := range []string{
 		"That makes 2 different words. Add at least 8 more.",
 		"&lt;/textarea&gt;&lt;b&gt;hi&lt;/b&gt;\nkedi</textarea>",
-		`<option value="own" selected>`, `<option value="3" selected>`, `class="game-options" open`,
+		`<option value="own" selected>`, `class="game-options" open`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
@@ -44,7 +44,7 @@ func TestLobby_OwnWords(t *testing.T) {
 }
 
 func newGameWithWords(uc usecase.EmojixUsecase, user, words string) *httptest.ResponseRecorder {
-	form := url.Values{"list-id": {"own"}, "rounds": {"1"}, "own-words": {words}}
+	form := url.Values{"list-id": {"own"}, "own-words": {words}}
 	return request(uc, "POST", "/game/new", form.Encode(), header{"Cookie": userIdCookieKey + "=" + user})
 }
 
@@ -88,7 +88,7 @@ func TestNewGame_FloodIsRefused(t *testing.T) {
 		!strings.Contains(w.Body.String(), msg) || !strings.Contains(w.Body.String(), tenWords+"</textarea>") {
 		t.Errorf("refused: status = %d, want 429 with the message and the typed text", w.Code)
 	}
-	if _, err := g.uc.InitGame(t.Context(), host, "l1", 1, usecase.PaceNormal); !errors.Is(err, usecase.ErrTooFast) {
+	if _, err := g.uc.InitGame(t.Context(), host, "l1"); !errors.Is(err, usecase.ErrTooFast) {
 		t.Errorf("game with a public list: %v, want the same limit", err)
 	}
 	if w := newGameWithWords(g.uc, other, tenWords); w.Code != http.StatusSeeOther {
