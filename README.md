@@ -39,7 +39,7 @@ e2e/play.sh stop
 
 ```bash
 go run ./cmd/emojix serve -addr 127.0.0.1:9203 -db /tmp/bots.db -turn 4s -pick 2s -gap 1s -rejoin 1s
-go run ./cmd/playbots -url http://127.0.0.1:9203 -db /tmp/bots.db -players 4 -games 5 -chaos   # fails on a broken rule
+go run ./cmd/playbots -url http://127.0.0.1:9203 -db /tmp/bots.db -players 4 -games 5 -chaos   # fails on a broken rule, see -help
 go run ./cmd/emojix stats -db emojix.db -turns   # what happened in real games: where did players get stuck?
 ```
 
