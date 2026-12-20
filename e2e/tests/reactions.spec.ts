@@ -129,4 +129,20 @@ test('the story that others reacted to wins an award', async ({ newPlayer }, inf
     await expect(award).toContainText(`“${loved}” 🍕`);
   }
   await players[0].screenshot({ path: info.outputPath('final.png'), fullPage: true });
+
+  // The longest names we give are not broken in the title.
+  const title = players[0].locator('.final-title');
+  for (const text of ['🐧\u00a0DancingNarwhal and 🐼\u00a0SnappyHedgehog tie!', '🐧\u00a0DancingNarwhal wins!']) {
+    const lines = await title.evaluate((el, text) => {
+      el.textContent = text;
+      return [...text.matchAll(/[A-Z]\w+/g)].map((name) => {
+        const range = document.createRange();
+        range.setStart(el.firstChild!, name.index);
+        range.setEnd(el.firstChild!, name.index + name[0].length);
+        return range.getClientRects().length;
+      });
+    }, text);
+    expect(lines.every((n) => n === 1), text).toBe(true);
+    await title.screenshot({ path: info.outputPath(`title-${lines.length}.png`) });
+  }
 });
