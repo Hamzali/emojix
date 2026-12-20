@@ -9,7 +9,6 @@ import (
 	"emojix/service/servicetest"
 	"emojix/usecase"
 	"errors"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -155,33 +154,39 @@ func TestHintEditsAreAnnouncedOnlyOnChange(t *testing.T) {
 
 func runToEnd(t *testing.T, clock *servicetest.FakeClock, done <-chan struct{}) {
 	t.Helper()
-	for range 10000 {
+	deadline := time.After(5 * time.Second)
+	for {
 		select {
 		case <-done:
 			return
-		default:
+		case <-deadline:
+			t.Fatal("not finished in time")
+		case <-time.After(time.Millisecond):
+			clock.Advance(time.Hour)
 		}
-		clock.Advance(time.Hour)
-		runtime.Gosched()
 	}
-	t.Fatal("not finished in time")
 }
 
 func TestOnTurnEnd_RetriesFailedReads(t *testing.T) {
 	for name, tc := range map[string]struct {
 		failures   int
 		stopsAfter int
+		cancelled  bool
 		want       string
 		stopped    bool
 	}{
-		"one failure goes on":                  {1, 0, "turnended newturn", false},
-		"lasting failure is seen":              {100, 0, "turnended paused", true},
-		"a game stopped meanwhile stays as is": {100, 2, "turnended", false},
+		"one failure goes on":                  {1, 0, false, "turnended newturn", false},
+		"lasting failure is seen":              {100, 0, false, "turnended paused", true},
+		"a game stopped meanwhile stays as is": {100, 2, false, "turnended", false},
+		"a stopped game gets no next turn":     {0, 0, true, "turnended", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			attempts := 0
 			loopCtx, stop := context.WithCancel(ctx)
 			defer stop()
+			if tc.cancelled {
+				stop()
+			}
 			games := &repotest.MockGameRepository{
 				GetPlayersMock: seated("a", "b"),
 				AddTurnMock: func(context.Context, repository.AddTurnParams) (model.GameTurn, error) {
@@ -254,5 +259,36 @@ func TestStartGame_AgainOnAStartedGameJustWaits(t *testing.T) {
 	}
 	if err := tb.uc.StartGame(ctx, tb.gameID, "ann"); err != nil {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestGuess_EachGiveAwayLineHasItsOwnID(t *testing.T) {
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	for _, line := range []string{"is it heat", "heat maybe"} {
+		if _, err := tb.guess("bob", line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(tb.toldIDs) != 2 || tb.toldIDs[0] == tb.toldIDs[1] {
+		t.Errorf("the teller got the ids %q, so one line would replace the other", tb.toldIDs)
+	}
+}
+
+func TestReactions_NotForATurnThatWasCutShort(t *testing.T) {
+	tb := newTable(t, "Heat")
+	tb.pick(t)
+	turn, err := tb.games.GetLatestTurn(ctx, tb.gameID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cut, err := tb.games.CutTurn(ctx, turn.ID, usecase.EndedIdle, false); err != nil || !cut {
+		t.Fatalf("cut = %v, %v", cut, err)
+	}
+	if err := tb.uc.React(ctx, tb.gameID, "bob", turn.ID, "😂"); err != nil {
+		t.Fatal(err)
+	}
+	if n := tb.count(t, "reactions"); n != 0 {
+		t.Errorf("%d reactions stored for a turn with no story", n)
 	}
 }

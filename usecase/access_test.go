@@ -45,6 +45,8 @@ type table struct {
 	started   bool
 	published atomic.Int32
 	toTeller  atomic.Int32
+	mu        sync.Mutex
+	toldIDs   []string
 }
 
 func newDB(t *testing.T) *sql.DB {
@@ -90,6 +92,9 @@ func newTable(t *testing.T, word string) *table {
 						tb.published.Add(1)
 					case "ann":
 						tb.toTeller.Add(1)
+						tb.mu.Lock()
+						tb.toldIDs = append(tb.toldIDs, m.ID)
+						tb.mu.Unlock()
 					}
 				}
 			},

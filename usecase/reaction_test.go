@@ -7,6 +7,7 @@ import (
 	"emojix/service/servicetest"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestGuess_OnlyTheFirstGetsTheExtra(t *testing.T) {
 	}
 }
 
-func TestReactions_ReachTheTellerDuringTheTurn(t *testing.T) {
+func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 	tb := newTable(t, "Heat")
 	tb.pick(t)
 	notifier := service.NewGameNotifier()
@@ -90,6 +91,24 @@ func TestReactions_ReachTheTellerDuringTheTurn(t *testing.T) {
 		repository.NewUnitOfWorkFactory(tb.db), notifier, &servicetest.MockGameLoop{RunningMock: func(string) bool { return true }}, tb.clock)
 	watch, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
+
+	guessing, cemSynced := make(chan []string, 1), make(chan struct{})
+	go func() {
+		var seen []string
+		uc.GameUpdates(watch, tb.gameID, "cem", func(typ, _ string) error {
+			if typ == usecase.SyncEvent {
+				close(cemSynced)
+				return nil
+			}
+			if seen = append(seen, typ); typ == "join" {
+				return errors.New("done")
+			}
+			return nil
+		})
+		guessing <- seen
+	}()
+	<-cemSynced
+
 	got := ""
 	err := uc.GameUpdates(watch, tb.gameID, "ann", func(typ, _ string) error {
 		if typ == usecase.SyncEvent {
@@ -104,11 +123,15 @@ func TestReactions_ReachTheTellerDuringTheTurn(t *testing.T) {
 		}
 		if typ == "reaction" {
 			got = typ
+			notifier.PubAll(tb.gameID, &usecase.GameJoinNotification{})
 			cancel()
 		}
 		return nil
 	})
 	if err != nil || got == "" {
 		t.Errorf("the teller saw no reaction: err = %v", err)
+	}
+	if seen := <-guessing; slices.Contains(seen, "reaction") || !slices.Contains(seen, "join") {
+		t.Errorf("cem, still guessing, saw %v", seen)
 	}
 }
