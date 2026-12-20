@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,7 @@ type config struct {
 	seed                   uint64
 	chaos, keepGoing       bool
 	ownWords               bool
+	pace                   string // empty: any
 	maxLatency, think      time.Duration
 	ignore                 *regexp.Regexp // nil: nothing
 }
@@ -64,6 +66,7 @@ func mainWith(ctx context.Context, args []string, out io.Writer) error {
 	fs.Uint64Var(&cfg.seed, "seed", 0, "repeat the choices of an earlier run (default: random)")
 	fs.BoolVar(&cfg.chaos, "chaos", false, "also lose connections, reload, tap twice and join late")
 	fs.BoolVar(&cfg.ownWords, "own-words", false, "play with words the host types, instead of a random list")
+	fs.StringVar(&cfg.pace, "pace", "", "relaxed, normal or fast (default: random)")
 	fs.BoolVar(&cfg.keepGoing, "keep-going", false, "play on after a broken rule and list them all at the end")
 	fs.Func("ignore", "only count problems that match this `regexp`, for a bug that is known already", func(s string) (err error) {
 		cfg.ignore, err = regexp.Compile(s)
@@ -212,7 +215,7 @@ func (r *run) games() error {
 		if err := r.finish(n); err != nil {
 			return err
 		}
-		if n == r.cfg.games {
+		if n == r.cfg.games || r.ctx.Err() != nil { // or a rule was broken
 			return nil
 		}
 		if err := r.rematch(); err != nil {
@@ -275,7 +278,7 @@ func (r *run) createGame(lobby *node) (*page, error) {
 		}
 		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "pace" }) {
 			options := sel.all(func(n *node) bool { return n.tag == "option" })
-			pace := options[host.upTo(len(options)-1)].attr["value"]
+			pace := cmp.Or(r.cfg.pace, options[host.upTo(len(options)-1)].attr["value"])
 			f.values.Set("pace", pace)
 			fmt.Fprintf(r.out, "pace: %s\n", pace)
 		}

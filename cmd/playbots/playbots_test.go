@@ -166,7 +166,7 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 		loop.Stop()
 		db.Close()
 	})
-	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
+	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, pace: "normal", maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
 }
 
 // long is for tests that play for half a minute. Playing with the command finds
@@ -275,6 +275,21 @@ func (w *withoutChat) Read(p []byte) (int, error) {
 	n, err := w.ReadCloser.Read(p)
 	copy(p, bytes.ReplaceAll(p[:n], []byte("event: msg"), []byte("event: xxx")))
 	return n, err
+}
+
+// A bot that is still on its way has no page yet.
+func TestBotsStopWhenARuleIsBrokenEarly(t *testing.T) {
+	t.Parallel()
+	cfg := serveGame(t, func(resp *http.Response) error {
+		if strings.HasSuffix(resp.Request.URL.Path, "/sse") {
+			resp.StatusCode = http.StatusInternalServerError
+		}
+		return nil
+	})
+	cfg.games, cfg.players, cfg.chaos = 2, 6, true
+	if err := play(t.Context(), cfg, io.Discard); err == nil || !strings.Contains(err.Error(), "500") {
+		t.Errorf("got %v", err)
+	}
 }
 
 func TestEveryoneGetsTheSameLetters(t *testing.T) {
