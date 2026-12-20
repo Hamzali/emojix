@@ -281,12 +281,12 @@ func (w *withoutChat) Read(p []byte) (int, error) {
 func TestBotsStopWhenARuleIsBrokenEarly(t *testing.T) {
 	t.Parallel()
 	cfg := serveGame(t, func(resp *http.Response) error {
-		if strings.HasSuffix(resp.Request.URL.Path, "/sse") {
+		if strings.HasSuffix(resp.Request.URL.Path, "/start") {
 			resp.StatusCode = http.StatusInternalServerError
 		}
 		return nil
 	})
-	cfg.games, cfg.players, cfg.chaos = 2, 6, true
+	cfg.games, cfg.players, cfg.chaos, cfg.maxLatency = 2, 10, true, 500*time.Millisecond
 	if err := play(t.Context(), cfg, io.Discard); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Errorf("got %v", err)
 	}
