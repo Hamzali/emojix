@@ -54,7 +54,7 @@ func (r *sqliteGameRepository) SetRoundsMissed(ctx context.Context, gameID, user
 
 func (r *sqliteGameRepository) GetPlayedTurns(ctx context.Context, gameID string) ([]model.PlayedTurn, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT t.id, t.teller_id, t.emoji_hint, t.started_at, w.word
+		SELECT t.id, t.teller_id, t.emoji_hint, t.started_at, t.end_reason, w.word
 		FROM game_turns t JOIN words w ON w.id = t.word_id
 		WHERE t.game_id = ? AND t.started_at IS NOT NULL ORDER BY t.created_at`, gameID)
 	if err != nil {
@@ -66,7 +66,7 @@ func (r *sqliteGameRepository) GetPlayedTurns(ctx context.Context, gameID string
 	for rows.Next() {
 		var t model.PlayedTurn
 		var startedAt int64
-		if err := rows.Scan(&t.ID, &t.TellerID, &t.EmojiHint, &startedAt, &t.Word); err != nil {
+		if err := rows.Scan(&t.ID, &t.TellerID, &t.EmojiHint, &startedAt, &t.EndReason, &t.Word); err != nil {
 			return nil, err
 		}
 		t.StartedAt = time.UnixMicro(startedAt)

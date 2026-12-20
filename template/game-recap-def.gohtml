@@ -10,7 +10,7 @@
       {{ if .Hints }}
         <ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ . }}</li>{{ end }}</ol>
       {{ end }}
-      {{ if .Teller.ID }}
+      {{ if and .Teller.ID (not $.EndReason) }}
         <p class="recap-teller">told by {{ template "who" .Teller }}{{ if .TellerPoints }} <small class="turn-points">+{{ .TellerPoints }}</small>{{ end }}</p>
       {{ end }}
       {{ if .Solvers }}
@@ -23,10 +23,10 @@
             </li>
           {{ end }}
         </ol>
-      {{ else }}
+      {{ else if not $.EndReason }}
         <p class="recap-nobody">Nobody got it. That was a tough one! 🤷</p>
       {{ end }}
-    {{ else if $.TellerNickname }}
+    {{ else if and $.TellerNickname (not $.EndReason) }}
       <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
     {{ end }}{{ end }}
     {{ if .NextIsMe }}

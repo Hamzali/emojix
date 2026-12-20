@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"emojix/model"
 	"errors"
+	mathRand "math/rand"
+	"slices"
 )
 
 var maxRoomCapacity = 10
@@ -87,6 +89,11 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	if err := gameRepo.SetRoundsMissed(ctx, gameID, player.ID, roundsMissed(player.ID, players, activePlayers, turns)); err != nil {
 		return err
 	}
+	if avatar, ok := freeAvatar(player, players); ok {
+		if err := gameRepo.SetFreeAvatar(ctx, player.ID, avatar); err != nil {
+			return err
+		}
+	}
 	if err := uow.Commit(); err != nil {
 		return err
 	}
@@ -99,4 +106,23 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	e.gameNotifier.Pub(gameID, player.ID, &GameJoinNotification{})
 
 	return nil
+}
+
+// freeAvatar returns an avatar nobody else in the game has, if the user's is
+// taken there and any is left.
+func freeAvatar(user model.User, players []model.Player) (string, bool) {
+	taken := map[string]bool{}
+	for _, p := range players {
+		if p.ID != user.ID {
+			taken[p.Avatar] = true
+		}
+	}
+	if !taken[user.Avatar] {
+		return "", false
+	}
+	free := slices.DeleteFunc(slices.Clone(Avatars), func(a Avatar) bool { return taken[a.Emoji] })
+	if len(free) == 0 {
+		return "", false
+	}
+	return free[mathRand.Intn(len(free))].Emoji, true
 }

@@ -196,9 +196,11 @@ func (g *seatGame) state(player string) model.GameState {
 
 func (g *seatGame) option() string { return g.state(g.players[0]).WordOptions[0].ID }
 
+// pick begins the turn. It sends an emoji, as the turn would end early without.
 func (g *seatGame) pick() {
 	g.t.Helper()
-	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], g.option()); err != nil {
+	g.pickOnly()
+	if err := g.uc.AddHint(context.Background(), g.id, g.players[0], "🍕"); err != nil {
 		g.t.Fatal(err)
 	}
 }

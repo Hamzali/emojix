@@ -3,6 +3,15 @@
     <ol class="hint-list">
       {{ range .Hints }}<li>{{ . }}</li>{{ end }}
     </ol>
+  {{ else if not .IdleAt.IsZero }}
+    <div class="idle-note" data-warn="{{ .IdleWarnAt.UnixMilli }}" data-end="{{ .IdleAt.UnixMilli }}">
+      <p class="hint-empty idle-tip">{{ if .AutoPicked }}We picked this word for you. {{ end }}Tap an emoji to start</p>
+      {{/* The number is not read out every second. */}}
+      <p class="hint-empty idle-warning" hidden>
+        No emoji yet! Your turn ends <span class="sr-only">soon</span><span aria-hidden="true">in <span class="idle-left"></span> s</span>
+      </p>
+      {{ template "skip-turn" . }}
+    </div>
   {{ else if .IsTeller }}
     <p class="hint-empty">Tap an emoji to start</p>
   {{ else }}

@@ -135,3 +135,26 @@ func TestFinalState_GalleryAndAwards(t *testing.T) {
 		}
 	}
 }
+
+// A word nobody told is no part of the game to look back on.
+func TestFinalState_LeavesOutTurnsCutShort(t *testing.T) {
+	g := newEndingGame(t, 9, 1, "ann", "bob", "cat")
+	g.pick("ann")
+	if err := g.uc.SkipTurn(ctx, g.id, "ann", g.state("ann").TurnID); err != nil {
+		t.Fatal(err)
+	}
+	g.endTurn()
+	guessed := g.pick("bob")
+	g.guess("cat", guessed) // without any emoji
+	if err := g.uc.SkipTurn(ctx, g.id, "bob", g.state("bob").TurnID); err != nil {
+		t.Fatal(err)
+	}
+	g.endTurn()
+	told := g.pick("cat")
+	g.endTurn()
+
+	s := g.state("ann")
+	if len(s.Gallery) != 2 || s.Gallery[0].Word != guessed || s.Gallery[1].Word != told {
+		t.Errorf("gallery = %+v, want %s and %s", s.Gallery, guessed, told)
+	}
+}

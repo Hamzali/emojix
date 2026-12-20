@@ -66,6 +66,7 @@ test('your turn fills the screen of the next teller and changes the page title',
   await expect(teller).toHaveTitle(/Your turn/);
   await expect(teller.getByRole('heading', { name: 'Your turn!' })).toBeInViewport({ ratio: 1 });
   await expect(wordOptions(teller).last()).toBeInViewport({ ratio: 0.95 });
+  await expect(teller.getByRole('button', { name: 'Skip my turn' })).toBeInViewport({ ratio: 0.95 });
   await expect(guessers[0]).toHaveTitle('Emojix');
 
   await guess(guessers[0], await pickWord(teller, guessers));

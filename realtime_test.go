@@ -264,6 +264,7 @@ func TestRealtime_LatePickDoesNotDisturbNextTeller(t *testing.T) {
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("next teller's pick took %v", d)
 	}
+	friend.do("POST", friend.game+"/hint", url.Values{"emoji": {"🍕"}}) // not idle
 	events.next("wordpicked")
 	events.next("turnended")
 	if d := time.Since(start); d < w.timings.Turn || d > w.timings.Turn+time.Second {

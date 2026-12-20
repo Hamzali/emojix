@@ -32,6 +32,7 @@ func formatSseMsg(msgType, content string) string {
 func stateVersion(gs model.GameState) string {
 	gs.Messages = nil // missed lines are sent one by one, see checkPage
 	gs.Hints = nil    // the board reloads on its own, see hintsVersion
+	gs.AutoPicked, gs.IdleAt, gs.IdleWarnAt = false, time.Time{}, time.Time{}
 	gs.TellerNickname, gs.TellerAvatar = "", ""
 	gs.NextTeller.Nickname, gs.NextTeller.Avatar = "", ""
 	// Full of names, and nothing in them changes once they are shown.
@@ -59,8 +60,10 @@ func namesVersion(gs model.GameState) string {
 	return fingerprint(names)
 }
 
-// hintsVersion fingerprints the hint board.
-func hintsVersion(gs model.GameState) string { return fingerprint(gs.Hints) }
+// hintsVersion fingerprints the hint board and the notes on it.
+func hintsVersion(gs model.GameState) string {
+	return fingerprint([]any{gs.Hints, gs.IdleAt.IsZero()})
+}
 
 func fingerprint(v any) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%+v", v))

@@ -38,7 +38,11 @@ type GameTurn struct {
 	EmojiHint string // live emoji board; each emoji is followed by a space
 	CreatedAt time.Time
 	StartedAt time.Time // zero until teller picks
-	EndedAt   time.Time // set only when the turn was cut short: all guessed, or players left
+	EndedAt   time.Time // set only when the turn was cut short: all guessed, players left, or EndReason
+
+	HintedAt   time.Time // when the first emoji came, also if the board was cleared since
+	EndReason  string    // usecase.EndedIdle, EndedSkipped or empty
+	AutoPicked bool      // the teller did not choose the word themselves
 }
 
 type Score struct {
@@ -156,10 +160,14 @@ type GameState struct {
 	CanStart          bool     // enough players are in the waiting room
 	WaitingForPlayers bool     // a started game has too few players to go on
 	LeftPlayers       []string // names of those who left, only while waiting
+	EndReason         string   // why the turn was cut short; see GameTurn
 	IsTeller          bool
 	TellerNickname    string
 	TellerAvatar      string
-	WordOptions       []Word // teller-only, while AwaitingPick
+	AutoPicked        bool      // teller-only: the word was picked for them
+	IdleWarnAt        time.Time // teller-only, until the first emoji: when to warn them
+	IdleAt            time.Time // and when the turn ends without one
+	WordOptions       []Word    // teller-only, while AwaitingPick
 	Word              string
 	Hints             []string // emoji the teller has sent this turn, in order
 	LetterCount       int      // letters in the secret word (spaces excluded)

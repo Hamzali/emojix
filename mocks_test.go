@@ -62,6 +62,7 @@ type MockEmojixUsecase struct {
 	MessageLastUserID string
 	MessageLastWord   string
 
+	SkipTurnFn  func(ctx context.Context, gameID, userID, turnID string) error
 	StartGameFn func(ctx context.Context, gameID, userID string) error
 
 	AddHintFn   func(ctx context.Context, gameID, userID, emoji string) error
@@ -123,6 +124,7 @@ func newMockUsecase() *MockEmojixUsecase {
 		return nil
 	}
 	m.StartGameFn = func(context.Context, string, string) error { return nil }
+	m.SkipTurnFn = func(context.Context, string, string, string) error { return nil }
 	m.AddHintFn = func(ctx context.Context, gameID, userID, emoji string) error {
 		return nil
 	}
@@ -150,6 +152,10 @@ func newMockUsecase() *MockEmojixUsecase {
 		return model.Player{}, usecase.ErrUserNotInGame
 	}
 	return m
+}
+
+func (m *MockEmojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
+	return m.SkipTurnFn(ctx, gameID, userID, turnID)
 }
 
 func (m *MockEmojixUsecase) StartGame(ctx context.Context, gameID, userID string) error {

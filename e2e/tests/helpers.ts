@@ -89,6 +89,10 @@ export async function pickWord(teller: Page, guessers: Page[], letters = 0): Pro
   await option.click();
   await expect(teller.getByLabel('Word', { exact: true })).toBeVisible();
   for (const g of guessers) await expect(guessInput(g)).toBeVisible();
+  // Without any emoji the turn would end early.
+  for (const path of ['/hint', '/hint/clear']) {
+    expect((await teller.request.post(teller.url() + path, { form: { emoji: '🍕' } })).ok()).toBe(true);
+  }
   return word;
 }
 

@@ -3,6 +3,7 @@ package emojix
 import (
 	"context"
 	"emojix/model"
+	"emojix/usecase"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -84,11 +85,19 @@ func TestBetweenTurns(t *testing.T) {
 	gs.Recap.Solvers, gs.Recap.Hints, gs.Recap.TellerPoints, gs.NextTeller = nil, nil, 0, bob
 	wantOnPage(t, "nobody", getPage(t, gs), "Nobody got it", "!hint-list", "!+0", "!You're next", "Next up:")
 
+	gs.EndReason = usecase.EndedIdle
+	wantOnPage(t, "idle", getPage(t, gs), "sent no emoji in time", ">Jaws</h1>", "!Nobody got it", "!told by", "Next up:")
+	gs.Recap.Solvers = []model.Solver{{Player: ann, Seconds: 3, Points: 15}}
+	wantOnPage(t, "idle, but guessed", getPage(t, gs), "sent no emoji in time", "3 s")
+	gs.Recap.Solvers, gs.EndReason = nil, ""
+
 	gs.LastTurn, gs.NextTeller = true, model.Player{}
 	wantOnPage(t, "last turn", getPage(t, gs), "Final scores…", "!Next up")
 
 	gs.LastTurn, gs.Recap, gs.AwaitingPick, gs.Word = false, model.TurnRecap{}, true, ""
 	wantOnPage(t, "no word", getPage(t, gs), "pick a word in time", "Next turn…", "!Nobody got it")
+	gs.EndReason = usecase.EndedSkipped
+	wantOnPage(t, "skipped", getPage(t, gs), "skipped this turn", "!pick a word in time", "!Nobody got it")
 }
 
 func TestFinalScreen_GalleryAndAwards(t *testing.T) {
