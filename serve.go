@@ -26,7 +26,7 @@ func WithHealthCheck(check func(context.Context) error) Option {
 }
 
 func (e *webServer) handler() http.Handler {
-	mux := e.mux()
+	mux := http.NewCrossOriginProtection().Handler(e.mux())
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxBody)
 		if r.URL.Path == "/game/new" {

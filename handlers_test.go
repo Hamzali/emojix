@@ -241,3 +241,21 @@ func TestHeadline(t *testing.T) {
 		}
 	}
 }
+
+func TestOtherSites_CannotActForThePlayer(t *testing.T) {
+	for _, tc := range []struct {
+		headers header
+		status  int
+	}{
+		{header{"Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
+		{header{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{header{"Origin": "http://emojix.local:8080", "Host": "emojix.local"}, http.StatusForbidden},
+		{header{"Sec-Fetch-Site": "same-origin"}, http.StatusSeeOther},
+		{header{"Origin": "http://emojix.local", "Host": "emojix.local"}, http.StatusSeeOther},
+		{header{}, http.StatusSeeOther},
+	} {
+		if w := request(fakeUsecase{}, "POST", "/game/g1/start", "", tc.headers); w.Code != tc.status {
+			t.Errorf("%v: status %d, want %d", tc.headers, w.Code, tc.status)
+		}
+	}
+}
