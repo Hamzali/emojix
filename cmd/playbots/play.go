@@ -300,7 +300,7 @@ func (b *bot) guessClose(p *page, turnID string) {
 		return
 	}
 	turnTime, _ := b.r.times()
-	if trigger := got.header.Get("Hx-Trigger"); trigger == "closeguess" {
+	if trigger := got.header.Get("Hx-Trigger"); trigger == "closeguess" || trigger == "wordyguess" { // the latter if a shorter name of the word is in it
 		b.r.count("near misses")
 	} else if before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime) {
 		b.r.fail(b, "the near miss %q was answered with %q (status %d)", string(text), trigger, got.status)
