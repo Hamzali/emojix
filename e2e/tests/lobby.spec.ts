@@ -1,5 +1,5 @@
 import { devices, expect } from '@playwright/test';
-import { findTeller, guess, joinByLink, openGameOptions, pickWord, startButton, test, wordOptions } from './helpers';
+import { findTeller, gathered, guess, joinByLink, openGameOptions, pickWord, startButton, test, wordOptions } from './helpers';
 
 const { defaultBrowserType, ...phone } = devices['Pixel 7'];
 const tinyPhone = { ...phone, viewport: { width: 360, height: 640 } };
@@ -69,4 +69,26 @@ test('a family plays with its own words, after fixing the list', async ({ newPla
   const word = await pickWord(teller, guessers);
   await guess(guessers[0], word.toLowerCase());
   await expect(guessers[0].getByRole('heading', { name: word, exact: true })).toBeVisible();
+});
+
+test('a Turkish game can be played without Turkish keys, and shows Turkish letters', async ({ newPlayer }) => {
+  const host = await newPlayer();
+  await host.goto('/');
+  await openGameOptions(host);
+  await host.getByLabel('Words', { exact: true }).selectOption('Türkçe');
+  await host.getByRole('button', { name: 'New game' }).click();
+  const friend = await newPlayer();
+  await joinByLink(friend, host.url());
+  await expect(gathered(host)).toHaveCount(2);
+  await startButton(host).click();
+
+  const { teller, guessers } = await findTeller([host, friend]);
+  const word = await pickWord(teller, guessers);
+  const plain = word.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '');
+  await guess(guessers[0], plain);
+  // innerText is what is seen: an i in capitals is İ, which English styling gets wrong.
+  const letters = guessers[0].locator('.word-display .letter:not(.is-space)');
+  await expect(async () => {
+    expect((await letters.evaluateAll((all) => all.map((l) => (l as HTMLElement).innerText))).join('')).toBe(word.replace(/\s/g, ''));
+  }).toPass({ timeout: 5_000 });
 });
