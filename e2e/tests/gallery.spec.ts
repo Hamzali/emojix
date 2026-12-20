@@ -1,17 +1,14 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { devices, type Page } from '@playwright/test';
-import { findTeller, guess, hostGame, joinByLink, pickWord, sendHint, startGame, test, wordOptions } from './helpers';
+import { type Page } from '@playwright/test';
+import { findTeller, guess, hostGame, joinByLink, phone, pickWord, sendHint, startGame, test } from './helpers';
 
-// Not a test: photographs every screen for a person to look at.
-//   GALLERY=1 npx playwright test gallery    then look at e2e/.tmp/gallery/sheet-*.png
 test.skip(!process.env.GALLERY, 'only with GALLERY=1');
 
 const dir = '.tmp/gallery';
-const { defaultBrowserType, ...android } = devices['Pixel 7'];
 const sizes = {
-  phone: { ...android, viewport: { width: 390, height: 780 } },
-  small: { ...android, viewport: { width: 360, height: 640 } },
+  phone: { ...phone, viewport: { width: 390, height: 780 } },
+  small: { ...phone, viewport: { width: 360, height: 640 } },
   desktop: { viewport: { width: 1280, height: 800 } },
 };
 
@@ -20,7 +17,6 @@ test.beforeAll(() => {
   mkdirSync(dir, { recursive: true });
 });
 
-// One sheet per screen size, to see a whole game at a glance.
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 1500, height: 800 } });
   for (const size of Object.keys(sizes)) {
