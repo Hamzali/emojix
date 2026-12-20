@@ -86,17 +86,6 @@ func parseForm(r *http.Request) error {
 	return nil
 }
 
-func gameIDFrom(idOrLink string) string {
-	if _, rest, isLink := strings.Cut(idOrLink, "/game/"); isLink {
-		id, _, _ := strings.Cut(rest, "/")
-		if end := strings.IndexFunc(id, func(r rune) bool { return r == '?' || r == '#' || unicode.IsSpace(r) }); end >= 0 {
-			id = id[:end]
-		}
-		return id
-	}
-	return strings.TrimSpace(idOrLink)
-}
-
 func localPath(from string) string {
 	if !strings.HasPrefix(from, "/") || strings.HasPrefix(from, "//") ||
 		strings.Contains(from, `\`) || strings.ContainsFunc(from, unicode.IsControl) {

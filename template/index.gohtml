@@ -56,23 +56,6 @@
             <button type="submit" class="btn-primary">New game</button>
           </form>
 
-          <div class="form-divider" aria-hidden="true"><span>or</span></div>
-
-          <form method="get" action="/game/join" class="lobby-form">
-            <label for="game-id">Game link or code</label>
-            <div class="join-row">
-              <input
-                id="game-id"
-                name="game-id"
-                placeholder="Paste here"
-                autocomplete="off"
-                spellcheck="false"
-                required
-              />
-              <button type="submit" class="btn-secondary">Join game</button>
-            </div>
-          </form>
-
           <details class="profile-details">
             <summary>Change name or avatar</summary>
             {{ template "profile-form" .Profile }}

@@ -54,7 +54,7 @@ func TestSessionCookie(t *testing.T) {
 func TestNoSession_ComesBackExceptToAPost(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	for _, tc := range []struct{ method, path, want string }{
-		{"GET", "/game/join?game-id=g1", "/init?from=%2Fgame%2Fjoin%3Fgame-id%3Dg1"},
+		{"GET", "/game/g1/join", "/init?from=%2Fgame%2Fg1%2Fjoin"},
 		{"POST", "/game/new", "/init?from=%2F"},
 	} {
 		if code, loc, _ := w.browserWithoutSession().do(tc.method, tc.path, nil); code != http.StatusFound || loc != tc.want {
@@ -256,7 +256,7 @@ func TestBusyStore_KeepsThePlayer(t *testing.T) {
 	}
 }
 
-func TestStaleCookie_StillJoinsByCode(t *testing.T) {
+func TestStaleCookie_StillJoinsByLink(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	host := w.player()
 	game := host.newGame()
@@ -266,7 +266,7 @@ func TestStaleCookie_StillJoinsByCode(t *testing.T) {
 	}
 	site, _ := url.Parse(w.ts.URL)
 	jar.SetCookies(site, []*http.Cookie{{Name: userIdCookieKey, Value: "deleted"}})
-	resp, err := (&http.Client{Jar: jar}).Get(w.ts.URL + "/game/join?game-id=" + strings.TrimPrefix(game, "/game/"))
+	resp, err := (&http.Client{Jar: jar}).Get(w.ts.URL + game + "/join")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,12 +298,12 @@ func TestNoCookies_NoEndlessPlayers(t *testing.T) {
 	}
 }
 
-func TestNoCookies_TryAgainOnceAllowedKeepsTheJoinCode(t *testing.T) {
+func TestNoCookies_TryAgainOnceAllowedKeepsTheJoinLink(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	game := w.player().newGame()
-	joinByCode := w.ts.URL + "/game/join?game-id=" + strings.TrimPrefix(game, "/game/")
+	joinByLink := w.ts.URL + game + "/join"
 
-	refused, err := http.Get(joinByCode)
+	refused, err := http.Get(joinByLink)
 	if err != nil {
 		t.Fatal(err)
 	}

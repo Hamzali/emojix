@@ -43,7 +43,6 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /healthz", e.Healthz)
 	mux.HandleFunc("POST /game/new", e.NewGame)
-	mux.HandleFunc("GET /game/join", e.JoinGame)
 	mux.HandleFunc("GET /game/{id}/join", e.JoinGame)
 	mux.HandleFunc("GET /game/{id}", e.Game)
 	mux.HandleFunc("GET /game/{id}/leaderboard", e.Leaderboard)
@@ -181,11 +180,7 @@ func (e *webServer) JoinGame(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	gameID := r.PathValue("id")
-	if gameID == "" {
-		gameID = gameIDFrom(r.URL.Query().Get("game-id"))
-	}
-	e.seat(w, r, gameID, session.UserID)
+	e.seat(w, r, r.PathValue("id"), session.UserID)
 }
 
 func (e *webServer) seat(w http.ResponseWriter, r *http.Request, gameID, userID string) {

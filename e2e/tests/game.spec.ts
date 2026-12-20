@@ -11,6 +11,7 @@ import {
   joinByLink,
   longWords,
   messages,
+  openGameOptions,
   openWire,
   pickWord,
   playerRows,
@@ -62,9 +63,11 @@ test('the link can be copied over plain http', async ({ newPlayer, baseURL }) =>
   await expect(host.getByRole('button', { name: 'Copied' })).toBeVisible();
 
   await host.goto('/');
-  await host.getByLabel('Game link or code').focus();
+  await openGameOptions(host);
+  await host.getByLabel('Words', { exact: true }).selectOption('Your own words');
+  await host.getByLabel('Your own words').focus();
   await host.keyboard.press('ControlOrMeta+V');
-  await expect(host.getByLabel('Game link or code')).toHaveValue(link);
+  await expect(host.getByLabel('Your own words')).toHaveValue(link);
 });
 
 test('the waiting room has a code to scan, unless only this computer could open it', async ({ newPlayer, baseURL }) => {

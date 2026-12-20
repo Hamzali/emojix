@@ -288,9 +288,8 @@ func (r *run) join(gameID string) error {
 		paths := []string{
 			"/game/" + gameID,
 			"/game/" + gameID + "/join",
-			"/game/join?game-id=" + url.QueryEscape(r.base.String()+"/game/"+gameID),
 		}
-		path := paths[b.upTo(2)]
+		path := paths[b.upTo(1)]
 		if r.cfg.chaos && i > 0 && b.chance(0.4) {
 			r.count("late joins")
 			r.wg.Go(func() {
