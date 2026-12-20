@@ -29,6 +29,6 @@ Browser tests need Node and, once, `npm ci && npx playwright install chromium` i
 | Photograph every screen into `e2e/.tmp/gallery` | `GALLERY=1 npx playwright test gallery` in `e2e/` |
 | Let bots play whole games and check the rules | `go run ./cmd/playbots -help` |
 | See where players got stuck | `go run ./cmd/emojix stats -db FILE -turns` |
-| Rebuild `emoji/emoji.json` from Unicode data | `go run ./emoji/gen -help` |
+| Rebuild `emoji/emoji.json` from Unicode data | `go generate ./emoji` |
 
 What comes next: [ROADMAP.md](ROADMAP.md).
