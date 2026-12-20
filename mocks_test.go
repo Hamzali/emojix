@@ -6,6 +6,7 @@ import (
 	"emojix/usecase"
 	"io"
 	"sync"
+	"time"
 )
 
 // MockEmojixUsecase is a per-method func-field mock of usecase.EmojixUsecase.
@@ -159,6 +160,8 @@ func newMockUsecase() *MockEmojixUsecase {
 func (m *MockEmojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
 	return m.SkipTurnFn(ctx, gameID, userID, turnID)
 }
+
+func (m *MockEmojixUsecase) TurnLength(string) time.Duration { return 80 * time.Second }
 
 func (m *MockEmojixUsecase) StartGame(ctx context.Context, gameID, userID string) error {
 	return m.StartGameFn(ctx, gameID, userID)

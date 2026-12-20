@@ -3,7 +3,6 @@ package emojix
 import (
 	"embed"
 	"emojix/model"
-	"emojix/usecase"
 	"html/template"
 	"io"
 	"slices"
@@ -21,7 +20,7 @@ type IndexPageViewParam struct {
 	Nickname string
 	Lists    []model.WordList
 	Rounds   []Choice
-	Paces    []usecase.Pace
+	Paces    []PaceChoice
 	Form     lobbyForm
 
 	MaxOwnText  int

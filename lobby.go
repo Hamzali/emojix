@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // ownWordsID is what the word list select posts for "Your own words".
@@ -50,7 +51,7 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 		Nickname: session.Nickname,
 		Lists:    lists,
 		Rounds:   roundChoices(form.Rounds),
-		Paces:    usecase.Paces,
+		Paces:    e.paceChoices(form.Pace),
 		Form:     form,
 
 		MaxOwnText:  maxOwnText,
@@ -77,6 +78,24 @@ func roundChoices(selected int) []Choice {
 			label = "1 round"
 		}
 		choices = append(choices, Choice{Value: n, Label: label, Selected: n == selected})
+	}
+	return choices
+}
+
+// PaceChoice is an option of the select for the pace.
+type PaceChoice struct {
+	ID, Label string
+	Chosen    string // what the closed options say about it
+	Selected  bool
+}
+
+func (e *webServer) paceChoices(selected string) []PaceChoice {
+	choices := []PaceChoice{}
+	for _, p := range usecase.Paces {
+		seconds := e.emojixUsecase.TurnLength(p.ID).Round(time.Second).Seconds()
+		choices = append(choices, PaceChoice{
+			ID: p.ID, Label: fmt.Sprintf("%s · %.0f s", p.Name, seconds), Chosen: usecase.PaceLabel(p.ID), Selected: p.ID == selected,
+		})
 	}
 	return choices
 }

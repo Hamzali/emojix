@@ -31,6 +31,8 @@ type EmojixUsecase interface {
 	ProfileUsecase
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
+	// TurnLength is how long guessing takes at a pace.
+	TurnLength(pace string) time.Duration
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
 	InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error)
 	// InitGameWithWords creates a game with the words in text, see parseOwnWords.

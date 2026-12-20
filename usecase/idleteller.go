@@ -20,8 +20,8 @@ const (
 var ErrTooLateToSkip = errors.New("an emoji is on the board or the word is solved")
 
 // idleAfter is how long the teller may take for the first emoji: 30 of 80 s. That
-// is plenty to think and find one, it is before the first letters appear at half
-// time, and two thirds of it pass before the teller is warned.
+// is plenty to think and find one, the first letters appear only after it, and
+// two thirds of it pass before the teller is warned.
 func (e *emojixUsecase) idleAfter(turn model.GameTurn) time.Duration {
 	return e.paced(turn.Pace).Turn * 3 / 8
 }

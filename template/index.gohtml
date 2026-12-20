@@ -27,7 +27,7 @@
           <form method="post" action="/game/new" class="lobby-form">
             {{/* Good as it is, so it stays closed. The summary says what is chosen. */}}
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
-              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span>&nbsp;· <span data-chosen="rounds"></span>&nbsp;· <span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
+              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span>&nbsp;· <span data-chosen="rounds"></span><br /><span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
                 <label for="list-id">Words</label>
                 <select id="list-id" name="list-id" required>
@@ -67,10 +67,10 @@
                 <label for="pace">Time</label>
                 <select id="pace" name="pace" required>
                   {{ range .Paces }}
-                    <option value="{{ .ID }}"{{ if eq .ID $.Form.Pace }} selected{{ end }}>{{ .Label }}</option>
+                    <option value="{{ .ID }}" data-chosen-as="{{ .Chosen }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
                   {{ end }}
                 </select>
-                <span class="field-help">Relaxed gives more time, good with small children and grandparents.</span>
+                <span class="field-help">To guess one word. Relaxed is good with small children and grandparents.</span>
               </div>
             </details>
             <button type="submit" class="btn-primary">New game</button>
@@ -120,7 +120,7 @@
       text.addEventListener('invalid', () => { text.closest('details').open = true })
       const update = () => {
         for (const select of selects) {
-          document.querySelector(`[data-chosen="${select.id}"]`).textContent = select.selectedOptions[0].label
+          document.querySelector(`[data-chosen="${select.id}"]`).textContent = select.selectedOptions[0].dataset.chosenAs ?? select.selectedOptions[0].label
         }
         ownWords.hidden = text.disabled = selects[0].value !== 'own'
         checkLength()

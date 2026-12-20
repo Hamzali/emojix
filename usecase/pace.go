@@ -8,8 +8,8 @@ import (
 
 // Pace is how much time a game gives to pick and to guess, next to Timings.
 type Pace struct {
-	ID    string // as stored
-	Label string
+	ID   string // as stored
+	Name string
 
 	percent time.Duration
 }
@@ -23,9 +23,9 @@ const (
 // Paces are those a host can choose from: 120, 80 and 48 s to guess and 30, 20
 // and 12 s to pick, unless the server was started with other Timings.
 var Paces = []Pace{
-	{PaceRelaxed, "Relaxed pace", 150},
-	{PaceNormal, "Normal pace", 100},
-	{PaceFast, "Fast pace", 60},
+	{PaceRelaxed, "Relaxed", 150},
+	{PaceNormal, "Normal", 100},
+	{PaceFast, "Fast", 60},
 }
 
 var ErrInvalidPace = errors.New("unknown pace")
@@ -38,11 +38,13 @@ func validPace(id string) bool {
 func PaceLabel(id string) string {
 	for _, p := range Paces {
 		if p.ID == id {
-			return p.Label
+			return p.Name + " pace"
 		}
 	}
 	return ""
 }
+
+func (e *emojixUsecase) TurnLength(pace string) time.Duration { return e.paced(pace).Turn }
 
 // paced returns the timings of a game at that pace. The gap between turns and
 // the time to come back do not depend on how fast somebody plays.

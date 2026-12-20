@@ -15,10 +15,11 @@ func (n *LettersNotification) GetType() string { return "letters" }
 func (n *LettersNotification) GetData() string { return "" }
 
 // letterSteps are the moments of a turn at which letters of the word appear, as
-// time since its start.
+// time since its start. The first is soon after an idle teller would end the
+// turn, see idleAfter.
 func (e *emojixUsecase) letterSteps(turn model.GameTurn) [2]time.Duration {
 	length := e.paced(turn.Pace).Turn
-	return [2]time.Duration{length / 2, length * 3 / 4}
+	return [2]time.Duration{length * 4 / 10, length * 7 / 10}
 }
 
 // lettersShown is how many of a word's letters are shown by now: a few at the

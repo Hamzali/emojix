@@ -54,15 +54,15 @@ func TestPace_SetsEveryDurationOfTheTurn(t *testing.T) {
 			if err := g.uc.AddHint(context.Background(), g.id, teller, "🍕"); err != nil {
 				t.Fatal(err)
 			}
-			g.pass(want.turn/2 - time.Second)
+			g.pass(want.turn*4/10 - time.Second)
 			if w := g.state(guesser).Word; strings.Trim(w, "*") != "" {
-				t.Errorf("letters before half time: %q", w)
+				t.Errorf("letters before 40 %%: %q", w)
 			}
 			g.pass(2 * time.Second)
 			if w := g.state(guesser).Word; strings.Trim(w, "*") == "" {
-				t.Errorf("no letters after half time: %q", w)
+				t.Errorf("no letters after 40 %%: %q", w)
 			}
-			g.pass(want.turn/2 - 2*time.Second)
+			g.pass(want.turn*6/10 - 2*time.Second)
 			if g.state(guesser).TurnEnded {
 				t.Fatal("ended too early")
 			}
@@ -118,7 +118,7 @@ func TestPace_KeptWhileFixingOwnWords(t *testing.T) {
 	resp := doWithCookies(t, client, "POST", ts.URL+"/game/new", strings.NewReader(form.Encode()), cookies)
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(body), `<option value="fast" selected>`) {
+	if !strings.Contains(string(body), `<option value="fast" data-chosen-as="Fast pace" selected>`) {
 		t.Error("the chosen pace is lost")
 	}
 }
@@ -153,6 +153,17 @@ func TestPace_IsKeptForTheRematch(t *testing.T) {
 		}
 		if _, err := g.uc.InitGame(ctx, host, "l", 1, "warp"); !errors.Is(err, usecase.ErrInvalidPace) {
 			t.Errorf("unknown pace = %v", err)
+		}
+	}
+}
+
+func TestPace_OptionsSayHowLongATurnIs(t *testing.T) {
+	// With -turn 30s; the length is never just written down.
+	w := newRtWorld(t, usecase.Timings{Turn: 30 * time.Second, Pick: time.Second, Gap: time.Second, Rejoin: time.Minute})
+	_, _, page := w.player().do("GET", "/", nil)
+	for _, want := range []string{">Relaxed · 45 s</option>", ">Normal · 30 s</option>", ">Fast · 18 s</option>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the lobby lacks %q", want)
 		}
 	}
 }

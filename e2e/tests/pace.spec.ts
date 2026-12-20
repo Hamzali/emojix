@@ -8,10 +8,10 @@ const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
 test('a family picks the relaxed pace and gets more time', async ({ newPlayer }) => {
   const host = await newPlayer(smallPhone);
   await host.goto('/');
-  await expect(host.getByText('Family mix · 2 rounds · Normal pace')).toBeInViewport({ ratio: 1 });
+  await expect(host.getByText('Normal pace')).toBeInViewport({ ratio: 1 });
   await openGameOptions(host);
-  await host.getByLabel('Time', { exact: true }).selectOption('Relaxed pace');
-  await expect(host.getByText('2 rounds · Relaxed pace')).toBeVisible();
+  await host.getByLabel('Time', { exact: true }).selectOption(`Relaxed · ${pace.turn * 1.5} s`);
+  await expect(host.getByText('Relaxed pace')).toBeVisible();
   await host.getByRole('button', { name: 'New game' }).click();
   await expect(host.getByText('2 rounds · Relaxed pace')).toBeVisible();
 
