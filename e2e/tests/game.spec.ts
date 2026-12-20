@@ -22,6 +22,7 @@ import {
   startGame,
   test,
   wordOptions,
+  longWords,
 } from './helpers';
 
 test('a friend joins with the copied link and either of them starts the game', async ({ newPlayer }) => {
@@ -179,9 +180,9 @@ test('a right guess with a trailing space counts', async ({ newPlayer }) => {
 });
 
 test('a near miss is cheered on without helping the others', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { words: longWords }));
   const [guesser, other] = guessers;
-  const word = await pickWord(teller, guessers, 6);
+  const word = await pickWord(teller, guessers);
   const nearly = word.slice(0, 2) + word.slice(1); // "Sllippers"; "Slipper" would be right
 
   await guess(guesser, nearly);
@@ -209,9 +210,9 @@ test('the answer asked as a question is not brushed off', async ({ newPlayer }) 
 });
 
 test('letters appear as time runs out, the same for everyone and after a reload', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { words: longWords }));
   const [one, two] = guessers;
-  const word = await pickWord(teller, guessers, 6);
+  const word = await pickWord(teller, guessers);
   expect((await shownWord(one)).trim()).toBe('');
   await guessInput(one).fill('half a');
 

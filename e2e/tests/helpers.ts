@@ -37,11 +37,19 @@ export async function openGameOptions(page: Page): Promise<void> {
   await page.getByText('Change', { exact: true }).click();
 }
 
-export async function hostGame(page: Page, rounds?: number): Promise<void> {
+// For tests that need a word of some length: three random ones can all be short.
+export const longWords = [
+  'Strawberry', 'Lighthouse', 'Helicopter', 'Crocodiles', 'Watermelon', 'Skateboard',
+  'Basketball', 'Toothbrush', 'Rollercoaster', 'Grandmother', 'Hairdresser', 'Firefighter',
+];
+
+export async function hostGame(page: Page, rounds?: number, words?: string[]): Promise<void> {
   await page.goto('/');
-  if (rounds) {
-    await openGameOptions(page);
-    await page.getByLabel('Rounds').selectOption(String(rounds));
+  if (rounds || words) await openGameOptions(page);
+  if (rounds) await page.getByLabel('Rounds').selectOption(String(rounds));
+  if (words) {
+    await page.getByLabel('Words', { exact: true }).selectOption('Your own words');
+    await page.getByLabel('Your own words').fill(words.join('\n'));
   }
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page).toHaveURL(/\/game\/[^/]+$/);
@@ -55,10 +63,10 @@ export async function joinByLink(page: Page, url: string): Promise<void> {
 export async function startGame(
   newPlayer: NewPlayer,
   players = 2,
-  { rounds, device }: { rounds?: number; device?: BrowserContextOptions } = {},
+  { rounds, device, words }: { rounds?: number; device?: BrowserContextOptions; words?: string[] } = {},
 ): Promise<Page[]> {
   const host = await newPlayer(device);
-  await hostGame(host, rounds);
+  await hostGame(host, rounds, words);
   const pages = [host];
   while (pages.length < players) {
     const friend = await newPlayer(device);
@@ -86,14 +94,11 @@ export async function findTeller(players: Page[]): Promise<{ teller: Page; guess
   return { teller: teller!, guessers: players.filter((p) => p !== teller) };
 }
 
-// The teller picks the first word, or the longest if it has to have some letters;
-// returns it once every player can act.
-export async function pickWord(teller: Page, guessers: Page[], letters = 0): Promise<string> {
+// The teller picks the first word; returns it once every player can act.
+export async function pickWord(teller: Page, guessers: Page[]): Promise<string> {
   const words = (await wordOptions(teller).locator('.word-option-text').allInnerTexts()).map((w) => w.trim());
-  const word = letters ? words.reduce((a, b) => (b.length > a.length ? b : a)) : words[0];
-  expect(word.length).toBeGreaterThanOrEqual(letters);
-  const option = wordOptions(teller).nth(words.indexOf(word));
-  await option.click();
+  const word = words[0];
+  await wordOptions(teller).first().click();
   await expect(teller.getByLabel('Word', { exact: true })).toBeVisible();
   for (const g of guessers) await expect(guessInput(g)).toBeVisible();
   // Without any emoji the turn would end early.
