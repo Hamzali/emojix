@@ -15,6 +15,7 @@ sqlite - as a database https://sqlite.org
 always make sure you are working on the latest version of the code
 always use TDD approach for implementation, red-green cycles and makes sure to have meaningful coverage
 always go for simplicity in mind, avoid dependencies unless you have to, if you have to install justify what you install and make sure from official sources
+no comments in code: a comment that explains something marks a workaround, fix the code instead. Keep only tests that catch a real mistake and only the docs that are needed
 always validate your changes using standard go tools and tests, vet, fmt and test
 `database/seed.sql` runs on every boot: only add missing rows. Never edit a migration that has shipped; add a new one
 before committing run `gofmt -l .`, `go vet ./...`, and `go test -race -cover ./...`
