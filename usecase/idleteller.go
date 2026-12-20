@@ -16,7 +16,7 @@ const (
 
 // ErrTooLateToSkip is returned once the others have something to guess with, or
 // somebody knew the word without: cutting the turn then would be unfair to them.
-var ErrTooLateToSkip = errors.New("the first emoji is sent or the word is solved")
+var ErrTooLateToSkip = errors.New("an emoji is on the board or the word is solved")
 
 // idleAfter is how long the teller may take for the first emoji: 30 of 80 s. That
 // is plenty to think and find one, it is before the first letters appear at half
@@ -36,15 +36,15 @@ func (e *emojixUsecase) watchIdleTeller(gameID, turnID string) {
 }
 
 func (e *emojixUsecase) cutTurn(ctx context.Context, gameID, turnID, reason string) (bool, error) {
-	cut, err := e.gameRepo.CutTurn(ctx, turnID, reason)
+	cut, err := e.gameRepo.CutTurn(ctx, turnID, reason, reason == EndedSkipped)
 	if cut {
 		e.gameLoop.EndGameTurn(gameID, turnID)
 	}
 	return cut, err
 }
 
-// SkipTurn lets the teller give up the turn until the first emoji is sent or
-// somebody solved the word. It counts as their turn of the round and changes no
+// SkipTurn lets the teller give up the turn while the board is empty and
+// nobody solved the word. It counts as their turn of the round and changes no
 // points. Naming the turn keeps a late or second tap from skipping another one.
 func (e *emojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
@@ -60,7 +60,7 @@ func (e *emojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID str
 	}
 	if turn.WordID == "" {
 		err := e.gameLoop.SkipPick(gameID, turnID, func() error {
-			_, err := e.gameRepo.CutTurn(ctx, turnID, EndedSkipped)
+			_, err := e.gameRepo.CutTurn(ctx, turnID, EndedSkipped, true)
 			return err
 		})
 		if !errors.Is(err, service.ErrTurnOver) {

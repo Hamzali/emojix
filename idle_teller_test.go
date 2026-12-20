@@ -67,9 +67,6 @@ func TestIdleTeller_OneEmojiIsEnough(t *testing.T) {
 	if s := g.state(teller); s.TurnEnded || !s.IdleAt.IsZero() {
 		t.Errorf("a teller who cleared the board is not idle: %+v", s)
 	}
-	if err := g.skip(teller, g.state(teller).TurnID); !errors.Is(err, usecase.ErrTooLateToSkip) {
-		t.Errorf("skip after an emoji = %v, want ErrTooLateToSkip", err)
-	}
 	g.seen()
 	g.advance(usecase.DefaultTimings.Turn)
 	g.waitFor("turnended")
@@ -99,6 +96,25 @@ func TestIdleTeller_TurnGoesOnOnceSomebodySolvedIt(t *testing.T) {
 	g.waitFor("turnended")
 	if s := g.state(other); s.EndReason != "" {
 		t.Errorf("a turn that ran out has reason %q", s.EndReason)
+	}
+}
+
+func TestSkipTurn_OnlyWithAnEmptyBoard(t *testing.T) {
+	g := newSeatGame(t, 2)
+	ctx, teller := context.Background(), g.players[0]
+	g.pick() // sends an emoji
+	turn := g.state(teller).TurnID
+	if err := g.skip(teller, turn); !errors.Is(err, usecase.ErrTooLateToSkip) {
+		t.Errorf("skip with an emoji on the board = %v, want ErrTooLateToSkip", err)
+	}
+	if err := g.uc.ClearHint(ctx, g.id, teller); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.skip(teller, turn); err != nil {
+		t.Errorf("skip after clearing the board = %v", err)
+	}
+	if s := g.state(g.players[1]); !s.TurnEnded || s.EndReason != usecase.EndedSkipped {
+		t.Errorf("after the skip: %+v", s)
 	}
 }
 
@@ -212,14 +228,14 @@ func TestSkipPages(t *testing.T) {
 	}
 }
 
-func TestSkipButton_GoesAwayWithTheFirstEmoji(t *testing.T) {
+func TestSkipButton_ShowsWhileTheBoardIsEmpty(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	host, friend := w.player(), w.player()
 	friend.join(host.newGame())
 	host.pick(options(host.page())[0])
 	_, _, board := host.do("POST", host.game+"/hint", url.Values{"emoji": {"🍕"}})
 	_, _, cleared := host.do("POST", host.game+"/hint/clear", nil)
-	if strings.Contains(board+cleared, "Skip my turn") || !strings.Contains(cleared, "Tap an emoji") {
+	if strings.Contains(board, "Skip my turn") || !strings.Contains(cleared, "Skip my turn") || strings.Contains(cleared, "idle-warning") {
 		t.Errorf("boards: %s %s", board, cleared)
 	}
 }

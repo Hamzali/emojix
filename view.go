@@ -45,6 +45,7 @@ type GamePageViewParam struct {
 	LeftPlayers       []string
 	EndReason         string
 	AutoPicked        bool
+	CanSkip           bool
 	IdleWarnAt        time.Time
 	IdleAt            time.Time
 	IsTeller          bool
@@ -90,6 +91,7 @@ type GameHintViewParam struct {
 	GameID         string
 	TurnID         string
 	AutoPicked     bool
+	CanSkip        bool
 	IdleWarnAt     time.Time
 	IdleAt         time.Time
 	Hints          []string

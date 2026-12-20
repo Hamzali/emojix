@@ -157,3 +157,20 @@ test('redraws lost one after the other are made up for with one request at a tim
   expect(asked).toBeGreaterThanOrEqual(2);
   expect(asked).toBeLessThanOrEqual(4); // five endless retries would be about 15
 });
+
+test('the picker opens on the recent emojis only once there are some to choose from', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
+  await pickWord(teller, guessers);
+  const openTab = teller.getByRole('group', { name: 'Emoji categories' }).locator('[aria-pressed="true"]');
+  for (const [used, tab] of [
+    [1, 'Smileys & Emotion'],
+    [18, 'Recent'], // two rows
+  ] as const) {
+    await teller.evaluate(async (n) => {
+      const { groups } = await (await fetch('/emoji.json')).json();
+      localStorage.setItem('emojix-recent', JSON.stringify(groups[3].emoji.slice(0, n).map((e: string[]) => e[0])));
+    }, used);
+    await teller.reload();
+    await expect(openTab).toHaveAccessibleName(tab);
+  }
+});

@@ -85,6 +85,7 @@ func (e *webServer) renderHintBoard(w http.ResponseWriter, r *http.Request, user
 		GameID:         state.GameID,
 		TurnID:         state.TurnID,
 		AutoPicked:     state.AutoPicked,
+		CanSkip:        state.CanSkip,
 		IdleWarnAt:     state.IdleWarnAt,
 		IdleAt:         state.IdleAt,
 		Hints:          state.Hints,

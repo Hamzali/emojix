@@ -134,6 +134,7 @@ type GameState struct {
 	TellerNickname    string
 	TellerAvatar      string
 	AutoPicked        bool      // teller-only: the word was picked for them
+	CanSkip           bool      // teller-only, while playing
 	IdleWarnAt        time.Time // teller-only, until the first emoji or right guess: when to warn them
 	IdleAt            time.Time // and when the turn ends without one
 	WordOptions       []Word    // teller-only, while AwaitingPick

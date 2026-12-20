@@ -330,6 +330,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		gameState.Messages = chatLines(messages, scores, players, currentUserID)
 		// As in CutTurn.
 		solved := slices.ContainsFunc(scores, func(s model.Score) bool { return s.TurnID == latestTurn.ID })
+		gameState.CanSkip = latestTurn.EmojiHint == "" && !solved
 		if latestTurn.HintedAt.IsZero() && !solved {
 			gameState.AutoPicked = latestTurn.AutoPicked
 			gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter())

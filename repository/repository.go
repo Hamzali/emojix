@@ -53,9 +53,10 @@ type GameRepository interface {
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
-	// CutTurn ends the game's latest turn, for a reason, unless it is over, had
-	// an emoji already or somebody solved it. It reports whether it did.
-	CutTurn(ctx context.Context, turnID, reason string) (bool, error)
+	// CutTurn ends the game's latest turn, for a reason, unless it is over, has an
+	// emoji on the board or somebody solved it. A board that was cleared counts as
+	// empty only if cleared is set. It reports whether it ended the turn.
+	CutTurn(ctx context.Context, turnID, reason string, cleared bool) (bool, error)
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
 	// StartGame marks the waiting room as left. No-op if it was already.
