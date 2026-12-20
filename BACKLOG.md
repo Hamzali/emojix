@@ -167,8 +167,10 @@ Tools (#33)
 ### How it was checked
 
 - Every PR was reviewed by an attacker, a reliability tester and a newcomer, except #38 (reliability only, small), #35 (no newcomer, nothing to see) and #33 (reliability only, a tool). #40 got a small layout fix after its reviews.
-- Before each merge: race tests and the browser suite (68 tests by the end of the day).
+- Before each merge: race tests and the browser suite (73 tests by the end of the day).
 - Bots: 23 games on the last two versions without a broken rule. All 7 copies of the game that were broken on purpose were noticed.
+- The last version upgraded a copy of the family database with every user, game and turn kept, and bots played 7 more games on it. Then the live game was updated; nobody was playing.
+- Three times a failed check held back a merge. Each was a test that was too strict, not the game: one expected the old first line of the event stream, one mistook a busy computer for a broken rule, one mistook the "Cowboy" avatar for the word "Cow".
 - Not checked by anyone: real phones, Safari and Firefox, sound, vibration, and whether it is fun. Only people can tell.
 
 ### Left for later
