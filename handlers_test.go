@@ -6,9 +6,11 @@ import (
 	"emojix/usecase"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,8 @@ type fakeUsecase struct {
 func (f fakeUsecase) GetUser(_ context.Context, id string) (model.User, error) {
 	return model.User{ID: id, Nickname: "Ann"}, nil
 }
-func (f fakeUsecase) TurnLength(string) time.Duration { return time.Minute }
+func (f fakeUsecase) CheckPlayer(context.Context, string, string) error { return f.err }
+func (f fakeUsecase) TurnLength(string) time.Duration                   { return time.Minute }
 func (f fakeUsecase) ListWordLists(context.Context) ([]model.WordList, error) {
 	return nil, f.err
 }
@@ -257,5 +260,15 @@ func TestOtherSites_CannotActForThePlayer(t *testing.T) {
 		if w := request(fakeUsecase{}, "POST", "/game/g1/start", "", tc.headers); w.Code != tc.status {
 			t.Errorf("%v: status %d, want %d", tc.headers, w.Code, tc.status)
 		}
+	}
+}
+
+func TestRefusedStream_CannotForgeALogLine(t *testing.T) {
+	var logged strings.Builder
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	request(fakeUsecase{err: usecase.ErrUserNotInGame}, "GET", "/game/x%0AFORGED/sse", "", nil)
+	if strings.Contains(logged.String(), "\nFORGED") || !strings.Contains(logged.String(), "FORGED") {
+		t.Errorf("log: %q", logged.String())
 	}
 }
