@@ -78,12 +78,10 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 }
 
 func (e *webServer) eventsFor(r *http.Request, gameID, userID string, n service.GameNotification) ([]sseEvent, error) {
+	if n == usecase.Sync {
+		return e.missedEvents(r, gameID, userID)
+	}
 	switch notif := n.(type) {
-	case usecase.Signal:
-		if notif == usecase.Sync {
-			return e.missedEvents(r, gameID, userID)
-		}
-		return []sseEvent{{typ: notif.EventName()}}, nil
 	case *usecase.GameMsgNotification:
 		msg := model.GameStateMessage{
 			ID:       notif.ID,
@@ -98,7 +96,7 @@ func (e *webServer) eventsFor(r *http.Request, gameID, userID string, n service.
 	case *usecase.ReactionNotification:
 		return e.fragmentEvent(notif.EventName(), "reaction", notif)
 	}
-	return nil, fmt.Errorf("no event for %T", n)
+	return []sseEvent{{typ: n.EventName()}}, nil
 }
 
 func (e *webServer) fragmentEvent(typ, fragment string, data any) ([]sseEvent, error) {

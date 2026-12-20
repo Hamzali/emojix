@@ -201,7 +201,6 @@ func TestGameUpdates_LineForOnePlayer(t *testing.T) {
 		var got []string
 		_ = uc.GameUpdates(ctx, "g", user, func(n service.GameNotification) error {
 			typ := n.EventName()
-
 			if typ != string(usecase.Sync) {
 				got = append(got, typ)
 			}
@@ -233,7 +232,6 @@ func TestLetters_AreAnnouncedWhenConnectingRightThen(t *testing.T) {
 	got := ""
 	_ = uc.GameUpdates(ctx, "g", "bob", func(n service.GameNotification) error {
 		typ := n.EventName()
-
 		if typ == string(usecase.Sync) {
 			clock.Advance(16 * time.Second)
 			return nil

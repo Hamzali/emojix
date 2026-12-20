@@ -34,7 +34,6 @@ func TestGameUpdates(t *testing.T) {
 			var got []string
 			err := uc.GameUpdates(ctx, "g", "bob", func(n service.GameNotification) error {
 				typ := n.EventName()
-
 				got = append(got, typ)
 				if typ == string(usecase.Sync) {
 					notifier.PubAll("g", usecase.Joined)

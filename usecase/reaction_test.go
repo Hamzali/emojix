@@ -97,7 +97,6 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 		var seen []string
 		uc.GameUpdates(watch, tb.gameID, "cem", func(n service.GameNotification) error {
 			typ := n.EventName()
-
 			if typ == string(usecase.Sync) {
 				close(cemSynced)
 				return nil
@@ -114,7 +113,6 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 	got := ""
 	err := uc.GameUpdates(watch, tb.gameID, "ann", func(n service.GameNotification) error {
 		typ := n.EventName()
-
 		if typ == string(usecase.Sync) {
 			if _, err := uc.Guess(ctx, tb.gameID, "bob", "heat"); err != nil {
 				return err
