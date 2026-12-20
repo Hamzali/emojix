@@ -2,8 +2,10 @@ package emojix
 
 import (
 	"context"
+	"crypto/rand"
 	"emojix/model"
 	"emojix/usecase"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -324,6 +327,19 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+var lineIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// lineID returns the id the page made up for its line. Every line gets one, also
+// those that are kept back: without it they would stand out.
+func lineID(r *http.Request) string {
+	if id := r.PostForm.Get("id"); lineIDPattern.MatchString(id) {
+		return id
+	}
+	id := make([]byte, 16)
+	rand.Read(id)
+	return hex.EncodeToString(id)
+}
+
 func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 	session, err := e.getSession(w, r)
 	if err != nil {
@@ -342,13 +358,14 @@ func (e *webServer) Message(w http.ResponseWriter, r *http.Request) {
 
 	content := r.PostForm.Get("content")
 
-	err = e.emojixUsecase.Message(ctx, gameID, session.UserID, content)
+	id := lineID(r)
+	err = e.emojixUsecase.Message(model.WithLineID(ctx, id), gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to send message")
 		return
 	}
 
-	msg := model.GameStateMessage{Me: true, Content: content, Nickname: session.Nickname}
+	msg := model.GameStateMessage{ID: id, Me: true, Content: content, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
 	err = e.view.renderGameMsg(w, msg)
 	if err != nil {
@@ -399,13 +416,14 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	content := r.PostForm.Get("content")
 
 	// process message
-	result, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
+	id := lineID(r)
+	result, err := e.emojixUsecase.Guess(model.WithLineID(ctx, id), gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to process guess")
 		return
 	}
 
-	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
+	msg := model.GameStateMessage{ID: id, Me: true, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
 	msg.Content = content
 	switch result {

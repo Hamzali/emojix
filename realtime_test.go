@@ -352,7 +352,7 @@ func TestRealtime_MissedChatIsSentWithoutReload(t *testing.T) {
 	for range 2 {
 		events := friend.connect(page)
 		events.next("init")
-		for _, want := range []string{"🍌", "🍒"} {
+		for _, want := range []string{"🍌", "mine", "🍒"} {
 			e := <-events.events
 			if e.typ != "msg" || !strings.Contains(e.data, want) || !strings.Contains(e.data, "data-id=") {
 				t.Errorf("got %q %q, want the missed line %q", e.typ, e.data, want)
