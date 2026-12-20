@@ -97,7 +97,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 func (g *endingGame) boot() {
 	g.online.Store([]string{"ann", "bob", "cat", "stranger"})
 	g.pages = map[string]func(){} // those of the old process never end, so they release nothing
-	events := make(chan string, 100)
+	events := make(chan string, 1000)
 	g.events = events
 	var mu sync.Mutex
 	running := map[string]bool{}
@@ -323,12 +323,29 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 	}
 }
 
-func TestGameEnds_WhenWordsRunOut(t *testing.T) {
-	g := newEndingGame(t, 1, 5, "ann", "bob")
-	g.pick("ann")
-	g.endTurn()
-	if !g.state("ann").Finished {
-		t.Error("a list without unused words must finish the game")
+// Ten players, five rounds and only four words: all get their turns.
+func TestGame_OffersWordsAgainWhenTheyRunOut(t *testing.T) {
+	players := []string{"ann", "bob", "cat"}
+	for i := range 7 {
+		players = append(players, fmt.Sprint("p", i))
+	}
+	g := newEndingGame(t, 4, 5, players...)
+	lastPlayed := map[string]int{}
+	for turn := range 50 {
+		teller := players[turn%10]
+		options := g.state(teller).WordOptions
+		if len(options) != 3 || options[0].ID == options[1].ID || options[1].ID == options[2].ID {
+			t.Fatalf("turn %d: options = %v", turn, options)
+		}
+		word := g.pick(teller)
+		if last, ok := lastPlayed[word]; ok && turn-last < 4 {
+			t.Errorf("turn %d: %q was already played in turn %d", turn, word, last)
+		}
+		lastPlayed[word] = turn
+		g.endTurn()
+	}
+	if !g.state("ann").Finished || g.turns() != 50 {
+		t.Errorf("finished = %v after %d turns", g.state("ann").Finished, g.turns())
 	}
 }
 
@@ -410,13 +427,6 @@ func TestGameEnds_WhenOthersLeft(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("finishes when no word is left for whoever is missing", func(t *testing.T) {
-		g := newEndingGame(t, 1, 5, "ann", "bob")
-		g.pick("ann")
-		g.connect("bob")
-		g.waitFor("gameover")
-	})
 
 	t.Run("finishes at the turn cap", func(t *testing.T) {
 		g := newEndingGame(t, 9, 1, "ann", "bob")

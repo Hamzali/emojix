@@ -74,9 +74,15 @@ type GameRepository interface {
 }
 
 type WordRepository interface {
+	// GetLists returns the lists everyone can choose, in display order.
 	GetLists(ctx context.Context) ([]model.WordList, error)
-	// GetUnusedByList returns words in listID not yet played (word_id set) in gameID.
-	GetUnusedByList(ctx context.Context, listID, gameID string) ([]model.Word, error)
+	// CreatePrivateList stores words as a list that GetLists leaves out.
+	CreatePrivateList(ctx context.Context, words []string) (listID string, err error)
+	// GetWordsToOffer returns the words of listID (or of every list in it, for a
+	// mix) in the order a teller should get them: first those never played, in
+	// random order, then the ones played longest ago. That counts gameID and the
+	// games it is a rematch of.
+	GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error)
 	FindByID(ctx context.Context, id string) (model.Word, error)
 }
 
@@ -86,6 +92,7 @@ type UnitOfWorkFactory interface {
 
 type UnitOfWork interface {
 	GameRepository() GameRepository
+	WordRepository() WordRepository
 
 	Rollback() error
 	Commit() error

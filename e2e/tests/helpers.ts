@@ -33,9 +33,16 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
   },
 });
 
+export async function openGameOptions(page: Page): Promise<void> {
+  await page.getByText('Change', { exact: true }).click();
+}
+
 export async function hostGame(page: Page, rounds?: number): Promise<void> {
   await page.goto('/');
-  if (rounds) await page.getByLabel('Rounds').selectOption(String(rounds));
+  if (rounds) {
+    await openGameOptions(page);
+    await page.getByLabel('Rounds').selectOption(String(rounds));
+  }
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(page).toHaveURL(/\/game\/[^/]+$/);
 }

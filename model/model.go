@@ -25,6 +25,13 @@ type Word struct {
 	ListID string
 	Word   string
 	Hint   string
+
+	Alternatives []string // other names that are right answers too
+}
+
+// Answers returns everything that names the word, the word itself first.
+func (w Word) Answers() []string {
+	return append([]string{w.Word}, w.Alternatives...)
 }
 
 type GameTurn struct {

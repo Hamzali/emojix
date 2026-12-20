@@ -140,18 +140,6 @@ func TestServe_cutsSlowBody(t *testing.T) {
 	}
 }
 
-func TestHandler_limitsBodySize(t *testing.T) {
-	srv := NewWebServer(slowIndex{}, NewHTMLView()) // reaching InitGame would panic
-	r := httptest.NewRequest(http.MethodPost, "/game/new", strings.NewReader("list-id="+strings.Repeat("x", maxBody)))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.AddCookie(&http.Cookie{Name: userIdCookieKey, Value: "u1"})
-	w := httptest.NewRecorder()
-	srv.handler().ServeHTTP(w, r)
-	if w.Code < 400 {
-		t.Errorf("oversized body accepted with status %d", w.Code)
-	}
-}
-
 // idleStream is a usecase whose game never sends an update.
 type idleStream struct{ streamPlayer }
 

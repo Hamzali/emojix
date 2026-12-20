@@ -99,15 +99,15 @@ func awards(turns []model.TurnRecap, players int) []model.Award {
 		return fmt.Sprintf("%s in %d s", word, seconds)
 	})
 	add("🎭", "Best storytelling", storytelling, func(_ string, guesses int) string {
-		return plural(-guesses, "right guess", "right guesses")
+		return counted(-guesses, "right guess", "right guesses")
 	})
 	add("🤏", "Fewest emojis", fewest, func(word string, emojis int) string {
-		return word + " with " + plural(emojis, "emoji", "emojis")
+		return word + " with " + counted(emojis, "emoji", "emojis")
 	})
 	return list
 }
 
-func plural(n int, one, many string) string {
+func counted(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}

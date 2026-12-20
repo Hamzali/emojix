@@ -7,7 +7,7 @@ import (
 )
 
 func TestRateLimiter(t *testing.T) {
-	var l rateLimiter
+	l := rateLimiter{burst: limitBurst, interval: limitInterval}
 	now := time.Now()
 	allowed := func(user string, tries int) (n int) {
 		for range tries {

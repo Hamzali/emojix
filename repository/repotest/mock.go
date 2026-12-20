@@ -133,10 +133,9 @@ func (m *MockGameRepository) AddScore(ctx context.Context, gameID string, userID
 
 type MockWordRepository struct {
 	repository.WordRepository
-	FindByIDMock         func(ctx context.Context, id string) (model.Word, error)
-	GetListsMock         func(ctx context.Context) ([]model.WordList, error)
-	GetUnusedByListMock  func(ctx context.Context, listID, gameID string) ([]model.Word, error)
-	GetUnusedByListCount int
+	FindByIDMock        func(ctx context.Context, id string) (model.Word, error)
+	GetListsMock        func(ctx context.Context) ([]model.WordList, error)
+	GetWordsToOfferMock func(ctx context.Context, listID, gameID string) ([]model.Word, error)
 }
 
 func (m *MockWordRepository) FindByID(ctx context.Context, id string) (model.Word, error) {
@@ -150,12 +149,11 @@ func (m *MockWordRepository) GetLists(ctx context.Context) ([]model.WordList, er
 	return nil, nil
 }
 
-func (m *MockWordRepository) GetUnusedByList(ctx context.Context, listID, gameID string) ([]model.Word, error) {
-	m.GetUnusedByListCount++
-	if m.GetUnusedByListMock == nil {
+func (m *MockWordRepository) GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error) {
+	if m.GetWordsToOfferMock == nil {
 		return nil, nil
 	}
-	return m.GetUnusedByListMock(ctx, listID, gameID)
+	return m.GetWordsToOfferMock(ctx, listID, gameID)
 }
 
 type MockUserRepository struct {
