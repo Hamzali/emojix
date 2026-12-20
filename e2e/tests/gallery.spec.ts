@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { devices, type Page } from '@playwright/test';
-import { findTeller, guess, hostGame, joinByLink, pickWord, playerRows, say, sendHint, startGame, test, wordOptions } from './helpers';
+import { findTeller, guess, hostGame, joinByLink, pickWord, sendHint, startGame, test, wordOptions } from './helpers';
 
 // Not a test: photographs every screen for a person to look at.
 //   GALLERY=1 npx playwright test gallery    then look at e2e/.tmp/gallery/sheet-*.png
@@ -52,6 +52,7 @@ for (const [size, device] of Object.entries(sizes)) {
     await shot(lobby, 'alone');
     const friend = await newPlayer(device);
     await joinByLink(friend, lobby.url());
+    await shot(friend, 'joined');
 
     const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { rounds: 1, device }));
     const [a, b] = guessers;
@@ -63,10 +64,10 @@ for (const [size, device] of Object.entries(sizes)) {
     await sendHint(teller, 'robot');
     await shot(teller, 'teller-tells');
     await guess(a, 'something else');
-    await say(b, 'no idea!');
+    await guess(b, 'no idea!');
     await shot(b, 'guesser-guesses');
     await guess(a, word);
-    await a.getByText('You got it').waitFor();
+    await a.getByText(/You got it/).waitFor();
     await shot(a, 'guesser-solved');
     await guess(b, word);
     await b.getByText('The word was').waitFor();
@@ -75,6 +76,7 @@ for (const [size, device] of Object.entries(sizes)) {
     for (let turn = 0; turn < 2; turn++) {
       const next = await findTeller([teller, a, b]);
       const answer = await pickWord(next.teller, next.guessers);
+      await sendHint(next.teller, 'fire');
       for (const g of next.guessers) await guess(g, answer);
       await next.teller.getByText('The word was').waitFor();
     }

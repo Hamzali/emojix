@@ -6,7 +6,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 // Seconds. Turn is long enough to act in, all are short enough to wait out.
 // Rejoin must outlast the connection loss test.
-export const pace = { turn: 12, pick: 6, gap: 1, rejoin: 8 };
+export const pace = process.env.GALLERY ? { turn: 60, pick: 20, gap: 4, rejoin: 8 } : { turn: 12, pick: 6, gap: 1, rejoin: 8 };
 
 export default defineConfig({
   testDir: './tests',
