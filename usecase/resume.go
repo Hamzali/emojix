@@ -65,8 +65,7 @@ func (e *emojixUsecase) startLoopLocked(ctx context.Context, gameID string) erro
 	if game.StartedAt.IsZero() || !game.FinishedAt.IsZero() {
 		return nil
 	}
-	timings := e.paced(game.Pace)
-	e.gameLoop.Start(context.Background(), gameID, timings.Turn, timings.Pick)
+	e.gameLoop.Start(context.Background(), gameID, e.timings.Turn, e.timings.Pick)
 	err = e.newGameTurn(ctx, game)
 	if errors.Is(err, errGameOver) {
 		if err = e.finishGameLocked(ctx, gameID); err == nil {

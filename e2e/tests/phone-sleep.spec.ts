@@ -82,7 +82,7 @@ async function fakeWakeLock(page: Page): Promise<() => Promise<number>> {
 test('the screen stays on from the first turn to the final screen', async ({ newPlayer }) => {
   const host = await newPlayer();
   const locks = await fakeWakeLock(host);
-  await hostGame(host, 1);
+  await hostGame(host);
   const friend = await newPlayer();
   await joinByLink(friend, host.url());
   await expect(startButton(host)).toBeEnabled();

@@ -9,7 +9,7 @@ import (
 )
 
 func (e *emojixUsecase) letterSteps(turn model.GameTurn) [2]time.Duration {
-	length := e.paced(turn.Pace).Turn
+	length := e.timings.Turn
 	return [2]time.Duration{length * 4 / 10, length * 7 / 10}
 }
 

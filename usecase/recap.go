@@ -46,7 +46,7 @@ func (e *emojixUsecase) storyBefore(ctx context.Context, latest model.GameTurn) 
 	if err != nil || story.Word == "" || story.EndReason != "" {
 		return story, false, err
 	}
-	over := !story.EndedAt.IsZero() || !latest.CreatedAt.Before(story.StartedAt.Add(e.paced(latest.Pace).Turn))
+	over := !story.EndedAt.IsZero() || !latest.CreatedAt.Before(story.StartedAt.Add(e.timings.Turn))
 	return story, over, nil
 }
 

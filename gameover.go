@@ -2,23 +2,10 @@ package emojix
 
 import (
 	"emojix/model"
-	"emojix/usecase"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
-
-func parseRounds(s string) (int, error) {
-	if s == "" {
-		return usecase.DefaultRounds, nil
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return 0, usecase.ErrInvalidRounds
-	}
-	return n, nil
-}
 
 func headline(standings []model.Standing) string {
 	const lettersOnOneLineOfASmallPhone = 14

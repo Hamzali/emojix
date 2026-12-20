@@ -48,7 +48,6 @@ func (e *emojixUsecase) waitingRoom(game model.Game, currentUserID string, seate
 	return model.GameState{
 		GameID:        game.ID,
 		Rounds:        game.Rounds,
-		Pace:          game.Pace,
 		CurrentUserID: currentUserID,
 		WaitingRoom:   true,
 		CanStart:      len(seated) >= minPlayersToStart,

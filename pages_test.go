@@ -165,9 +165,9 @@ func TestWaitingScreen_SaysWhoLeft(t *testing.T) {
 }
 
 func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: 100 * time.Millisecond, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 500 * time.Millisecond})
+	w := newRtWorld(t, usecase.Timings{Turn: 100 * time.Millisecond, Pick: 100 * time.Millisecond, Gap: time.Millisecond, Rejoin: 500 * time.Millisecond, Rounds: 1})
 	ann, bob := w.player(), w.player()
-	game := ann.newGameOfOneRound()
+	game := ann.newGame()
 	bob.join(game)
 	live := []*rtStream{ann.connect(ann.page()), bob.connect(bob.page())}
 	for _, s := range live {
@@ -210,11 +210,11 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 }
 
 func TestFinalScreen_FollowsRenames(t *testing.T) {
-	w := newRtWorld(t, usecase.Timings{Turn: 300 * time.Millisecond, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute})
+	w := newRtWorld(t, usecase.Timings{Turn: 300 * time.Millisecond, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute, Rounds: 1})
 	ann, bob := w.player(), w.player()
 	ann.rename("Ada", "🦊")
 	bob.rename("Ada", "🐸")
-	bob.join(ann.newGameOfOneRound())
+	bob.join(ann.newGame())
 	ann.connect(ann.page()).next("gameover")
 
 	page := ann.page()

@@ -28,10 +28,9 @@ var ErrUserNotInGame = errors.New("user not in the game")
 type EmojixUsecase interface {
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
-	TurnLength(pace string) time.Duration
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
-	InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error)
-	InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error)
+	InitGame(ctx context.Context, userID string, listID string) (model.Game, error)
+	InitGameWithWords(ctx context.Context, userID, text string) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
 	StartGame(ctx context.Context, gameID, userID string) error
 	SkipTurn(ctx context.Context, gameID, userID, turnID string) error
@@ -57,6 +56,7 @@ type Timings struct {
 	Pick   time.Duration
 	Gap    time.Duration
 	Rejoin time.Duration
+	Rounds int
 }
 
 var DefaultTimings = Timings{
@@ -64,14 +64,14 @@ var DefaultTimings = Timings{
 	Pick:   20 * time.Second,
 	Gap:    6 * time.Second,
 	Rejoin: 30 * time.Second,
+	Rounds: 2,
 }
 
 type Option func(*emojixUsecase)
 
 func WithTimings(t Timings) Option {
-	if t.Rejoin == 0 {
-		t.Rejoin = DefaultTimings.Rejoin
-	}
+	t.Rejoin = cmp.Or(t.Rejoin, DefaultTimings.Rejoin)
+	t.Rounds = cmp.Or(t.Rounds, DefaultTimings.Rounds)
 	return func(e *emojixUsecase) { e.timings = t }
 }
 
@@ -277,7 +277,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	if gameState.AwaitingPick {
 		gameState.TurnStartedAt = latestTurn.CreatedAt
-		gameState.TurnDuration = e.paced(latestTurn.Pace).Pick
+		gameState.TurnDuration = e.timings.Pick
 		if e.pickExpired(latestTurn) || !latestTurn.EndedAt.IsZero() {
 			return gameState, endTurn()
 		}
@@ -303,7 +303,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	gameState.Hints = strings.Fields(latestTurn.EmojiHint)
 	gameState.TurnStartedAt = latestTurn.StartedAt
-	gameState.TurnDuration = e.paced(latestTurn.Pace).Turn
+	gameState.TurnDuration = e.timings.Turn
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	if e.turnOver(latestTurn) || allGuessed(activePlayers, scores, latestTurn) {
@@ -369,11 +369,8 @@ func (e *emojixUsecase) GetUser(ctx context.Context, userID string) (model.User,
 	return user, err
 }
 
-func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error) {
+func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx)
-	if err := checkLength(rounds, pace); err != nil {
-		return model.Game{}, err
-	}
 	lists, err := e.wordRepo.GetLists(ctx)
 	if err != nil {
 		return model.Game{}, err
@@ -391,23 +388,13 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	}
 	defer uow.Rollback()
 
-	return e.createGame(ctx, uow, userID, listID, rounds, pace)
+	return e.createGame(ctx, uow, userID, listID)
 }
 
-func checkLength(rounds int, pace string) error {
-	if !slices.Contains(RoundOptions, rounds) {
-		return ErrInvalidRounds
-	}
-	if !slices.ContainsFunc(Paces, func(p Pace) bool { return p.ID == pace }) {
-		return ErrInvalidPace
-	}
-	return nil
-}
-
-func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int, pace string) (model.Game, error) {
+func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string) (model.Game, error) {
 	gameRepo := uow.GameRepository()
 
-	game, err := gameRepo.Create(ctx, listID, rounds, pace)
+	game, err := gameRepo.Create(ctx, listID, e.timings.Rounds)
 	if err != nil {
 		return model.Game{}, err
 	}
@@ -436,7 +423,7 @@ var (
 )
 
 func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
-	return e.clock.Now().After(turn.CreatedAt.Add(e.paced(turn.Pace).Pick))
+	return e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
 }
 
 func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID string) error {
@@ -584,7 +571,7 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		}
 	}
 
-	turnLength := e.paced(turn.Pace).Turn
+	turnLength := e.timings.Turn
 	left := turn.StartedAt.Add(turnLength).Sub(e.clock.Now())
 	point := guessPoints(left, turnLength)
 	if !anyoneSolved(scores, turnID) {

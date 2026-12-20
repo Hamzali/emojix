@@ -50,7 +50,7 @@ for (const [size, device] of Object.entries(sizes)) {
     await joinByLink(friend, lobby.url());
     await shot(friend, 'joined');
 
-    const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { rounds: 1, device }));
+    const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { device }));
     const [a, b] = guessers;
     await shot(teller, 'teller-picks');
     await shot(a, 'guesser-waits');

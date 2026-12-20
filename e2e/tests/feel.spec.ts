@@ -40,10 +40,10 @@ async function listen(page: Page): Promise<() => Promise<string[]>> {
   };
 }
 
-async function listeningGame(newPlayer: Parameters<typeof startGame>[0], players: number, rounds?: number) {
+async function listeningGame(newPlayer: Parameters<typeof startGame>[0], players: number) {
   const pages: Page[] = [await newPlayer()];
   const ears = new Map<Page, () => Promise<string[]>>();
-  await hostGame(pages[0], rounds);
+  await hostGame(pages[0]);
   while (pages.length < players) {
     pages.push(await newPlayer());
     await joinByLink(pages.at(-1)!, pages[0].url());
@@ -149,7 +149,7 @@ test('a game without sound support plays on, and celebrates without motion', asy
 });
 
 test('the final screen shows every word with its emojis', async ({ newPlayer }) => {
-  const players = await startGame(newPlayer, 2, { rounds: 1, device: smallPhone });
+  const players = await startGame(newPlayer, 2, { device: smallPhone });
   const words: string[] = [];
   for (let turn = 0; turn < 2; turn++) {
     const { teller, guessers } = await findTeller(players);
@@ -224,7 +224,7 @@ test('the widest names stay inside their cards on every screen of a small phone'
   };
 
   const pages = [await newPlayer(smallPhone), await newPlayer(smallPhone)];
-  await hostGame(pages[0], 1);
+  await hostGame(pages[0]);
   await joinByLink(pages[1], pages[0].url());
   await rename(pages[0], 'W'.repeat(20));
   await rename(pages[1], 'M'.repeat(20));

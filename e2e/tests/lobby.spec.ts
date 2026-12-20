@@ -12,17 +12,15 @@ import {
   wordOptions,
 } from './helpers';
 
-test('a new visitor on a small phone can start or join a game without scrolling', async ({ newPlayer }) => {
+test('a new visitor on a small phone can start a game without scrolling', async ({ newPlayer }) => {
   const page = await newPlayer(smallPhone);
   await page.goto('/');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'page scrolls sideways').toBeLessThanOrEqual(0);
   for (const control of [
-    page.getByText('Family mix · 2 rounds'),
+    page.locator('summary').getByText('Family mix'),
     page.getByRole('button', { name: 'New game' }),
-    page.getByLabel('Game link or code'),
-    page.getByRole('button', { name: 'Join game' }),
   ]) {
     await expect(control).toBeInViewport({ ratio: 1 });
   }

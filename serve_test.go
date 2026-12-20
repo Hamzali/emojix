@@ -45,7 +45,6 @@ type slowIndex struct {
 }
 
 func (slowIndex) GetUser(context.Context, string) (model.User, error) { return model.User{}, nil }
-func (slowIndex) TurnLength(string) time.Duration                     { return time.Minute }
 
 func (s slowIndex) ListWordLists(ctx context.Context) ([]model.WordList, error) {
 	close(s.entered)

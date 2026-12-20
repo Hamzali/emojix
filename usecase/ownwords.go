@@ -24,11 +24,8 @@ func (e OwnWordsError) Error() string { return string(e) }
 
 const errNotSeparated = OwnWordsError("Put a comma or a new line between your words.")
 
-func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error) {
+func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text string) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx)
-	if err := checkLength(rounds, pace); err != nil {
-		return model.Game{}, err
-	}
 	words, err := parseOwnWords(text)
 	if err != nil {
 		return model.Game{}, err
@@ -46,7 +43,7 @@ func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text stri
 	if err != nil {
 		return model.Game{}, err
 	}
-	return e.createGame(ctx, uow, userID, listID, rounds, pace)
+	return e.createGame(ctx, uow, userID, listID)
 }
 
 const wordSeparators = "\r\n\t,;،؛、，；"
