@@ -258,7 +258,8 @@ func (t *tally) print(out io.Writer) {
 		if t.idleKnown {
 			line("picked for the teller", "%d of %d", t.autoPicked, t.picked)
 			line("time to the first emoji", "%s", spread(t.toEmoji))
-			line("no emoji at all", "%d of %d picked turns (%d ended early, %d skipped)", t.noEmoji, t.picked, t.idle, t.skipped)
+			line("no emoji at all", "%d of %d picked turns", t.noEmoji, t.picked)
+			line("cut short", "%d without an emoji in time, %d skipped after the pick", t.idle, t.skipped)
 		} else {
 			line("no emoji on the board", "%d of %d picked turns", t.noEmoji, t.picked)
 		}

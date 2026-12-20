@@ -110,7 +110,7 @@ func TestStatsShowWherePlayersGotStuck(t *testing.T) {
 		"time to the first turn median 10.0s",
 		"never picked 1 (33%): 1 pick time ran out",
 		"time to pick median 3.0s, slowest 4.0s",
-		"no emoji on the board 1 of 2 picked turns",
+		"no emoji at all 1 of 2 picked turns",
 		"solved 1 of 2 picked turns (50%)",
 		"time to a right guess median 18.0s, slowest 26.0s",
 		"right guesses 2 (1.0 per picked turn)",
@@ -144,21 +144,6 @@ func TestStatsHideWordsTypedByPlayers(t *testing.T) {
 
 func TestStatsShowIdleTellers(t *testing.T) {
 	path := statsDB(t, time.Now())
-	db, err := repository.OpenReadOnly(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	known, err := repository.HasColumn(db, "game_turns", "hinted_at")
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !known {
-		wantLines(t, statsOutput(t, "-db", path), "from before skipped turns")
-		change(t, path, `ALTER TABLE game_turns ADD COLUMN hinted_at INT`,
-			`ALTER TABLE game_turns ADD COLUMN end_reason TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE game_turns ADD COLUMN auto_picked INT NOT NULL DEFAULT 0`)
-	}
 	change(t, path, `UPDATE game_turns SET end_reason = 'skipped', ended_at = created_at WHERE id = 't1'`,
 		`UPDATE game_turns SET hinted_at = started_at + 3000000 WHERE id = 't2'`,
 		`UPDATE game_turns SET end_reason = 'idle', auto_picked = 1, ended_at = started_at + 30000000 WHERE id = 't3'`)
@@ -167,7 +152,12 @@ func TestStatsShowIdleTellers(t *testing.T) {
 		"time to pick median 4.0s, slowest 4.0s",
 		"picked for the teller 1 of 2",
 		"time to the first emoji median 3.0s",
-		"no emoji at all 1 of 2 picked turns (1 ended early, 0 skipped)")
+		"no emoji at all 1 of 2 picked turns",
+		"cut short 1 without an emoji in time, 0 skipped after the pick")
+
+	change(t, path, `ALTER TABLE game_turns DROP COLUMN hinted_at`, `ALTER TABLE game_turns DROP COLUMN end_reason`,
+		`ALTER TABLE game_turns DROP COLUMN auto_picked`)
+	wantLines(t, statsOutput(t, "-db", path), "from before skipped turns", "no emoji on the board 1 of 2 picked turns")
 }
 
 func change(t *testing.T, path string, queries ...string) {

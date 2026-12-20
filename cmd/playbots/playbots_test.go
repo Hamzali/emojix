@@ -90,11 +90,18 @@ func TestCheckRules(t *testing.T) {
 		"word not on offer":      func(g *truth) { g.turns[0].options[0] = "Speed" },
 		"word offered again":     func(g *truth) { g.turns[1].optionIDs[0] = "w" },
 		"word of the last game":  func(g *truth) { g.played = map[string]bool{"y": true} },
-		"skipped after an emoji": func(g *truth) { g.turns[0].endReason, g.turns[0].hinted = "skipped", g.turns[0].started },
-		"idle too early":         func(g *truth) { g.turns[0].endReason, g.turns[0].ended = "idle", g.turns[0].started.Add(3*time.Second) },
-		"ended too early":        func(g *truth) { g.turns = g.turns[:1] },
-		"one turn too many":      func(g *truth) { g.turns = append(g.turns, turn{id: "3", teller: "a"}) },
-		"guessed after the end":  func(g *truth) { g.turns[0].ended = g.messages[0].created.Add(-time.Second) },
+		"skipped after an emoji": func(g *truth) { g.scores, g.turns[0].endReason, g.turns[0].hints = nil, "skipped", []string{"🎄"} },
+		"skipped after a guess":  func(g *truth) { g.turns[0].endReason = "skipped" },
+		"idle after an emoji": func(g *truth) {
+			g.scores, g.turns[0].endReason, g.turns[0].hinted = nil, "idle", g.turns[0].started
+		},
+		"idle too early": func(g *truth) {
+			g.scores = nil
+			g.turns[0].endReason, g.turns[0].ended = "idle", g.turns[0].started.Add(3*time.Second)
+		},
+		"ended too early":       func(g *truth) { g.turns = g.turns[:1] },
+		"one turn too many":     func(g *truth) { g.turns = append(g.turns, turn{id: "3", teller: "a"}) },
+		"guessed after the end": func(g *truth) { g.turns[0].ended = g.messages[0].created.Add(-time.Second) },
 		"guessed out of time": func(g *truth) {
 			g.messages[0].created = g.turns[0].started.Add(turnTime + time.Second)
 			g.turns[0].ended, g.scores[0].created, g.scores[0].points = time.Time{}, g.messages[0].created, 5

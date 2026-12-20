@@ -124,6 +124,7 @@ type auditor struct {
 	boardSince time.Time
 	hintsSince time.Time
 	stuckSince time.Time
+	idleTurn   string // the last one that went on without an emoji
 }
 
 func (a *auditor) tick() {
@@ -162,7 +163,8 @@ func (a *auditor) tick() {
 	}
 
 	old := now.Add(-r.cfg.maxLatency)
-	if u := t.latest(); t.idle && known && phase == phasePlaying && u.hinted.IsZero() && u.started.Add(idleAfter(turnTime)).Before(old) {
+	if u := t.latest(); known && phase == phasePlaying && u.id != a.idleTurn && u.hinted.IsZero() && !t.solvedByAny(u.id) && u.started.Add(idleAfter(turnTime)).Before(old) {
+		a.idleTurn = u.id
 		r.fail(nil, "the turn goes on %v after the pick without any emoji", now.Sub(u.started).Round(10*time.Millisecond))
 	}
 	for _, b := range r.bots {
@@ -256,6 +258,10 @@ func (t *truth) seenBy(p *page) *truth {
 
 func (t *truth) solvedWith(messageID, playerID string) bool {
 	return slices.ContainsFunc(t.scores, func(s score) bool { return s.message == messageID && s.player == playerID })
+}
+
+func (t *truth) solvedByAny(turnID string) bool {
+	return slices.ContainsFunc(t.scores, func(s score) bool { return s.turn == turnID })
 }
 
 // audit runs check on the screen. A problem counts once it is there twice in a

@@ -26,6 +26,13 @@ func guessPoints(left, turn time.Duration) int {
 
 const pointsForTeller = 5
 
+// When things happen in a turn, in percent of its length. The length itself is
+// read from the page, so it may differ from game to game.
+const (
+	firstLetters = 50
+	moreLetters  = 75
+)
+
 // idleAfter is how long the teller may take for the first emoji.
 func idleAfter(turnTime time.Duration) time.Duration { return turnTime * 3 / 8 }
 
@@ -55,8 +62,9 @@ func checkRules(t *truth, turnTime time.Duration) error {
 				}
 			}
 		}
-		if u.endReason != "" && !u.hinted.IsZero() {
-			return fmt.Errorf("turn %d was ended as %q, but the teller had sent an emoji", i+1, u.endReason)
+		// After clearing the board a teller may still skip, but is not idle.
+		if u.endReason != "" && (len(u.hints) > 0 || t.solvedByAny(u.id) || u.endReason == "idle" && !u.hinted.IsZero()) {
+			return fmt.Errorf("turn %d was ended as %q, but there was an emoji or a right guess", i+1, u.endReason)
 		}
 		if u.endReason == "idle" && turnTime > 0 && u.ended.Before(u.started.Add(idleAfter(turnTime))) {
 			return fmt.Errorf("turn %d was ended as idle after %v of %v, too early", i+1, u.ended.Sub(u.started), turnTime)
@@ -161,8 +169,7 @@ func (t *truth) secrets(playerID string, turnTime time.Duration, now time.Time) 
 }
 
 // lettersAllowed is how many letters of the word the guessers see by now: none
-// in the first half of the turn, a third from three quarters on, half of that in
-// between. Words below 4 letters stay hidden. See usecase/letters.go.
+// before firstLetters, a third from moreLetters on, half of that in between. Words below 4 letters stay hidden. See usecase/letters.go.
 func (u turn) lettersAllowed(turnTime time.Duration, now time.Time) int {
 	letters := 0
 	for _, r := range u.word {
@@ -172,9 +179,9 @@ func (u turn) lettersAllowed(turnTime time.Duration, now time.Time) int {
 	}
 	elapsed := now.Sub(u.started)
 	switch {
-	case letters < 4 || u.started.IsZero() || elapsed < turnTime/2:
+	case letters < 4 || u.started.IsZero() || elapsed < turnTime*firstLetters/100:
 		return 0
-	case elapsed < turnTime*3/4:
+	case elapsed < turnTime*moreLetters/100:
 		return max(1, letters/3/2)
 	default:
 		return max(1, letters/3)

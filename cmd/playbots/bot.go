@@ -233,6 +233,9 @@ func (b *bot) load(path string, form url.Values, htmx bool) (p *page, elsewhere 
 		return nil, to, nil
 	}
 	if got.status != http.StatusOK {
+		if got.status == http.StatusConflict && strings.HasSuffix(path, "/skip") {
+			return nil, "", nil // too late to skip, see there
+		}
 		if b.r.cfg.chaos && got.status < 500 {
 			return nil, "", nil
 		}

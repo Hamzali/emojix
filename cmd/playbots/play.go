@@ -114,7 +114,7 @@ func (b *bot) skip(p *page) {
 	}
 	turnTime, pickTime := b.r.times()
 	phase, _, known := t.phase(pickTime, turnTime, time.Now())
-	if u := t.latest(); u.id == turnID && u.hinted.IsZero() && known && (phase == phasePicking || phase == phasePlaying) {
+	if u := t.latest(); u.id == turnID && len(u.hints) == 0 && !t.solvedByAny(u.id) && known && (phase == phasePicking || phase == phasePlaying) {
 		b.r.fail(b, "skipped the turn, but it goes on")
 	}
 }
@@ -205,7 +205,8 @@ func (b *bot) chatAlong(turnID string) {
 }
 
 func (b *bot) guessAlong(turnID string) {
-	wrong, tooSlow := b.upTo(3), b.chance(0.15)
+	// Few know the word without an emoji. If all did, no turn would end as idle.
+	wrong, tooSlow, psychic := b.upTo(3), b.chance(0.15), b.chance(0.1)
 	for b.think() {
 		p, gone := b.onScreen(turnID)
 		switch {
@@ -220,11 +221,17 @@ func (b *bot) guessAlong(turnID string) {
 				b.guessWrong(p)
 			}
 			wrong--
-		case !tooSlow: // else waits for the turn to be over
+		case !tooSlow && (psychic || b.seesEmoji(p)): // else waits, maybe for the turn to be over
 			b.guessRight(p, turnID)
 			return
 		}
 	}
+}
+
+func (b *bot) seesEmoji(p *page) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(p.hints) > 0
 }
 
 // guessLate sends the answer when the turn is over, like a guess that was on its
