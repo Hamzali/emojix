@@ -14,8 +14,9 @@ const (
 	EndedSkipped = "skipped" // the teller gave the turn up
 )
 
-// ErrTooLateToSkip is returned once the others have something to guess with.
-var ErrTooLateToSkip = errors.New("the first emoji is sent already")
+// ErrTooLateToSkip is returned once the others have something to guess with, or
+// somebody knew the word without: cutting the turn then would be unfair to them.
+var ErrTooLateToSkip = errors.New("the first emoji is sent or the word is solved")
 
 // idleAfter is how long the teller may take for the first emoji: 30 of 80 s. That
 // is plenty to think and find one, it is before the first letters appear at half
@@ -42,9 +43,9 @@ func (e *emojixUsecase) cutTurn(ctx context.Context, gameID, turnID, reason stri
 	return cut, err
 }
 
-// SkipTurn lets the teller give up the turn until the first emoji is sent. It
-// counts as their turn of the round and changes no points. Naming the turn keeps
-// a late or second tap from skipping another one.
+// SkipTurn lets the teller give up the turn until the first emoji is sent or
+// somebody solved the word. It counts as their turn of the round and changes no
+// points. Naming the turn keeps a late or second tap from skipping another one.
 func (e *emojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	turn, err := e.playerTurn(ctx, gameID, userID)

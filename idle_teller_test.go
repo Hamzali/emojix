@@ -78,6 +78,30 @@ func TestIdleTeller_OneEmojiIsEnough(t *testing.T) {
 	}
 }
 
+// Someone may know the word without any emoji. Their points must stay fair.
+func TestIdleTeller_TurnGoesOnOnceSomebodySolvedIt(t *testing.T) {
+	g := newSeatGame(t, 3)
+	teller, other := g.players[0], g.players[2]
+	g.pickOnly()
+	g.guess(g.players[1])
+	if s := g.state(teller); !s.IdleAt.IsZero() {
+		t.Error("the teller is still warned and offered to skip")
+	}
+	if err := g.skip(teller, g.state(teller).TurnID); !errors.Is(err, usecase.ErrTooLateToSkip) {
+		t.Errorf("skip after a right guess = %v, want ErrTooLateToSkip", err)
+	}
+	g.pass(idleAfter + time.Second)
+	if g.state(other).TurnEnded {
+		t.Fatal("the turn was cut short for who is still guessing")
+	}
+	g.seen()
+	g.advance(usecase.DefaultTimings.Turn)
+	g.waitFor("turnended")
+	if s := g.state(other); s.EndReason != "" {
+		t.Errorf("a turn that ran out has reason %q", s.EndReason)
+	}
+}
+
 func TestSkipTurn(t *testing.T) {
 	for name, picked := range map[string]bool{"while picking": false, "before the first emoji": true} {
 		t.Run(name, func(t *testing.T) {

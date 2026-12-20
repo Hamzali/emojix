@@ -135,13 +135,14 @@
             {{ end }}
           {{ end }}
         {{ else }}
-          {{/* sse:profile: the empty board names the teller. */}}
+          {{/* sse:profile: the empty board names the teller. sse:guessed: a solved
+               turn cannot be skipped any more. */}}
           <div
             class="hint-board"
             role="status"
             aria-label="Emoji hints"
             hx-get="/game/{{ .GameID }}/hint"
-            hx-trigger="sse:hint,sse:profile"
+            hx-trigger="sse:hint,sse:profile{{ if .IsTeller }},sse:guessed{{ end }}"
           >
             {{ template "hint-board" . }}
           </div>
@@ -413,8 +414,11 @@
 
         // A lost redraw leaves an outdated page, and after a right guess chat lines
         // wait for it. The live updates may have noticed nothing, so ask again.
+        let redrawTimer; // one for all that failed
         const redrawAgain = (e) => {
-          if (e.target.matches(".redraw")) setTimeout(() => e.target.isConnected && htmx.trigger(e.target, "retry"), 1000);
+          if (!e.target.matches(".redraw")) return;
+          clearTimeout(redrawTimer);
+          redrawTimer = setTimeout(() => e.target.isConnected && htmx.trigger(e.target, "retry"), 1000);
         };
         document.body.addEventListener("htmx:sendError", redrawAgain);
         document.body.addEventListener("htmx:timeout", redrawAgain);

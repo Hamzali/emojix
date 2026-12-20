@@ -68,7 +68,9 @@ func (r *sqliteGameRepository) AutoPickWord(ctx context.Context, turnID string, 
 func (r *sqliteGameRepository) CutTurn(ctx context.Context, turnID, reason string) (bool, error) {
 	return r.editTurnHint(ctx, `
 		UPDATE game_turns SET ended_at = ?, end_reason = ?
-		WHERE id = ? AND ended_at IS NULL AND hinted_at IS NULL AND id = (
+		WHERE id = ? AND ended_at IS NULL AND hinted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM game_scores s WHERE s.game_id = game_turns.game_id AND s.turn_id = game_turns.id)
+		AND id = (
 			SELECT latest.id FROM game_turns latest
 			WHERE latest.game_id = game_turns.game_id
 			ORDER BY latest.created_at DESC LIMIT 1

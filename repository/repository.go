@@ -53,8 +53,8 @@ type GameRepository interface {
 	ClearTurnHint(ctx context.Context, turnID string) (bool, error)
 	// EndTurn marks a turn as over before its time is up.
 	EndTurn(ctx context.Context, turnID string) error
-	// CutTurn ends the game's latest turn, for a reason, unless it is over or had
-	// an emoji already. It reports whether it did.
+	// CutTurn ends the game's latest turn, for a reason, unless it is over, had
+	// an emoji already or somebody solved it. It reports whether it did.
 	CutTurn(ctx context.Context, turnID, reason string) (bool, error)
 	CountTurnsByTeller(ctx context.Context, gameID string) (map[string]int, error)
 
