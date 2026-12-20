@@ -25,14 +25,24 @@
   color: var(--ui-red);
 }
 
-:is(.word-options, .skip-form) {
+@property --taps-on-arrival {
+  syntax: "none | auto";
+  inherits: true;
+  initial-value: auto;
+}
+
+.root {
   animation: ignore-taps-meant-for-the-last-screen 500ms;
+}
+
+:is(.word-options, .skip-form) {
+  pointer-events: var(--taps-on-arrival);
 }
 
 @keyframes ignore-taps-meant-for-the-last-screen {
   from,
   99% {
-    pointer-events: none;
+    --taps-on-arrival: none;
   }
 }
 
