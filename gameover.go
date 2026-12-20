@@ -3,7 +3,6 @@ package emojix
 import (
 	"emojix/model"
 	"emojix/usecase"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,24 +21,24 @@ func parseRounds(s string) (int, error) {
 	return n, nil
 }
 
-// headline announces the winner of a finished game, or everyone who tied.
+// headline announces who won a finished game. The ranking right below it names
+// everyone, so a tie of more than two stays short.
 func headline(standings []model.Standing) string {
 	var winners []string
 	for _, s := range standings {
 		if s.Winner {
-			winners = append(winners, strings.TrimSpace(s.Avatar+" "+s.Nickname))
+			winners = append(winners, strings.TrimPrefix(s.Avatar+"\u00a0"+s.Nickname, "\u00a0"))
 		}
 	}
-	const shown = 3
-	switch n := len(winners); {
-	case n == 0:
+	switch len(winners) {
+	case 0:
 		return "Nobody scored"
-	case n == 1:
+	case 1:
 		return winners[0] + " wins!"
-	case n > shown+1:
-		return fmt.Sprintf("%s and %d more tie!", strings.Join(winners[:shown], ", "), n-shown)
+	case 2:
+		return winners[0] + " and " + winners[1] + " tie!"
 	default:
-		return strings.Join(winners[:n-1], ", ") + " and " + winners[n-1] + " tie!"
+		return "It's a tie!"
 	}
 }
 

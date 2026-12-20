@@ -273,6 +273,12 @@ func (r *run) createGame(lobby *node) (*page, error) {
 			f.values.Set("list-id", list)
 			fmt.Fprintf(r.out, "words: %s\n", list)
 		}
+		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "pace" }) {
+			options := sel.all(func(n *node) bool { return n.tag == "option" })
+			pace := options[host.upTo(len(options)-1)].attr["value"]
+			f.values.Set("pace", pace)
+			fmt.Fprintf(r.out, "pace: %s\n", pace)
+		}
 		if r.cfg.rounds > 0 {
 			f.values.Set("rounds", strconv.Itoa(r.cfg.rounds))
 		}

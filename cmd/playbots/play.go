@@ -398,16 +398,26 @@ func (b *bot) checkWord(gameID, turnID, answer string) {
 	}
 }
 
-// post sends a chat line or guess and adds the answer to the board it was sent
-// from, as htmx does.
+// post sends a chat line or guess and adds the answer to the page, also if that
+// was redrawn meanwhile. Some lines go out twice, as if the first answer got lost.
 func (b *bot) post(p *page, kind, path, text string) (reply, error) {
-	got, err := b.request(kind, path, url.Values{"content": {text}}, true)
+	values := url.Values{"content": {text}, "id": {b.lineID()}}
+	if b.r.cfg.chaos && b.chance(0.15) {
+		b.r.count("lines sent again")
+		if _, err := b.request(kind, path, values, true); err != nil {
+			return reply{}, err
+		}
+	}
+	got, err := b.request(kind, path, values, true)
 	if err != nil || got.status != http.StatusOK {
 		return got, err
 	}
 	root, err := parseHTML(got.body)
 	if err != nil {
 		return got, b.r.fail(b, "broken HTML in the answer to a %s: %v", kind, err)
+	}
+	if now := b.current(); now != nil && now.gameID == p.gameID {
+		p = now
 	}
 	for _, l := range readLines(root) {
 		b.addLine(p, l)

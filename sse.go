@@ -34,6 +34,9 @@ func stateVersion(gs model.GameState) string {
 	gs.Hints = nil    // the board reloads on its own, see hintsVersion
 	gs.AutoPicked, gs.CanSkip, gs.IdleAt, gs.IdleWarnAt = false, false, time.Time{}, time.Time{}
 	gs.TellerNickname, gs.TellerAvatar = "", ""
+	gs.NextTeller.Nickname, gs.NextTeller.Avatar = "", ""
+	// Full of names, and nothing in them changes once they are shown.
+	gs.Recap, gs.Gallery, gs.Awards = model.TurnRecap{}, nil, nil
 	gs.Leaderboard = slices.Clone(gs.Leaderboard)
 	for i := range gs.Leaderboard {
 		gs.Leaderboard[i].Nickname, gs.Leaderboard[i].Avatar = "", ""
@@ -87,10 +90,6 @@ func (e *webServer) checkPage(r *http.Request, gameID, userID string) (missed []
 			break
 		}
 	}
-	for _, m := range gs.Messages {
-		if !m.Me { // own lines are added by the response to sending them
-			missed = append(missed, m)
-		}
-	}
-	return missed, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
+	// Own lines too: the answer to sending them may have gone to the board before.
+	return gs.Messages, false, namesVersion(gs) != r.URL.Query().Get("n"), hintsVersion(gs) != r.URL.Query().Get("h")
 }

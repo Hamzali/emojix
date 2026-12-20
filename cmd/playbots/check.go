@@ -200,46 +200,24 @@ func (a *auditor) tick() {
 // checkLines looks for chat lines missing from the screen or on it twice. Lines
 // newer than old may still be on their way.
 func (b *bot) checkLines(lines []chatLine, t *truth, old time.Time) string {
-	byID, mine := map[string]int{}, map[string]int{}
+	byID := map[string]int{}
 	for _, l := range lines {
-		if l.id != "" {
-			byID[l.id]++
-		} else {
-			mine[l.text]++ // the answer to our own post has no ID
-		}
+		byID[l.id]++
 	}
-	// "got it" lines are all alike, so their own lines are compared by text.
-	type tally struct{ shown, old, sent int }
-	own := map[string]tally{}
 	for _, m := range t.messages {
 		text := m.text
 		if t.solvedWith(m.id, m.player) {
 			author, _ := t.player(m.player)
 			text = author.name + " got it!"
 		}
-		n := byID[m.id]
-		if n > 1 {
-			return fmt.Sprintf("the chat line %q is there %d times", text, n)
-		}
-		isOld := m.created.Before(old)
+		whose := "someone else's"
 		if m.player == b.userID {
-			sum := own[text]
-			sum.shown += n
-			sum.sent++
-			if isOld {
-				sum.old++
-			}
-			own[text] = sum
-		} else if n == 0 && isOld {
-			return fmt.Sprintf("someone else's chat line %q is missing %v after it was sent", text, time.Since(m.created).Round(10*time.Millisecond))
+			whose = "their own"
 		}
-	}
-	for text, sum := range own {
-		if sum.shown += mine[text]; sum.shown > sum.sent {
-			return fmt.Sprintf("their own chat line %q is there %d times, sent %d times", text, sum.shown, sum.sent)
-		}
-		if sum.shown < sum.old {
-			return fmt.Sprintf("their own chat line %q is missing long after it was sent", text)
+		if n := byID[m.id]; n > 1 {
+			return fmt.Sprintf("%s chat line %q is there %d times", whose, text, n)
+		} else if n == 0 && m.created.Before(old) {
+			return fmt.Sprintf("%s chat line %q is missing %v after it was sent", whose, text, time.Since(m.created).Round(10*time.Millisecond))
 		}
 	}
 	return ""

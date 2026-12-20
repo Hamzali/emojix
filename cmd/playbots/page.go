@@ -250,7 +250,7 @@ func readScreen(root *node, gameID string) (screen, error) {
 				s.next = link
 			}
 		}
-	case len(board.class("turn-wait")) > 0:
+	case board.has("is-between"):
 		s.phase = phaseEnded
 	case len(board.class("hint-board")) > 0:
 		s.phase = phasePlaying

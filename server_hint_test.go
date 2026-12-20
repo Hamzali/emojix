@@ -189,8 +189,8 @@ func TestHintBoard_CatchesUpAfterReconnectAndRestart(t *testing.T) {
 	}
 }
 
-// The board belongs to a running turn: nothing of it is left once the game is
-// over, and a rematch starts empty.
+// The board belongs to a running turn: once the game is over only the gallery
+// still shows it, and a rematch starts empty.
 func TestHintBoard_EndsWithTheGame(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 200 * time.Millisecond, Rejoin: time.Minute})
 	ann, bob := w.player(), w.player()
@@ -221,7 +221,7 @@ func TestHintBoard_EndsWithTheGame(t *testing.T) {
 
 	for _, p := range []*rtPlayer{ann, bob} {
 		page := p.page()
-		for _, gone := range []string{`class="picker"`, `class="hint-board"`, "is-telling", "🔫"} {
+		for _, gone := range []string{`class="picker"`, `class="hint-board"`, "is-telling"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("final screen still has %s", gone)
 			}

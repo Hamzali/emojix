@@ -70,6 +70,9 @@ func (m *MockGameRepository) GetLatestTurn(ctx context.Context, id string) (mode
 	}
 	return m.GetLatestTurnMock(ctx, id)
 }
+func (m *MockGameRepository) GetPlayedTurns(ctx context.Context, id string) ([]model.PlayedTurn, error) {
+	return nil, nil
+}
 func (m *MockGameRepository) AddTurn(ctx context.Context, params repository.AddTurnParams) (model.GameTurn, error) {
 	m.AddTurnCalled = true
 	return m.AddTurnMock(ctx, params)
@@ -147,6 +150,9 @@ func (m *MockWordRepository) GetLists(ctx context.Context) ([]model.WordList, er
 }
 
 func (m *MockWordRepository) GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error) {
+	if m.GetWordsToOfferMock == nil {
+		return nil, nil
+	}
 	return m.GetWordsToOfferMock(ctx, listID, gameID)
 }
 

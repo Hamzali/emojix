@@ -39,12 +39,13 @@ type bot struct {
 // goes to the old one.
 type page struct {
 	screen
-	gameID    string
-	stop      context.CancelFunc // ends the event stream
-	redrawing bool
-	starting  bool            // about to press Start
-	loading   map[string]bool // by region
-	reload    map[string]bool // asked for while loading
+	gameID      string
+	stop        context.CancelFunc // ends the event stream
+	redrawing   bool
+	starting    bool            // about to press Start
+	loading     map[string]bool // by region
+	lastEventID string          // of the live updates
+	reload      map[string]bool // asked for while loading
 }
 
 func newBot(r *run, n int) *bot {
@@ -84,6 +85,13 @@ func (b *bot) letters(n int) string {
 		s.WriteByte("bcdfghjkmpqvwxz"[b.upTo(14)])
 	}
 	return s.String()
+}
+
+// lineID is what the page makes up for a line it sends.
+func (b *bot) lineID() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return fmt.Sprintf("%016x%016x", b.rng.Uint64(), b.rng.Uint64())
 }
 
 // wait sleeps and reports false if the run is over.
@@ -325,6 +333,11 @@ func (b *bot) listen(ctx context.Context, p *page) (status int, err error) {
 		return 0, err
 	}
 	req.Header.Set("Accept", "text/event-stream")
+	b.mu.Lock()
+	if p.lastEventID != "" { // browsers do this when they lost a stream, not on a new page
+		req.Header.Set("Last-Event-ID", p.lastEventID)
+	}
+	b.mu.Unlock()
 	started := time.Now()
 	resp, err := b.client.Do(req)
 	if err != nil {
@@ -348,6 +361,10 @@ func (b *bot) listen(ctx context.Context, p *page) (status int, err error) {
 				b.onEvent(p, event, strings.Join(data, "\n"), started)
 			}
 			event, data = "", nil
+		case strings.HasPrefix(line, "id: "):
+			b.mu.Lock()
+			p.lastEventID = line[len("id: "):]
+			b.mu.Unlock()
 		case strings.HasPrefix(line, "event: "):
 			event = line[len("event: "):]
 		case strings.HasPrefix(line, "data: "):
@@ -384,16 +401,14 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 		b.checkLeak("a live chat line", data, screen{lines: lines}, t)
 		for _, l := range lines {
 			b.addLine(p, l)
-			if l.id == "" {
-				// Nearly the answer, or a line with it: only the teller may know.
+			if i := slices.IndexFunc(t.messages, func(m message) bool { return m.id == l.id }); i >= 0 {
+				happened = t.messages[i].created
+			} else {
+				// Not stored: nearly the answer, or a line with it. Only the teller may know.
 				b.r.count("near misses shown to the teller")
 				if p.hintURL == "" && t.latest().teller != b.userID {
 					b.r.fail(b, "got the line %q, which is only for the teller", l.text)
 				}
-			} else if i := slices.IndexFunc(t.messages, func(m message) bool { return m.id == l.id }); i >= 0 {
-				happened = t.messages[i].created
-			} else {
-				b.r.fail(b, "a live chat line nobody sent: %q", l.text)
 			}
 		}
 	case "wordpicked":
