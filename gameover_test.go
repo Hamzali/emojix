@@ -78,7 +78,7 @@ func TestFinalScreen(t *testing.T) {
 		newServer(uc, nil).renderWith(NewHTMLView()).Game(w, r)
 		return w
 	}
-	const again, chat, guess = `action="/game/g1/again"`, `id="chat-input"`, `id="guess-input"`
+	const again, chat, guess = `action="/game/g1/again"`, `id="say-input"`, `Your guess`
 
 	page := get(final, false).Body.String()
 	for _, want := range []string{"🦊 Ann wins!", "Bob", "35", "25", again, chat, `href="/"`, "sse:playagain"} {

@@ -376,7 +376,7 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 	content := r.PostForm.Get("content")
 
 	// process message
-	correct, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
+	result, err := e.emojixUsecase.Guess(ctx, gameID, session.UserID, content)
 	if err != nil {
 		e.rejectInput(w, err, "failed to process guess")
 		return
@@ -384,13 +384,19 @@ func (e *webServer) Guess(w http.ResponseWriter, r *http.Request) {
 
 	msg := model.GameStateMessage{Me: true, Nickname: session.Nickname}
 	e.signMessage(r, gameID, session.UserID, &msg)
-	if correct {
+	msg.Content = content
+	switch result {
+	case usecase.GuessCorrect:
 		w.Header().Set("Hx-Trigger", "guessed")
 		msg.Content = usecase.GotItMessage(msg.Nickname)
 		msg.IsSystem = true
-	} else {
+	case usecase.GuessClose:
+		w.Header().Set("Hx-Trigger", "closeguess")
+		msg.IsGuess, msg.IsClose = true, true
+	case usecase.GuessAsChat:
+		w.Header().Set("Hx-Trigger", "notaguess")
+	default:
 		w.Header().Set("Hx-Trigger", "wrongguess")
-		msg.Content = content
 		msg.IsGuess = true
 	}
 	err = e.view.renderGameMsg(w, msg)
@@ -543,6 +549,7 @@ func (e *webServer) Sse(w http.ResponseWriter, r *http.Request) {
 				Nickname: msgNotif.Nickname,
 				Content:  msgNotif.Content,
 				IsSystem: msgNotif.IsSystem,
+				IsClose:  msgNotif.IsClose,
 			}
 			e.signMessage(r, gameID, msgNotif.UserID, &msg)
 			return sendGameMsg(msg)

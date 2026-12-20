@@ -121,9 +121,9 @@ test('a wrong guess gets feedback, clears the box and is shown to the others', a
   const [guesser] = guessers;
   await pickWord(teller, guessers);
 
-  await guess(guesser, 'nonsense'); // one word: longer than the answer is refused
+  await guess(guesser, 'nonsense');
 
-  await expect(guesser.locator('.guess-form .guess-flash')).not.toBeEmpty();
+  await expect(guesser.getByText('Nope')).toBeVisible();
   await expect(guessInput(guesser)).toHaveValue('');
   await expect(guessInput(guesser)).toBeVisible();
   await expect(messages(teller)).toContainText('nonsense');
@@ -147,21 +147,22 @@ test('chat arrives live, commas included', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer));
   await pickWord(teller, guessers);
 
-  await say(guessers[0], 'red, green, blue');
+  // Too many words for any answer, so it is chat.
+  await guess(guessers[0], 'red, green, blue, or maybe something else?');
 
-  await expect(chatInput(guessers[0])).toHaveValue('');
+  await expect(guessInput(guessers[0])).toHaveValue('');
+  await expect(guessers[0].getByText('Posted as chat')).toBeVisible();
   for (const page of [teller, guessers[0]]) {
     await expect(messages(page).getByText('red, green, blue')).toHaveCount(1);
   }
 });
 
-test('the answer typed into chat is not shown to a player still guessing', async ({ newPlayer }) => {
+test('a chat line with the answer is not shown to a player still guessing', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const word = await pickWord(teller, guessers);
 
-  await say(guessers[0], `psst, ${word}`);
-  await expect(chatInput(guessers[0])).toHaveValue('');
-  await say(guessers[0], 'that was it');
+  await guess(guessers[0], `psst, I think it is ${word}`);
+  await guess(guessers[0], 'well maybe that was it, who knows');
 
   await expect(messages(guessers[1])).toContainText('that was it');
   await expect(messages(guessers[1])).not.toContainText(word);
@@ -176,7 +177,41 @@ test('a right guess with a trailing space counts', async ({ newPlayer }) => {
   await expect.poll(() => shownWord(guessers[0])).toBe(word);
 });
 
-test('quick guesses and chat lines all arrive in order while answers are slow', async ({ newPlayer }) => {
+test('a near miss is cheered on without helping the others', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const [guesser, other] = guessers;
+  const word = await pickWord(teller, guessers, 6);
+  const nearly = word.slice(0, -1);
+
+  await guess(guesser, nearly);
+  await expect(guesser.getByText('So close!')).toBeVisible();
+  await expect(messages(teller)).toContainText(nearly);
+  await guess(guesser, 'nonsense');
+
+  await expect(messages(other)).toContainText('nonsense');
+  await expect(messages(other)).not.toContainText(nearly);
+  await expect(guessInput(guesser)).toBeVisible(); // it did not count as right
+});
+
+test('letters appear as time runs out, the same for everyone and after a reload', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
+  const [one, two] = guessers;
+  const word = await pickWord(teller, guessers, 6);
+  expect((await shownWord(one)).trim()).toBe('');
+  await guessInput(one).fill('half a');
+
+  await expect.poll(() => shownWord(one), { timeout: pace.turn * 1000 }).toMatch(/\S/);
+  const letters = (await shownWord(one)).replace(/\s/g, '');
+  expect(letters.length).toBeLessThanOrEqual(word.length / 3);
+  expect(word).toContain(letters[0]);
+  const seen = await shownWord(one);
+  await expect.poll(() => shownWord(two)).toBe(seen);
+  await expect(guessInput(one)).toHaveValue('half a');
+  await two.reload();
+  expect(await shownWord(two)).toBe(seen);
+});
+
+test('quick lines all arrive in order while answers are slow', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const [fast, other] = guessers;
   const word = await pickWord(teller, guessers);
@@ -190,18 +225,34 @@ test('quick guesses and chat lines all arrive in order while answers are slow', 
 
   await guess(fast, 'nonsense');
   await guess(fast, word);
-  await say(fast, 'first line');
-  await say(fast, 'second line');
-  await chatInput(fast).fill('still typing');
+  await guess(fast, word); // a double tap
+  // What comes after the right guess is chat.
+  await guess(fast, 'yay');
+  await guess(fast, 'that was a nice one');
+  await guessInput(fast).fill('still typing');
   answer();
 
   for (const page of [fast, teller, other]) {
-    const lines = messages(page).getByRole('paragraph');
-    await expect(lines.filter({ hasText: /nonsense|got it/ })).toHaveText([/nonsense/, /got it/]);
-    await expect(lines.filter({ hasText: /(first|second) line/ })).toHaveText([/first line/, /second line/]);
+    await expect(messages(page).getByRole('paragraph')).toHaveText([/that was a nice one/, /yay/, /got it/, /nonsense/]);
   }
   await expect(guessInput(fast)).toBeHidden();
   await expect(chatInput(fast)).toHaveValue('still typing');
+  await say(fast, 'and chatting on');
+  await expect(messages(other)).toContainText('and chatting on');
+});
+
+test('a half typed guess ends with its turn, half typed chat does not', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 4));
+  const [solver, guesser, chatter] = guessers;
+  const word = await pickWord(teller, guessers);
+
+  await guessInput(guesser).fill('skyf');
+  await guessInput(chatter).fill('wait, what on earth is that supposed to');
+  await guess(solver, word);
+
+  for (const page of [guesser, chatter]) await expect(chatInput(page)).toBeVisible({ timeout: (pace.turn + 3) * 1000 });
+  await expect(chatInput(guesser)).toHaveValue('');
+  await expect(chatInput(chatter)).toHaveValue('wait, what on earth is that supposed to');
 });
 
 test('typed text survives redraws, and a rename between turns shows live', async ({ newPlayer, baseURL }) => {
@@ -219,7 +270,8 @@ test('typed text survives redraws, and a rename between turns shows live', async
   }
 
   const word = await pickWord(teller, [other, typist]); // redraws everyone
-  await guessInput(typist).fill('half a gue');
+  await expect(guessInput(typist)).toHaveValue('half a mess');
+  await guessInput(typist).fill('half');
   // Within a turn, only a page that missed something is redrawn.
   wire.cut();
   await guess(other, word);
@@ -227,8 +279,7 @@ test('typed text survives redraws, and a rename between turns shows live', async
   wire.restore();
 
   await expect(playerRows(typist).filter({ hasText: '✓' })).toHaveCount(1);
-  await expect(guessInput(typist)).toHaveValue('half a gue');
-  await expect(chatInput(typist)).toHaveValue('half a mess');
+  await expect(guessInput(typist)).toHaveValue('half');
   wire.close();
 });
 
@@ -239,22 +290,20 @@ test('a short connection loss keeps typed text and delivers missed chat once', a
   await joinByLink(unlucky, wire.url + new URL(host.url()).pathname);
   const { teller } = await findTeller([host]); // the first to join tells first
   await pickWord(teller, [other, unlucky]);
-  await say(other, 'before');
+  await guess(other, 'before');
   await expect(messages(unlucky)).toContainText('before');
-  await guessInput(unlucky).fill('half a gue');
-  await chatInput(unlucky).fill('half a mess');
+  await guessInput(unlucky).fill('half');
 
   wire.cut();
-  await say(other, 'while you were away');
-  await expect(messages(teller)).toContainText('while you were away');
-  await expect(messages(unlucky)).not.toContainText('while you were away');
+  await guess(other, 'meanwhile');
+  await expect(messages(teller)).toContainText('meanwhile');
+  await expect(messages(unlucky)).not.toContainText('meanwhile');
   wire.restore();
 
-  for (const line of ['while you were away', 'before']) {
+  for (const line of ['meanwhile', 'before']) {
     await expect(messages(unlucky).getByText(line)).toHaveCount(1);
   }
-  await expect(guessInput(unlucky)).toHaveValue('half a gue');
-  await expect(chatInput(unlucky)).toHaveValue('half a mess');
+  await expect(guessInput(unlucky)).toHaveValue('half');
   wire.close();
 });
 

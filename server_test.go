@@ -705,8 +705,8 @@ func TestMessage_UsecaseError_500(t *testing.T) {
 
 func TestGuess_Correct_SetsHxTriggerAndRendersSystemMsg(t *testing.T) {
 	uc := newMockUsecase()
-	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (bool, error) {
-		return true, nil
+	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (usecase.GuessResult, error) {
+		return usecase.GuessCorrect, nil
 	}
 	view := &MockView{}
 	srv := newServer(uc, view)
@@ -746,8 +746,8 @@ func TestGuess_Correct_SetsHxTriggerAndRendersSystemMsg(t *testing.T) {
 
 func TestGuess_Wrong_SetsWrongguessAndRendersGuessMsg(t *testing.T) {
 	uc := newMockUsecase()
-	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (bool, error) {
-		return false, nil
+	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (usecase.GuessResult, error) {
+		return usecase.GuessWrong, nil
 	}
 	view := &MockView{}
 	srv := newServer(uc, view)
@@ -778,8 +778,8 @@ func TestGuess_Wrong_SetsWrongguessAndRendersGuessMsg(t *testing.T) {
 
 func TestGuess_UsecaseError_500(t *testing.T) {
 	uc := newMockUsecase()
-	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (bool, error) {
-		return false, errSentinel
+	uc.GuessFn = func(ctx context.Context, gameID, userID, content string) (usecase.GuessResult, error) {
+		return usecase.GuessWrong, errSentinel
 	}
 	view := &MockView{}
 	srv := newServer(uc, view)
