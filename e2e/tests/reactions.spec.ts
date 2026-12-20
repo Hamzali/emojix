@@ -96,7 +96,10 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
   for (const hint of ['pizza', 'rocket', 'robot']) await sendHint(teller, hint);
   for (const page of guessers) await guess(page, word);
 
-  for (const page of [teller, guessers[0]]) await stayOnThisScreen(page);
+  for (const page of [teller, guessers[0]]) {
+    await expect(page.locator('#recap')).toBeVisible();
+    await stayOnThisScreen(page);
+  }
   await bar(teller).getByRole('button', { name: 'Well told' }).click();
   await expect(flying(guessers[0])).toContainText('👏');
   await guessers[0].waitForTimeout(500);
