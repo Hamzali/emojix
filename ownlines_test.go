@@ -3,6 +3,7 @@ package emojix
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,11 @@ func TestRealtime_SameLineTwice(t *testing.T) {
 				near = append(near, rest[:32])
 				continue
 			}
-			ids = append(ids, rest[:1])
+			// A line sent while the stream opens can come twice, live and as a
+			// missed one. Pages drop the second by its id, and so does this.
+			if !slices.Contains(ids, rest[:1]) {
+				ids = append(ids, rest[:1])
+			}
 		}
 	}
 	if got := strings.Join(seen(tellerEvents), ""); got != "125" {
@@ -134,5 +139,35 @@ func TestRealtime_UsedLineID(t *testing.T) {
 	var lines, scores int
 	if err := w.db.QueryRow(`SELECT COUNT(*), (SELECT COUNT(*) FROM game_scores) FROM messages`).Scan(&lines, &scores); err != nil || lines != 6 || scores != 2 {
 		t.Errorf("%d lines, %d scores, %v, want 6 and 2", lines, scores, err)
+	}
+}
+
+// The answer to a line got lost, and by the time it is sent again the next turn
+// has begun.
+func TestRealtime_LineSentAgainInTheNextTurn(t *testing.T) {
+	w := newRtWorld(t, usecase.Timings{Turn: time.Minute, Pick: time.Minute, Gap: 10 * time.Millisecond, Rejoin: time.Minute})
+	teller, next, guesser := w.player(), w.player(), w.player()
+	next.join(teller.newGame())
+	guesser.join(teller.game)
+	events := guesser.connect(guesser.page())
+	events.next("init")
+
+	line := url.Values{"content": {"hello"}, "id": {strings.Repeat("a", 32)}}
+	guesser.do("POST", guesser.game+"/message", line)
+	var turn string
+	if err := w.db.QueryRow(`SELECT id FROM game_turns`).Scan(&turn); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, body := teller.do("POST", teller.game+"/skip", url.Values{"turn-id": {turn}}); code >= 400 {
+		t.Fatalf("skip: %d %s", code, body)
+	}
+	events.next("newturn")
+	if code, _, body := guesser.do("POST", guesser.game+"/message", line); code != 200 {
+		t.Fatalf("line sent again: %d %s", code, body)
+	}
+
+	var stored int
+	if err := w.db.QueryRow(`SELECT COUNT(*) FROM messages`).Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("stored %d times, %v, want once", stored, err)
 	}
 }

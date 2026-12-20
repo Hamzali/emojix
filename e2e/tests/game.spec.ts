@@ -112,7 +112,8 @@ test('a right guess shows up for everyone without a reload', async ({ newPlayer 
   }
   // The guesser still playing must not learn the word from the announcement.
   await expect(messages(other).getByRole('paragraph')).toHaveCount(1);
-  await expect(messages(other)).not.toContainText(word, { ignoreCase: true });
+  // As a word of its own: a player may be called BubblySquirrel.
+  await expect(messages(other)).not.toContainText(new RegExp(`\\b${word}\\b`, 'i'));
   await expect(guessInput(other)).toBeVisible();
 });
 

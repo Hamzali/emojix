@@ -27,7 +27,7 @@ type AddTurnParams struct {
 }
 
 // ErrLineStored means that this line was sent before: the same player stored the
-// same text with the same id in the same turn.
+// same text with the same id, maybe in an earlier turn.
 var ErrLineStored = errors.New("line is stored already")
 
 type GameRepository interface {
