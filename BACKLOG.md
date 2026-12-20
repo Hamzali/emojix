@@ -164,6 +164,19 @@ Tools (#33)
 | They refuse to play where people are playing | trust the one who starts them | a check by Claude disturbed the first family game |
 | `stats` reads only, and hides names unless asked | print everything | players' own words and names are private |
 
+Home and Turkish (#42, #43)
+
+| Decision | Instead of | Why |
+|---|---|---|
+| `./home.sh` starts the game when wanted | a service that starts with the PC | the owner's choice |
+| It backs up before each start, and keeps 10 | trust the upgrade | a new version may change the database, and migrations only go forward |
+| Data in `~/.local/share/emojix` | inside the repo | worktrees get deleted |
+| One Turkish list with a bit of everything | seven lists like in English | one choice for a whole evening; split it when it runs out |
+| Turkish is not in the Family mix | mix the languages | half the room may not know the word |
+| Words are shown as they are written | in capitals | English capitals turn i into I, another letter in Turkish |
+| Buttons and texts stay in English | translate everything | only words were asked for |
+| `tools/check.sh` runs all checks side by side | a line per check by hand | one minute for the Go part, and nothing is forgotten |
+
 ### How it was checked
 
 - Every PR was reviewed by an attacker, a reliability tester and a newcomer, except #38 (reliability only, small), #35 (no newcomer, nothing to see) and #33 (reliability only, a tool). #40 got a small layout fix after its reviews.
@@ -196,8 +209,8 @@ Housekeeping:
 - Own word lists are never deleted from the database
 - The bots don't check the gallery and the awards
 
-### Questions for the owner
+### Answers from the owner
 
-1. https at home needs its installer to be run once. It also keeps phone screens on while playing. Wanted?
-2. Should the game start with the PC, as a service? Now it runs inside a Claude session.
-3. Is a word list in another language wanted? Own words already allow it, one game at a time.
+1. https at home: yes. Its installer needs the owner's password once.
+2. Start with the PC: no, one command instead (`./home.sh`).
+3. Another language: yes, Turkish.
