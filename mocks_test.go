@@ -6,6 +6,7 @@ import (
 	"emojix/usecase"
 	"io"
 	"sync"
+	"time"
 )
 
 // MockEmojixUsecase is a per-method func-field mock of usecase.EmojixUsecase.
@@ -28,13 +29,13 @@ type MockEmojixUsecase struct {
 	GetUserCalls      int
 	GetUserLastUserID string
 
-	InitGameFn         func(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
+	InitGameFn         func(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error)
 	InitGameCalls      int
 	InitGameLastUserID string
 	InitGameLastListID string
 	InitGameLastRounds int
 
-	InitGameWithWordsFn func(ctx context.Context, userID, text string, rounds int) (model.Game, error)
+	InitGameWithWordsFn func(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error)
 
 	PlayAgainFn func(ctx context.Context, gameID, userID string) (string, error)
 
@@ -107,7 +108,7 @@ func newMockUsecase() *MockEmojixUsecase {
 		// Default: session user exists so existing handler tests keep working.
 		return model.User{ID: userID, Nickname: "sillyCat"}, nil
 	}
-	m.InitGameFn = func(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
+	m.InitGameFn = func(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error) {
 		return model.Game{}, nil
 	}
 	m.ListWordListsFn = func(ctx context.Context) ([]model.WordList, error) {
@@ -164,6 +165,8 @@ func (m *MockEmojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID
 	return m.SkipTurnFn(ctx, gameID, userID, turnID)
 }
 
+func (m *MockEmojixUsecase) TurnLength(string) time.Duration { return 80 * time.Second }
+
 func (m *MockEmojixUsecase) StartGame(ctx context.Context, gameID, userID string) error {
 	return m.StartGameFn(ctx, gameID, userID)
 }
@@ -192,18 +195,18 @@ func (m *MockEmojixUsecase) GetUser(ctx context.Context, userID string) (model.U
 	return m.GetUserFn(ctx, userID)
 }
 
-func (m *MockEmojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
+func (m *MockEmojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error) {
 	m.mu.Lock()
 	m.InitGameCalls++
 	m.InitGameLastUserID = userID
 	m.InitGameLastListID = listID
 	m.InitGameLastRounds = rounds
 	m.mu.Unlock()
-	return m.InitGameFn(ctx, userID, listID, rounds)
+	return m.InitGameFn(ctx, userID, listID, rounds, pace)
 }
 
-func (m *MockEmojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error) {
-	return m.InitGameWithWordsFn(ctx, userID, text, rounds)
+func (m *MockEmojixUsecase) InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error) {
+	return m.InitGameWithWordsFn(ctx, userID, text, rounds, pace)
 }
 
 func (m *MockEmojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (string, error) {

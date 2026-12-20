@@ -48,9 +48,11 @@ func (e *emojixUsecase) StartGame(ctx context.Context, gameID, userID string) er
 }
 
 // waitingRoom is what players see before anyone pressed Start.
-func (e *emojixUsecase) waitingRoom(gameID, currentUserID string, seated []model.Player) model.GameState {
+func (e *emojixUsecase) waitingRoom(game model.Game, currentUserID string, seated []model.Player) model.GameState {
 	return model.GameState{
-		GameID:        gameID,
+		GameID:        game.ID,
+		Rounds:        game.Rounds,
+		Pace:          game.Pace,
 		CurrentUserID: currentUserID,
 		WaitingRoom:   true,
 		CanStart:      len(seated) >= minPlayersToStart,
@@ -72,18 +74,18 @@ func (e *emojixUsecase) onPickTimeout(ctx context.Context, gameID, turnID string
 	}
 	options := []string{turn.OptionA, turn.OptionB, turn.OptionC}
 	wordID := options[mathRand.Intn(len(options))]
-	err = e.beginTurn(gameID, turn.ID, func() error { return e.gameRepo.AutoPickWord(ctx, turn.ID, wordID) })
+	err = e.beginTurn(gameID, turn, func() error { return e.gameRepo.AutoPickWord(ctx, turn.ID, wordID) })
 	if err != nil && !errors.Is(err, service.ErrTurnOver) {
 		log.Printf("failed to pick for the teller: %v", err)
 	}
 }
 
 // beginTurn runs pick, which stores the word, and starts the guessing time.
-func (e *emojixUsecase) beginTurn(gameID, turnID string, pick func() error) error {
-	if err := e.gameLoop.BeginTurn(gameID, turnID, pick); err != nil {
+func (e *emojixUsecase) beginTurn(gameID string, turn model.GameTurn, pick func() error) error {
+	if err := e.gameLoop.BeginTurn(gameID, turn.ID, pick); err != nil {
 		return err
 	}
-	e.watchIdleTeller(gameID, turnID)
+	e.watchIdleTeller(gameID, turn)
 	e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
 	return nil
 }

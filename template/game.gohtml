@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/style/waiting-room.css" />
   <link rel="stylesheet" href="/static/style/idle-teller.css" />
   <script defer src="/static/script/idle-teller.js"></script>
+  <script defer src="/static/script/phone-sleep.js"></script>
 {{ end }}
 
 {{ define "base" }}
@@ -19,7 +20,7 @@
 
   <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if .TurnEnded }} is-between{{ end }}"
     {{ with .Moment }}data-moment="{{ . }}" data-moment-id="{{ $.MomentID }}"{{ end }}
-    {{ if $guessing }}data-hurry="guess"{{ else if .MyPick }}data-hurry="pick"{{ end }} data-turn="{{ .TurnID }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ end }}
+    {{ if $guessing }}data-hurry="guess"{{ else if .MyPick }}data-hurry="pick"{{ end }} data-turn="{{ .TurnID }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ if .TurnID }} data-playing{{ end }}{{ end }}
     hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">

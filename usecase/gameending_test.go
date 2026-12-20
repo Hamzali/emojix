@@ -74,7 +74,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 1)", p, p)
 	}
 	g.boot()
-	game, err := g.uc.InitGame(ctx, players[0], "l", rounds)
+	game, err := g.uc.InitGame(ctx, players[0], "l", rounds, usecase.PaceNormal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -665,7 +665,7 @@ func TestPlayAgain(t *testing.T) {
 func TestInitGame_RejectsOtherRounds(t *testing.T) {
 	g := newEndingGame(t, 9, 1, "ann")
 	for _, rounds := range []int{-1, 0, 4, 1000} {
-		if _, err := g.uc.InitGame(ctx, "ann", "l", rounds); !errors.Is(err, usecase.ErrInvalidRounds) {
+		if _, err := g.uc.InitGame(ctx, "ann", "l", rounds, usecase.PaceNormal); !errors.Is(err, usecase.ErrInvalidRounds) {
 			t.Errorf("rounds %d: err = %v, want ErrInvalidRounds", rounds, err)
 		}
 	}

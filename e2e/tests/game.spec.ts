@@ -182,7 +182,7 @@ test('a near miss is cheered on without helping the others', async ({ newPlayer 
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   const [guesser, other] = guessers;
   const word = await pickWord(teller, guessers, 6);
-  const nearly = word.slice(0, -1) + 'x'; // only dropping an s would be right
+  const nearly = word.slice(0, 2) + word.slice(1); // "Sllippers"; "Slipper" would be right
 
   await guess(guesser, nearly);
   await expect(guesser.getByText('So close!')).toBeVisible();

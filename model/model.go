@@ -5,7 +5,8 @@ import "time"
 type Game struct {
 	ID     string
 	ListID string
-	Rounds int // how many times everyone gets to tell
+	Rounds int    // how many times everyone gets to tell
+	Pace   string // see usecase.Paces
 
 	StartedAt  time.Time // zero while players gather in the waiting room
 	FinishedAt time.Time // zero while the game is on
@@ -37,6 +38,7 @@ func (w Word) Answers() []string {
 type GameTurn struct {
 	ID        string
 	GameID    string
+	Pace      string // that of the game
 	WordID    string // empty until teller picks
 	TellerID  string
 	OptionA   string
@@ -186,9 +188,10 @@ type GameState struct {
 	Messages          []GameStateMessage
 	Leaderboard       []LeaderboardEntry
 
-	Round    int  // round being played, 0 before the first turn
-	Rounds   int  // rounds in the whole game
-	LastTurn bool // nobody is left to tell after this turn
+	Round    int    // round being played, 0 before the first turn
+	Rounds   int    // rounds in the whole game
+	Pace     string // only in the waiting room
+	LastTurn bool   // nobody is left to tell after this turn
 
 	Recap      TurnRecap // only when TurnEnded
 	NextTeller Player    // only when TurnEnded and another turn follows
