@@ -370,6 +370,7 @@ test('an undecided teller gets a word, and an idle game moves on at the pace the
 
   // The first teller never picks: one is picked for them and they can tell it.
   await expect(guessInput(second)).toBeVisible({ timeout: (pace.pick + slack) * 1000 });
+  await expect(first.getByText('We picked this word for you')).toBeVisible();
   await expect.poll(() => shownWord(first)).not.toBe('');
   await sendHint(first, 'pizza');
   await expect(hints(second)).toHaveText(['🍕']);

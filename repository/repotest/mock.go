@@ -87,6 +87,15 @@ func (m *MockGameRepository) CountTurnsByTeller(ctx context.Context, gameID stri
 	}
 	return nil, nil
 }
+func (m *MockGameRepository) AutoPickWord(ctx context.Context, turnID, wordID string) error {
+	return m.SetTurnWord(ctx, turnID, wordID)
+}
+func (m *MockGameRepository) CutTurn(ctx context.Context, turnID, reason string) (bool, error) {
+	return false, nil
+}
+func (m *MockGameRepository) SetFreeAvatar(ctx context.Context, userID, avatar string) error {
+	return nil
+}
 func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
 	m.EndTurnCalled = true
 	return nil

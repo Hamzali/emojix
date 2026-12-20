@@ -71,7 +71,7 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
 	}
 	for _, p := range append([]string{"stranger"}, players...) {
-		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 0)", p, p)
+		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 1)", p, p)
 	}
 	g.boot()
 	game, err := g.uc.InitGame(ctx, players[0], "l", rounds)

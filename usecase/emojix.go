@@ -36,6 +36,7 @@ type EmojixUsecase interface {
 	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
 	StartGame(ctx context.Context, gameID, userID string) error
+	SkipTurn(ctx context.Context, gameID, userID, turnID string) error
 	PlayAgain(ctx context.Context, gameID, userID string) (nextGameID string, err error)
 	PickWord(ctx context.Context, gameID string, userID string, wordID string) error
 	Guess(ctx context.Context, gameID string, userID string, word string) (GuessResult, error)
@@ -247,6 +248,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	gameState.CurrentUserID = currentUserID
 	gameState.IsTeller = latestTurn.TellerID == currentUserID
 	gameState.AwaitingPick = latestTurn.WordID == ""
+	gameState.EndReason = latestTurn.EndReason
 	if teller, err := findPlayer(activePlayers, latestTurn.TellerID); err == nil {
 		gameState.TellerNickname, gameState.TellerAvatar = teller.Nickname, teller.Avatar
 	}
@@ -267,7 +269,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
 		gameState.TurnDuration = e.timings.Pick
-		if e.pickExpired(latestTurn) {
+		if e.pickExpired(latestTurn) || !latestTurn.EndedAt.IsZero() {
 			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
 			return gameState, nil
@@ -321,6 +323,11 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	gameState.TurnEnded = allGuessed || turnOver
+	if gameState.IsTeller && !gameState.TurnEnded && latestTurn.HintedAt.IsZero() {
+		gameState.AutoPicked = latestTurn.AutoPicked
+		gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter())
+		gameState.IdleWarnAt = latestTurn.StartedAt.Add(e.idleAfter() * 2 / 3)
+	}
 	gameState.Word = gameWord
 
 	return gameState, nil
@@ -481,7 +488,7 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
 	}
-	err = e.beginTurn(ctx, turn, wordID)
+	err = e.beginTurn(gameID, turn.ID, func() error { return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID) })
 	if errors.Is(err, service.ErrTurnOver) {
 		return ErrPickTooLate
 	}

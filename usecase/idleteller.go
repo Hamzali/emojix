@@ -1,0 +1,81 @@
+package usecase
+
+import (
+	"context"
+	"emojix/service"
+	"errors"
+	"log"
+	"time"
+)
+
+// Reasons for a turn to be cut short, see model.GameTurn.
+const (
+	EndedIdle    = "idle"    // the teller sent no emoji
+	EndedSkipped = "skipped" // the teller gave the turn up
+)
+
+// ErrTooLateToSkip is returned once the others have something to guess with.
+var ErrTooLateToSkip = errors.New("the first emoji is sent already")
+
+// idleAfter is how long the teller may take for the first emoji: 30 of 80 s. That
+// is plenty to think and find one, it is before the first letters appear at half
+// time, and two thirds of it pass before the teller is warned.
+func (e *emojixUsecase) idleAfter() time.Duration { return e.timings.Turn * 3 / 8 }
+
+// watchIdleTeller ends the turn if no emoji comes in time. A server restart needs
+// no new watch: it replaces the turn.
+func (e *emojixUsecase) watchIdleTeller(gameID, turnID string) {
+	due := e.clock.After(e.idleAfter())
+	go func() {
+		<-due
+		if _, err := e.cutTurn(context.Background(), gameID, turnID, EndedIdle); err != nil {
+			log.Printf("failed to end an idle turn, it runs its full time: %v", err)
+		}
+	}()
+}
+
+func (e *emojixUsecase) cutTurn(ctx context.Context, gameID, turnID, reason string) (bool, error) {
+	cut, err := e.gameRepo.CutTurn(ctx, turnID, reason)
+	if cut {
+		e.gameLoop.EndGameTurn(gameID, turnID)
+	}
+	return cut, err
+}
+
+// SkipTurn lets the teller give up the turn until the first emoji is sent. It
+// counts as their turn of the round and changes no points. Naming the turn keeps
+// a late or second tap from skipping another one.
+func (e *emojixUsecase) SkipTurn(ctx context.Context, gameID, userID, turnID string) error {
+	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
+	turn, err := e.playerTurn(ctx, gameID, userID)
+	if err != nil {
+		return err
+	}
+	if turn.ID != turnID {
+		return nil
+	}
+	if turn.TellerID != userID {
+		return ErrNotTeller
+	}
+	if turn.WordID == "" {
+		err := e.gameLoop.SkipPick(gameID, turnID, func() error {
+			_, err := e.gameRepo.CutTurn(ctx, turnID, EndedSkipped)
+			return err
+		})
+		if !errors.Is(err, service.ErrTurnOver) {
+			return err
+		}
+		// Picked just now, skipped already or timed out. Go on with what it is.
+	}
+	cut, err := e.cutTurn(ctx, gameID, turnID, EndedSkipped)
+	if err != nil || cut {
+		return err
+	}
+	if turn, err = e.gameRepo.GetLatestTurn(ctx, gameID); err != nil {
+		return err
+	}
+	if turn.ID == turnID && turn.EndedAt.IsZero() && !e.turnOver(turn) {
+		return ErrTooLateToSkip
+	}
+	return nil
+}

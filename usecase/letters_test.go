@@ -30,7 +30,7 @@ func TestLetters_AppearAsTimeRunsOut(t *testing.T) {
 		// shown checks everything a guesser can load, and returns the word they see.
 		shown := func(elapsed time.Duration, want int) string {
 			t.Helper()
-			tb.clock.offset = elapsed
+			tb.clock.offset.Store(int64(elapsed))
 			var words []string
 			for _, player := range []string{"bob", "cem", "bob"} {
 				s, err := tb.uc.GameState(ctx, tb.gameID, player)

@@ -71,20 +71,19 @@ func (e *emojixUsecase) onPickTimeout(ctx context.Context, gameID, turnID string
 		return
 	}
 	options := []string{turn.OptionA, turn.OptionB, turn.OptionC}
-	err = e.beginTurn(ctx, turn, options[mathRand.Intn(len(options))])
+	wordID := options[mathRand.Intn(len(options))]
+	err = e.beginTurn(gameID, turn.ID, func() error { return e.gameRepo.AutoPickWord(ctx, turn.ID, wordID) })
 	if err != nil && !errors.Is(err, service.ErrTurnOver) {
 		log.Printf("failed to pick for the teller: %v", err)
 	}
 }
 
-// beginTurn stores the word and starts the guessing time.
-func (e *emojixUsecase) beginTurn(ctx context.Context, turn model.GameTurn, wordID string) error {
-	err := e.gameLoop.BeginTurn(turn.GameID, turn.ID, func() error {
-		return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID)
-	})
-	if err != nil {
+// beginTurn runs pick, which stores the word, and starts the guessing time.
+func (e *emojixUsecase) beginTurn(gameID, turnID string, pick func() error) error {
+	if err := e.gameLoop.BeginTurn(gameID, turnID, pick); err != nil {
 		return err
 	}
-	e.gameNotifier.PubAll(turn.GameID, &WordPickedNotification{})
+	e.watchIdleTeller(gameID, turnID)
+	e.gameNotifier.PubAll(gameID, &WordPickedNotification{})
 	return nil
 }

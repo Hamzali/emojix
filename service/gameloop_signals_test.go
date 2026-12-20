@@ -150,3 +150,38 @@ func TestGameLoop_PickTimeoutHandlerCanBeginTheTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestGameLoop_SkipPick(t *testing.T) {
+	fc := servicetest.NewFakeClock()
+	gl := service.NewGameLoop(fc)
+	defer gl.Stop()
+	ends := make(chan string, 5)
+	gl.SetOnTurnEndHandler(func(_ context.Context, id string) { ends <- id })
+	gl.Start(context.Background(), "g1", testTurn, testPick)
+	gl.NextTurn("g1", "t1")
+
+	failed := errors.New("disk full")
+	if err := gl.SkipPick("g1", "t1", func() error { return failed }); !errors.Is(err, failed) {
+		t.Fatalf("err = %v, want the one from storing", err)
+	}
+	if err := gl.SkipPick("g1", "t1", noPick); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ends:
+	case <-time.After(time.Second):
+		t.Fatal("the skipped turn did not end")
+	}
+	for name, late := range map[string]error{
+		"skip": gl.SkipPick("g1", "t1", noPick), "pick": gl.BeginTurn("g1", "t1", noPick), "other turn": gl.SkipPick("g1", "t0", noPick),
+	} {
+		if !errors.Is(late, service.ErrTurnOver) {
+			t.Errorf("%s after the skip = %v, want ErrTurnOver", name, late)
+		}
+	}
+	fc.Advance(testPick + testTurn)
+	time.Sleep(10 * time.Millisecond)
+	if len(ends) != 0 {
+		t.Error("the turn ended twice")
+	}
+}

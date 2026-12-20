@@ -3,6 +3,8 @@
   <script defer src="/static/script/emoji-picker.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
   <link rel="stylesheet" href="/static/style/waiting-room.css" />
+  <link rel="stylesheet" href="/static/style/idle-teller.css" />
+  <script defer src="/static/script/idle-teller.js"></script>
 {{ end }}
 
 {{ define "base" }}
@@ -70,10 +72,11 @@
             {{ end }}
           </p>
         {{ else if .TurnEnded }}
+          {{ template "turn-cut" . }}
           {{ if .MaskedWord }}
             <p class="pick-prompt">The word was</p>
             <div class="word-display" aria-label="Word">{{ template "game-word" . }}</div>
-          {{ else if .TellerNickname }}
+          {{ else if and .TellerNickname (not .EndReason) }}
             <p class="pick-prompt">{{ .TellerNickname }} didn't pick a word in time</p>
           {{ end }}
           <p class="pick-wait turn-wait">{{ if .LastTurn }}Final scores…{{ else }}Next turn…{{ end }}</p>
@@ -117,6 +120,7 @@
               {{ end }}
             </div>
             <p class="pick-wait">Can't decide? When the time is up, one is picked for you.</p>
+            {{ template "skip-turn" . }}
           {{ else }}
             {{ if .TellerNickname }}
               <p
@@ -268,6 +272,11 @@
 
         // The pick timer is running: don't let the name editor cover the words.
         if (root.querySelector(".word-option")) document.getElementById("profile-dialog")?.close();
+
+        if (root.querySelector(".word-option, .skip-form")) {
+          root.classList.add("is-arriving"); // see idle-teller.css
+          requestAnimationFrame(() => setTimeout(() => root.classList.remove("is-arriving"), 500));
+        }
 
         const btn = root.querySelector("#copy-game-id");
         if (btn) {
