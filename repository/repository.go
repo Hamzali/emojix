@@ -47,6 +47,9 @@ type GameRepository interface {
 	AddReaction(ctx context.Context, turnID, playerID string) error
 	// CountReactions returns for each turn ID how many players reacted, if any.
 	CountReactions(ctx context.Context, gameID string) (map[string]int, error)
+	// GetTurnBefore returns the turn before another one of the same game, without a
+	// word if none was picked, or sql.ErrNoRows.
+	GetTurnBefore(ctx context.Context, turn model.GameTurn) (model.PlayedTurn, error)
 	// GetPlayedTurns returns the turns that had a word, oldest first.
 	GetPlayedTurns(ctx context.Context, gameID string) ([]model.PlayedTurn, error)
 	AddTurn(ctx context.Context, params AddTurnParams) (model.GameTurn, error)

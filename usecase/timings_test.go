@@ -8,6 +8,7 @@ import (
 	"emojix/service"
 	"emojix/service/servicetest"
 	"emojix/usecase"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -130,17 +131,31 @@ func TestGap_ShortAfterATurnWithNothingToShow(t *testing.T) {
 	for name, tc := range map[string]struct {
 		turn      model.GameTurn
 		gap, want time.Duration
+		told      int // how many of the two players told already
 	}{
-		"told":             {model.GameTurn{WordID: "w"}, 8 * time.Second, 8 * time.Second},
-		"nobody picked":    {model.GameTurn{}, 8 * time.Second, 4 * time.Second},
-		"idle":             {model.GameTurn{WordID: "w", EndReason: usecase.EndedIdle}, 8 * time.Second, 4 * time.Second},
-		"skipped":          {model.GameTurn{EndReason: usecase.EndedSkipped}, 8 * time.Second, 4 * time.Second},
-		"idle, quick game": {model.GameTurn{EndReason: usecase.EndedIdle}, time.Second, time.Second},
+		"told": {model.GameTurn{WordID: "w"}, 6 * time.Second, 6 * time.Second, 1},
+		// Nobody picks after it, so the recap has no time on top.
+		"told, the last":   {model.GameTurn{WordID: "w"}, 6 * time.Second, 8 * time.Second, 2},
+		"nobody picked":    {model.GameTurn{}, 6 * time.Second, 4 * time.Second, 1},
+		"idle":             {model.GameTurn{WordID: "w", EndReason: usecase.EndedIdle}, 6 * time.Second, 4 * time.Second, 1},
+		"skipped":          {model.GameTurn{EndReason: usecase.EndedSkipped}, 6 * time.Second, 4 * time.Second, 1},
+		"idle, quick game": {model.GameTurn{EndReason: usecase.EndedIdle}, time.Second, time.Second, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
+			players := []model.Player{{ID: "a"}, {ID: "b"}}
+			var paused atomic.Bool
+			for i := range tc.told {
+				players[i].RoundsMissed = 1 // counts as told
+			}
 			games := &repotest.MockGameRepository{
 				GetLatestTurnMock: func(context.Context, string) (model.GameTurn, error) { return tc.turn, nil },
-				GetPlayersMock:    func(context.Context, string) ([]model.Player, error) { return nil, nil },
+				GetPlayersMock: func(context.Context, string) ([]model.Player, error) {
+					if paused.Load() {
+						return nil, nil // so that no next turn is to be set up here
+					}
+					return players, nil
+				},
+				FindByIDMock: func(context.Context, string) (model.Game, error) { return model.Game{Rounds: 1}, nil },
 			}
 			loop, clock := &servicetest.MockGameLoop{}, servicetest.NewFakeClock()
 			usecase.NewEmojixUsecase(nil, games, nil, nil, &servicetest.MockGameNotifier{}, loop, clock,
@@ -150,6 +165,7 @@ func TestGap_ShortAfterATurnWithNothingToShow(t *testing.T) {
 			for clock.PendingTimers() == 0 {
 				time.Sleep(time.Millisecond)
 			}
+			paused.Store(true)
 			clock.Advance(tc.want - time.Millisecond)
 			if clock.PendingTimers() == 0 {
 				t.Fatalf("pause is shorter than %v", tc.want)

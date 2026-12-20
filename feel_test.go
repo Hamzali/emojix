@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMoment(t *testing.T) {
@@ -79,8 +80,8 @@ func TestBetweenTurns(t *testing.T) {
 	gs := model.GameState{GameID: "g1", TurnID: "t1", TurnEnded: true, Word: "Jaws", Round: 1, Rounds: 2, TellerNickname: "Bob", NextTeller: ann,
 		Leaderboard: []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Ann", Avatar: "🦊", Me: true, Score: 40, TurnPoints: 17}, {PlayerID: "u2", Nickname: "Bob", Avatar: "🐸", IsTeller: true, Score: 25, TurnPoints: 5}},
 		Recap: model.TurnRecap{Word: "Jaws", Hints: []string{"🦈", "🌊"}, Teller: bob, TellerPoints: 5,
-			Solvers: []model.Solver{{Player: ann, Me: true, Seconds: 12, Points: 14, Extra: 3}}}}
-	wantOnPage(t, "guessed", getPage(t, gs), ">Jaws</h1>", "<li>🦈</li><li>🌊</li>", "<bdi>Ann</bdi>", "12 s", "+14", "first +3", "<bdi>Bob</bdi>", "+5 for each right guess",
+			Solvers: []model.Solver{{Player: ann, Me: true, Points: 14, Extra: 3}}}}
+	wantOnPage(t, "guessed", getPage(t, gs), ">Jaws</h1>", "<li>🦈</li><li>🌊</li>", "<bdi>Ann</bdi>", "!12 s", "+14", "first +3", "<bdi>Bob</bdi>", "+5 for each right guess",
 		`<strong class="recap-total">40</strong>`, `<strong class="recap-total">25</strong>`, `value="😂"`,
 		"You're next!", "Round 1 of 2", "!Nobody got it", "!data-hurry")
 
@@ -89,8 +90,8 @@ func TestBetweenTurns(t *testing.T) {
 
 	gs.EndReason = usecase.EndedIdle
 	wantOnPage(t, "idle", getPage(t, gs), "sent no emoji in time", ">Jaws</h1>", "!Nobody got it", "!told by", "Next up:", "!reaction-bar")
-	gs.Recap.Solvers = []model.Solver{{Player: ann, Seconds: 3, Points: 15}}
-	wantOnPage(t, "idle, but guessed", getPage(t, gs), "sent no emoji in time", "3 s")
+	gs.Recap.Solvers = []model.Solver{{Player: ann, Points: 15}}
+	wantOnPage(t, "idle, but guessed", getPage(t, gs), "sent no emoji in time", "+15")
 	gs.Recap.Solvers, gs.EndReason = nil, ""
 
 	gs.LastTurn, gs.NextTeller = true, model.Player{}
@@ -107,7 +108,7 @@ func TestFinalScreen_GalleryAndAwards(t *testing.T) {
 	gs := model.GameState{GameID: "g1", Finished: true,
 		Standings: []model.Standing{{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Me: true, Score: 20}, Rank: 1, Winner: true}},
 		Gallery: []model.TurnRecap{
-			{Word: "Jaws", Hints: []string{"🦈"}, Teller: bob, Solvers: []model.Solver{{Player: ann, Seconds: 3, Points: 15}}},
+			{Word: "Jaws", Hints: []string{"🦈"}, Teller: bob, Solvers: []model.Solver{{Player: ann, Points: 15}}},
 			{Word: "Heat", Teller: ann},
 		},
 		Awards: []model.Award{{Icon: "⚡", Title: "Fastest guess", Winners: []model.Player{ann, bob}, Detail: "a word in 3 s"}},
@@ -152,4 +153,25 @@ func TestStateVersion_IgnoresNamesInRecaps(t *testing.T) {
 	if stateVersion(state("Ann")) == stateVersion(next) {
 		t.Error("another next teller goes unnoticed")
 	}
+}
+
+func TestRecap_WhileSomeoneElsePicks(t *testing.T) {
+	ann, bob := model.Player{ID: "u1", Nickname: "Ann"}, model.Player{ID: "u2", Nickname: "Bob"}
+	gs := model.GameState{GameID: "g1", TurnID: "t2", AwaitingPick: true, TellerNickname: "Cat", TurnDuration: 20 * time.Second,
+		Leaderboard: []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Ann", Me: true, Score: 40}, {PlayerID: "u2", Nickname: "Bob", Score: 25}},
+		Recap:       model.TurnRecap{TurnID: "t1", Word: "Jaws", Teller: bob, TellerPoints: 5, Solvers: []model.Solver{{Player: ann, Points: 14, Extra: 3}}}}
+	wantOnPage(t, "picking", getPage(t, gs), ">Jaws</h1>", "is picking a word…", `data-duration="20000"`, "+14", "first +3", `<span class="turn-points">+5</span>`,
+		`name="turn-id" value="t1"`, "Did you like", "<bdi>Bob</bdi>'s story?", "!Next up", "!Waiting for", "!You got it", "!data-moment")
+
+	gs.Recap = model.TurnRecap{}
+	wantOnPage(t, "nothing told before", getPage(t, gs), "Waiting for", "!is picking", "!reaction-bar", "!is-between")
+}
+
+func TestReactionBar_AsksAboutTheStory(t *testing.T) {
+	me := []model.LeaderboardEntry{{PlayerID: "u1", Nickname: "Ann", Me: true, GuessedWord: true}}
+	solved := model.GameState{GameID: "g1", TurnID: "t1", TellerNickname: "Bob", Leaderboard: me}
+	wantOnPage(t, "solved", getPage(t, solved), `name="turn-id" value="t1"`, "<bdi>Bob</bdi>'s story?")
+	own := model.GameState{GameID: "g1", TurnID: "t1", TurnEnded: true, IsTeller: true, Leaderboard: me,
+		Recap: model.TurnRecap{TurnID: "t1", Word: "Jaws", Teller: model.Player{ID: "u1", Nickname: "Ann"}}}
+	wantOnPage(t, "my own story", getPage(t, own), "!Did you like")
 }

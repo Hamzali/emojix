@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"emojix/model"
 	"time"
 )
@@ -73,4 +74,26 @@ func (r *sqliteGameRepository) GetPlayedTurns(ctx context.Context, gameID string
 		turns = append(turns, t)
 	}
 	return turns, rows.Err()
+}
+
+func (r *sqliteGameRepository) GetTurnBefore(ctx context.Context, turn model.GameTurn) (model.PlayedTurn, error) {
+	var t model.PlayedTurn
+	var wordID sql.NullString
+	var startedAt, endedAt sql.NullInt64
+	err := r.db.QueryRowContext(ctx, `
+		SELECT t.id, t.word_id, t.teller_id, t.emoji_hint, t.started_at, t.ended_at, t.end_reason, COALESCE(w.word, '')
+		FROM game_turns t LEFT JOIN words w ON w.id = t.word_id
+		WHERE t.game_id = ? AND t.created_at < ? ORDER BY t.created_at DESC LIMIT 1`, turn.GameID, turn.CreatedAt.UnixMicro(),
+	).Scan(&t.ID, &wordID, &t.TellerID, &t.EmojiHint, &startedAt, &endedAt, &t.EndReason, &t.Word)
+	if err != nil {
+		return t, err
+	}
+	t.GameID, t.WordID = turn.GameID, wordID.String
+	if startedAt.Valid {
+		t.StartedAt = time.UnixMicro(startedAt.Int64)
+	}
+	if endedAt.Valid {
+		t.EndedAt = time.UnixMicro(endedAt.Int64)
+	}
+	return t, nil
 }

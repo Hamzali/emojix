@@ -76,6 +76,9 @@ func (m *MockGameRepository) AddReaction(ctx context.Context, turnID, playerID s
 func (m *MockGameRepository) CountReactions(ctx context.Context, gameID string) (map[string]int, error) {
 	return nil, nil
 }
+func (m *MockGameRepository) GetTurnBefore(ctx context.Context, turn model.GameTurn) (model.PlayedTurn, error) {
+	return model.PlayedTurn{}, sql.ErrNoRows
+}
 func (m *MockGameRepository) GetPlayedTurns(ctx context.Context, id string) ([]model.PlayedTurn, error) {
 	return nil, nil
 }
