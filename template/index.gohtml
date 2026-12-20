@@ -27,7 +27,7 @@
           <form method="post" action="/game/new" class="lobby-form">
             {{/* Good as it is, so it stays closed. The summary says what is chosen. */}}
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
-              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span> · <span data-chosen="rounds"></span> · <span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
+              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span>&nbsp;· <span data-chosen="rounds"></span>&nbsp;· <span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
                 <label for="list-id">Words</label>
                 <select id="list-id" name="list-id" required>
