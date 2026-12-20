@@ -28,6 +28,7 @@ type IndexPageViewParam struct {
 }
 
 type GamePageViewParam struct {
+	Now               time.Time // phones may have a wrong clock
 	GameID            string
 	Version           string // what the page shows; see stateVersion
 	NamesVersion      string
@@ -43,8 +44,14 @@ type GamePageViewParam struct {
 	WaitingRoom       bool
 	CanStart          bool
 	Invite            Invite // only in the waiting room
+	Joined            bool   // came to the waiting room after someone else
 	WaitingForPlayers bool
 	LeftPlayers       []string
+	EndReason         string
+	AutoPicked        bool
+	CanSkip           bool
+	IdleWarnAt        time.Time
+	IdleAt            time.Time
 	IsTeller          bool
 	TellerNickname    string
 	TellerAvatar      string
@@ -85,6 +92,12 @@ type GameWordViewParam struct {
 }
 
 type GameHintViewParam struct {
+	GameID         string
+	TurnID         string
+	AutoPicked     bool
+	CanSkip        bool
+	IdleWarnAt     time.Time
+	IdleAt         time.Time
 	Hints          []string
 	IsTeller       bool
 	TellerNickname string
@@ -137,6 +150,7 @@ func NewHTMLView() View {
 		"template/game-leaderboard-def.gohtml",
 		"template/game-word-def.gohtml",
 		"template/game-hint-def.gohtml",
+		"template/skip-turn-def.gohtml",
 		"template/game-over-def.gohtml",
 		"template/waiting-room-def.gohtml",
 	))
@@ -147,6 +161,7 @@ func NewHTMLView() View {
 	gameHintTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-hint.gohtml",
 		"template/game-hint-def.gohtml",
+		"template/skip-turn-def.gohtml",
 	))
 	gameMsgTemplate := *template.Must(template.ParseFS(templateFS,
 		"template/game-msg.gohtml",

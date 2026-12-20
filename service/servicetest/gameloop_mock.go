@@ -59,6 +59,8 @@ func (m *MockGameLoop) BeginTurn(gameID, turnID string, pick func() error) error
 	return pick()
 }
 
+func (m *MockGameLoop) SkipPick(gameID, turnID string, store func() error) error { return store() }
+
 func (m *MockGameLoop) EndGameTurn(gameID, turnID string) {
 	m.EndGameTurnCalled = true
 	if m.EndGameTurnMock != nil {

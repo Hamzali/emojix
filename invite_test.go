@@ -76,10 +76,10 @@ func TestQRCode_PathDrawsTheCode(t *testing.T) {
 }
 
 func TestWaitingRoomPage(t *testing.T) {
-	uc := newMockUsecase()
+	uc, first := newMockUsecase(), true
 	uc.GameStateFn = func(context.Context, string, string) (model.GameState, error) {
 		return model.GameState{GameID: "g1", WaitingRoom: true, CanStart: true, Leaderboard: []model.LeaderboardEntry{
-			{Nickname: "Ann", Avatar: "🦊", Me: true}, {Nickname: "Bob", Avatar: "🐸"},
+			{Nickname: "Ann", Avatar: "🦊", Me: first}, {Nickname: "Bob", Avatar: "🐸", Me: !first},
 		}}, nil
 	}
 	page := func(host string) string {
@@ -95,6 +95,15 @@ func TestWaitingRoomPage(t *testing.T) {
 			t.Errorf("waiting room lacks %q", want)
 		}
 	}
+	if strings.Contains(network, "You&#39;re in") || strings.Contains(network, "You're in") {
+		t.Error("who opened the game did not just join it")
+	}
+	first = false
+	joined := page("emojix.local")
+	if in, code := strings.Index(joined, "You're in!"), strings.Index(joined, "<svg"); in < 0 || code < in {
+		t.Error("who joined must first read that they are in")
+	}
+	first = true
 	// No form that could only be refused before the first turn.
 	if strings.Contains(network, `id="chat-input"`) {
 		t.Error("waiting room offers the chat")
