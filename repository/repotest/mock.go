@@ -27,6 +27,7 @@ type MockGameRepository struct {
 	AddPlayerCalled      bool
 	SetPlayerStateMock   func(ctx context.Context, gameID, userID string, state model.PlayerState) error
 	SetPlayerStateCalled bool
+	SetNextGameMock      func(ctx context.Context, gameID, nextGameID string) (bool, error)
 	AddScoreMock         func(ctx context.Context, gameID string, userID string, messageID string, turnID string, score int) error
 	AddScoreCalled       bool
 }
@@ -217,4 +218,8 @@ func (f *MockUnitOfWorkFactory) New(ctx context.Context) (repository.UnitOfWork,
 		return f.NewMock(ctx)
 	}
 	return &MockUnitOfWork{}, nil
+}
+
+func (m *MockGameRepository) SetNextGame(ctx context.Context, gameID, nextGameID string) (bool, error) {
+	return m.SetNextGameMock(ctx, gameID, nextGameID)
 }
