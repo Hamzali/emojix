@@ -60,21 +60,13 @@ func parseOwnWords(text string) ([]string, error) {
 		position++
 		word = withoutListMark(word, position)
 
-		tooLong := utf8.RuneCountInString(word) > MaxOwnWordLength
-		if tooLong && strings.Count(word, " ") >= 4 {
+		if utf8.RuneCountInString(word) > MaxOwnWordLength && strings.Count(word, " ") >= 4 {
 			return nil, errNotSeparated
 		}
-		if tooLong {
-			return nil, OwnWordsError(fmt.Sprintf("“%s…” is too long. Keep each one to %d characters.", string([]rune(word)[:MaxOwnWordLength/2]), MaxOwnWordLength))
-		}
-		if slices.ContainsFunc(strings.Fields(word), func(part string) bool { return utf8.RuneCountInString(part) > maxLettersWithoutSpace }) {
-			return nil, OwnWordsError(fmt.Sprintf("“%s” does not fit on a phone. Keep it to %d letters without a space.", word, maxLettersWithoutSpace))
+		if err := checkWord(word); err != nil {
+			return nil, OwnWordsError(err.Error())
 		}
 		key := strings.Join(answerWords(word), "")
-		wholeWordInOneSign := unspaced(key)
-		if key == "" || (utf8.RuneCountInString(key) == 1 && !wholeWordInOneSign) {
-			return nil, OwnWordsError(fmt.Sprintf("Nobody could guess “%s”. Use at least 2 letters.", word))
-		}
 		if slices.ContainsFunc(acceptedAnswers(word), func(a string) bool { return seen[a] }) {
 			continue
 		}
@@ -91,6 +83,21 @@ func parseOwnWords(text string) ([]string, error) {
 		return nil, OwnWordsError(fmt.Sprintf("That makes %d different word%s. Add at least %d more.", n, plural(n), MinOwnWords-n))
 	}
 	return words, nil
+}
+
+func checkWord(word string) error {
+	if utf8.RuneCountInString(word) > MaxOwnWordLength {
+		return fmt.Errorf("“%s…” is too long. Keep each one to %d characters.", string([]rune(word)[:MaxOwnWordLength/2]), MaxOwnWordLength)
+	}
+	if slices.ContainsFunc(strings.Fields(word), func(part string) bool { return utf8.RuneCountInString(part) > maxLettersWithoutSpace }) {
+		return fmt.Errorf("“%s” does not fit on a phone. Keep it to %d letters without a space.", word, maxLettersWithoutSpace)
+	}
+	key := strings.Join(answerWords(word), "")
+	wholeWordInOneSign := unspaced(key)
+	if key == "" || (utf8.RuneCountInString(key) == 1 && !wholeWordInOneSign) {
+		return fmt.Errorf("Nobody could guess “%s”. Use at least 2 letters.", word)
+	}
+	return nil
 }
 
 func plural(n int) string {

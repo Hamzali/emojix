@@ -65,6 +65,14 @@ type WordRepository interface {
 	CreatePrivateList(ctx context.Context, words []string) (listID string, err error)
 	GetWordsToOffer(ctx context.Context, listID, gameID string) ([]model.Word, error)
 	FindByID(ctx context.Context, id string) (model.Word, error)
+
+	AllLists(ctx context.Context) ([]model.WordList, error)
+	FindList(ctx context.Context, id string) (model.WordList, error)
+	ListWords(ctx context.Context, listID string) ([]model.Word, error)
+	CreateList(ctx context.Context, title string) (listID string, err error)
+	UpdateList(ctx context.Context, id, title string, hidden bool) error
+	AddWords(ctx context.Context, listID string, words []string) (wordIDs []string, err error)
+	UpdateWord(ctx context.Context, id, word string, hidden bool) error
 }
 
 type UnitOfWorkFactory interface {

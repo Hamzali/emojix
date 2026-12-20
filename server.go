@@ -22,6 +22,7 @@ type webServer struct {
 	readTimeout   time.Duration
 	checkHealth   func(context.Context) error
 	stopping      context.Context
+	admin         usecase.AdminUsecase
 }
 
 func NewWebServer(emojixUsecase usecase.EmojixUsecase, view *htmlView, opts ...Option) *webServer {
@@ -62,6 +63,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("GET /game/{id}/sse", e.untilShutdown(e.Sse))
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("POST /profile", e.UpdateProfile)
+	e.adminRoutes(mux)
 	mux.HandleFunc("GET /", e.Index)
 	return mux
 }

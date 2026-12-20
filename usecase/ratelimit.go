@@ -53,3 +53,9 @@ func (l *rateLimiter) allow(userID string, now time.Time) error {
 	l.fullAgainAt[userID] = until
 	return nil
 }
+
+func (l *rateLimiter) full(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.fullAgainAt[key].Sub(now)+l.interval > time.Duration(l.burst)*l.interval
+}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"emojix/usecase"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,5 +38,28 @@ func TestHelpShowsTheDefaultTimings(t *testing.T) {
 	}
 	if !strings.Contains(help.String(), "-rounds int") || !strings.Contains(help.String(), "(default 2)") {
 		t.Errorf("the help does not show the default rounds:\n%s", help.String())
+	}
+}
+
+func TestAdminPasswordFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if admin, err := newAdmin("", nil); admin != nil || err != nil {
+		t.Errorf("without a file: %v, %v", admin, err)
+	}
+	admin, err := newAdmin(write("good", "correct horse battery\n"), nil)
+	if err != nil || admin.CheckPassword("correct horse battery", "home") != nil {
+		t.Errorf("the password with its line end: %v", err)
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "nope"), "empty": write("empty", "\n"), "short": write("short", "1234")} {
+		if _, err := newAdmin(path, nil); err == nil {
+			t.Errorf("%s file is taken", name)
+		}
 	}
 }

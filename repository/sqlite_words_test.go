@@ -32,3 +32,73 @@ func TestGetWordsToOffer_FreshOnesOfTheWholeSeriesFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenContent_IsNeitherListedNorDealt(t *testing.T) {
+	db := newTestDB(t)
+	exec(t, db, `
+		INSERT INTO word_lists (id, title, mix_id, hidden, private) VALUES
+			('mix', 'Mix', NULL, 0, 0), ('l1', 'One', 'mix', 0, 0), ('l2', 'Two', 'mix', 1, 0), ('own', 'Own words', NULL, 0, 1);
+		INSERT INTO words (id, list_id, word, hint, retired) VALUES
+			('a', 'l1', 'a', '', 0), ('b', 'l1', 'b', '', 1), ('c', 'l2', 'c', '', 0), ('d', 'own', 'd', '', 0);`)
+	repo := NewWordRepository(db)
+
+	lists, err := repo.GetLists(t.Context())
+	if err != nil || len(lists) != 2 || lists[0].ID != "mix" || lists[0].Words != 1 || lists[1].ID != "l1" || lists[1].Words != 1 {
+		t.Errorf("players see %+v, %v", lists, err)
+	}
+	all, err := repo.AllLists(t.Context())
+	if err != nil || len(all) != 3 || all[2].ID != "l2" || !all[2].Hidden || all[2].Words != 1 || all[2].MixID != "mix" {
+		t.Errorf("the admin sees %+v, %v", all, err)
+	}
+	for list, want := range map[string]string{"mix": "a", "l1": "a", "l2": "c"} {
+		words, err := repo.GetWordsToOffer(t.Context(), list, "g")
+		if err != nil || len(words) != 1 || words[0].ID != want {
+			t.Errorf("%s deals %+v, %v", list, words, err)
+		}
+	}
+	if _, err := repo.FindList(t.Context(), "own"); err == nil {
+		t.Error("the admin can open a player's own words")
+	}
+}
+
+func TestAdminChanges_AreStored(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewWordRepository(db)
+	id, err := repo.CreateList(t.Context(), "Cousins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateList(t.Context(), id, "Our cousins", false); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := repo.AddWords(t.Context(), id, []string{"Ali", "Zeynep"})
+	if err != nil || len(ids) != 2 {
+		t.Fatalf("%v, %v", ids, err)
+	}
+	if err := repo.UpdateWord(t.Context(), ids[0], "Ali Baba", true); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := repo.FindList(t.Context(), id)
+	if err != nil || list.Title != "Our cousins" || list.Hidden || list.Words != 1 {
+		t.Errorf("list = %+v, %v", list, err)
+	}
+	words, err := repo.ListWords(t.Context(), id)
+	if err != nil || len(words) != 2 || words[0].Word != "Zeynep" || words[1].Word != "Ali Baba" || !words[1].Hidden || words[1].ListID != id {
+		t.Errorf("words = %+v, %v", words, err)
+	}
+	if w, err := repo.FindByID(t.Context(), ids[0]); err != nil || !w.Hidden {
+		t.Errorf("word = %+v, %v", w, err)
+	}
+}
+
+func TestNewList_StartsHidden(t *testing.T) {
+	repo := NewWordRepository(newTestDB(t))
+	id, err := repo.CreateList(t.Context(), "Cousins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := repo.FindList(t.Context(), id); err != nil || !list.Hidden {
+		t.Errorf("list = %+v, %v", list, err)
+	}
+}

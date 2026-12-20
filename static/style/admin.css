@@ -1,0 +1,79 @@
+.admin .window {
+  width: min(100%, 36rem);
+}
+
+.admin {
+  padding-top: var(--space-2);
+}
+
+.admin-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.admin-bar button {
+  width: auto;
+  padding: 0.3rem 0.7rem;
+}
+
+.admin-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.admin-row input:not([type="hidden"]),
+.admin-row .field-help {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.admin-row button {
+  width: auto;
+  padding-inline: 0.7rem;
+}
+
+.admin-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  list-style: none;
+  padding: 0;
+}
+
+.admin-items > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.admin-hidden input,
+.admin-hidden a {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.admin-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.admin-items .admin-row {
+  flex-wrap: nowrap;
+}
+
+.admin-items .admin-row input:not([type="hidden"]) {
+  min-width: 0;
+}

@@ -206,6 +206,10 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 		return "", err
 	}
 
+	if game.ListID, err = e.rematchList(ctx, game.ListID); err != nil {
+		return "", err
+	}
+
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {
 		return "", err
@@ -237,4 +241,19 @@ func (e *emojixUsecase) PlayAgain(ctx context.Context, gameID, userID string) (n
 	e.seatAbsent(seat{next.ID, userID})
 	e.gameNotifier.PubAll(gameID, PlayingAgain)
 	return next.ID, nil
+}
+
+func (e *emojixUsecase) rematchList(ctx context.Context, listID string) (string, error) {
+	list, err := e.wordRepo.FindList(ctx, listID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !list.Hidden) {
+		return listID, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	offered, err := e.wordRepo.GetLists(ctx)
+	if err != nil || len(offered) == 0 {
+		return listID, err
+	}
+	return offered[0].ID, nil
 }

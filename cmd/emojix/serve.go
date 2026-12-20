@@ -37,6 +37,10 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer db.Close()
+	admin, err := newAdmin(cfg.adminPasswordFile, db)
+	if err != nil {
+		return err
+	}
 	loop := service.NewGameLoop(service.NewRealClock())
 	defer loop.Stop()
 
@@ -60,6 +64,7 @@ func serve(ctx context.Context, args []string) error {
 			usecase.WithTimings(cfg.timings),
 		),
 		emojix.NewHTMLView(),
+		emojix.WithAdmin(admin),
 		emojix.WithHealthCheck(func(ctx context.Context) error {
 			var n int
 			return db.QueryRowContext(ctx, "SELECT COUNT(*) FROM word_lists").Scan(&n)
@@ -70,6 +75,8 @@ func serve(ctx context.Context, args []string) error {
 type serveConfig struct {
 	db, addr string
 	timings  usecase.Timings
+
+	adminPasswordFile string
 }
 
 const shortestPhase = 100 * time.Millisecond
@@ -79,6 +86,7 @@ func serveFlags(cfg *serveConfig) *flag.FlagSet {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.StringVar(&cfg.db, "db", "emojix.db", "sqlite file")
 	fs.StringVar(&cfg.addr, "addr", "0.0.0.0:9000", "listen address")
+	fs.StringVar(&cfg.adminPasswordFile, "admin-password-file", "", "file holding the password for /admin and /api/admin; without it they are off")
 	fs.DurationVar(&t.Turn, "turn", t.Turn, "guessing time per turn")
 	fs.DurationVar(&t.Pick, "pick", t.Pick, "time for the teller to pick a word")
 	fs.DurationVar(&t.Gap, "gap", t.Gap, "pause between turns")

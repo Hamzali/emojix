@@ -3,6 +3,7 @@ package main
 import (
 	"emojix/model"
 	"emojix/repository"
+	"emojix/service"
 	"emojix/usecase"
 	"path/filepath"
 	"slices"
@@ -174,5 +175,47 @@ func TestRetiredWordsAreKeptForOldGamesButNotOffered(t *testing.T) {
 		if w.ID == "g48" {
 			t.Error("a retired word is offered")
 		}
+	}
+}
+
+func TestAdminChangesToSeededContent_SurviveARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "family.db")
+	if err := withMigrator(path, upAndSeed); err != nil {
+		t.Fatal(err)
+	}
+	db, err := repository.InitSqliteDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	words := repository.NewWordRepository(db)
+	admin := usecase.NewAdminUsecase("pw", words, repository.NewUnitOfWorkFactory(db), service.NewRealClock())
+	title, yes, word := "Bang Bang", true, "Die Hard 2"
+	if _, err := admin.UpdateList(t.Context(), "action", usecase.ListChange{Title: &title, Hidden: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.UpdateWord(t.Context(), "a01", usecase.WordChange{Word: &word}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.UpdateWord(t.Context(), "a02", usecase.WordChange{Hidden: &yes}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := withMigrator(path, upAndSeed); err != nil {
+		t.Fatal(err)
+	}
+	list, kept, err := admin.List(t.Context(), "action")
+	if err != nil || list.Title != title || !list.Hidden {
+		t.Errorf("list = %+v, %v", list, err)
+	}
+	renamed := false
+	for _, w := range kept {
+		renamed = renamed || w.Word == word && !w.Hidden
+		if (w.ID == "a01" || w.ID == "a02") && !w.Hidden {
+			t.Errorf("shown again after a restart: %+v", w)
+		}
+	}
+	if !renamed {
+		t.Errorf("the rename is lost after a restart: %+v", kept)
 	}
 }
