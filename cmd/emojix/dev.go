@@ -1,25 +1,26 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 )
 
-// ponytail: 300ms poll is fine for local dev; fsnotify if it ever feels laggy.
+var embeddedDirs = []string{"static", "template", "database", "emoji"}
+
 func dev(args []string) error {
-	// dev takes the same flags as serve and passes them through.
 	if _, err := parseServeFlags(args); err != nil {
 		return err
 	}
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	tmp, err := os.MkdirTemp("", "emojix-dev")
 	if err != nil {
@@ -28,57 +29,26 @@ func dev(args []string) error {
 	defer os.RemoveAll(tmp)
 	bin := filepath.Join(tmp, "emojix")
 
-	var cmd *exec.Cmd
-	start := func() error {
-		// Not `go run`: it does not pass signals on, so the old server would
-		// keep the port after a reload.
-		build := exec.Command("go", "build", "-o", bin, "./cmd/emojix")
-		build.Stdout = os.Stdout
-		build.Stderr = os.Stderr
-		if err := build.Run(); err != nil {
-			fmt.Println("dev: build failed, waiting for changes")
-			cmd = nil
-			return nil
-		}
-		cmd = exec.Command(bin, append([]string{"serve"}, args...)...)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Start()
-	}
-	stop := func() {
-		if cmd == nil || cmd.Process == nil {
-			return
-		}
-		_ = cmd.Process.Signal(os.Interrupt)
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-	}
-
 	stamp := sourceStamp()
-	if err := start(); err != nil {
+	stopServer, err := buildAndServe(bin, args)
+	if err != nil {
 		return err
 	}
-	fmt.Println("dev: watching .go/.gohtml/.css/.sql")
+	fmt.Println("dev: watching .go files and", strings.Join(embeddedDirs, ", "))
 
 	tick := time.NewTicker(300 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
-		case <-sig:
-			stop()
+		case <-ctx.Done():
+			stopServer()
 			return nil
 		case <-tick.C:
 			if s := sourceStamp(); s != stamp {
 				stamp = s
 				fmt.Println("dev: reload")
-				stop()
-				if err := start(); err != nil {
+				stopServer()
+				if stopServer, err = buildAndServe(bin, args); err != nil {
 					return err
 				}
 			}
@@ -86,21 +56,45 @@ func dev(args []string) error {
 	}
 }
 
+func buildAndServe(bin string, args []string) (stop func(), err error) {
+	build := exec.Command("go", "build", "-o", bin, "./cmd/emojix")
+	build.Stdout, build.Stderr = os.Stdout, os.Stderr
+	if err := build.Run(); err != nil {
+		fmt.Println("dev: build failed, waiting for changes")
+		return func() {}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	server := exec.CommandContext(ctx, bin, append([]string{"serve"}, args...)...)
+	server.Stdout, server.Stderr = os.Stdout, os.Stderr
+	server.Cancel = func() error { return server.Process.Signal(os.Interrupt) }
+	server.WaitDelay = 2 * time.Second
+	if err := server.Start(); err != nil {
+		cancel()
+		return nil, err
+	}
+	return func() {
+		cancel()
+		_ = server.Wait()
+	}, nil
+}
+
 func sourceStamp() string {
 	var b strings.Builder
-	_ = filepath.Walk(".", func(path string, info os.FileInfo, err error) error {
+	_ = filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		if info.IsDir() {
-			if info.Name() == ".git" {
+		if d.IsDir() {
+			if d.Name() == ".git" || d.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		switch filepath.Ext(path) {
-		case ".go", ".gohtml", ".css", ".sql":
-			fmt.Fprintf(&b, "%s\x00%s\x00", path, info.ModTime())
+		top, _, _ := strings.Cut(filepath.ToSlash(path), "/")
+		if filepath.Ext(path) == ".go" || slices.Contains(embeddedDirs, top) {
+			if info, err := d.Info(); err == nil {
+				fmt.Fprintf(&b, "%s\x00%s\x00%d\x00", path, info.ModTime(), info.Size())
+			}
 		}
 		return nil
 	})

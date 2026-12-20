@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// serve runs the game until ctx is done. It needs nothing but the binary: the
-// database is created, migrated and filled with words on the way up.
 func serve(ctx context.Context, args []string) error {
 	cfg, err := parseServeFlags(args)
 	if err != nil {
@@ -25,8 +23,6 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("invalid -addr: %w", err)
 	}
-
-	// Claim the port first: a second copy must fail before it touches the db.
 	ln, err := net.Listen("tcp", cfg.addr)
 	if err != nil {
 		return err
@@ -76,8 +72,7 @@ type serveConfig struct {
 	timings  usecase.Timings
 }
 
-// minPhase keeps a typo like "-turn 0" from spinning the game loop.
-const minPhase = 100 * time.Millisecond
+const shortestPhase = 100 * time.Millisecond
 
 func parseServeFlags(args []string) (serveConfig, error) {
 	cfg := serveConfig{timings: usecase.DefaultTimings}
@@ -92,12 +87,11 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
-	// flag stops at the first stray argument and would ignore the rest.
 	if fs.NArg() > 0 {
 		return cfg, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
-	if t.Turn < minPhase || t.Pick < minPhase || t.Rejoin < minPhase || t.Gap < 0 {
-		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", minPhase)
+	if t.Turn < shortestPhase || t.Pick < shortestPhase || t.Rejoin < shortestPhase || t.Gap < 0 {
+		return cfg, fmt.Errorf("-turn, -pick and -rejoin must be at least %v and -gap not negative", shortestPhase)
 	}
 	return cfg, nil
 }

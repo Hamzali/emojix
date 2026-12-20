@@ -12,8 +12,6 @@ import (
 	"emojix/repository"
 )
 
-// statsDB stores two games: a finished one with every kind of turn, and one
-// that was left while a teller had to pick.
 func statsDB(t *testing.T, now time.Time) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "game.db")
@@ -53,8 +51,8 @@ func statsDB(t *testing.T, now time.Time) string {
 			VALUES (?, ?, ?, ?, 'a01', 'a02', 'a03', ?, ?, ?, ?)`, id, game, teller, word, hints, at(sec), started, ended)
 	}
 	turn("t1", "done", "ada", nil, nil, nil, "", 10)
-	turn("t2", "done", "bo", "a01", at(34), at(60), "🎄 🔫 ", 30) // Die Hard, solved by both
-	turn("t3", "done", "cy", "a03", at(72), nil, "", 70)        // The Matrix, nobody
+	turn("t2", "done", "bo", "a01", at(34), at(60), "🎄 🔫 ", 30)
+	turn("t3", "done", "cy", "a03", at(72), nil, "", 70)
 	turn("t4", "left", "ada", nil, nil, nil, "", 320)
 
 	msg := func(id, game, turn, user, text string, sec float64) {
@@ -63,12 +61,12 @@ func statsDB(t *testing.T, now time.Time) string {
 	score := func(user, msg, turn string, points int) {
 		exec(`INSERT INTO game_scores (game_id, player_id, message_id, turn_id, score, created_at) VALUES ('done', ?, ?, ?, ?, 0)`, user, msg, turn, points)
 	}
-	msg("m1", "done", "t1", "bo", "hello?", 12)        // nothing to guess yet: chat
-	msg("m2", "done", "t2", "ada", "home alone", 40)   // a guess or chat
-	msg("m3", "done", "t2", "ada", "die hard", 44)     // right after 10s
-	msg("m4", "done", "t2", "ada", "easy", 50)         // solved already: chat
-	msg("m5", "done", "t2", "cy", "die hard", 60)      // right after 26s
-	msg("m6", "done", "t3", "bo", "secret words", 100) // a guess or chat
+	msg("m1", "done", "t1", "bo", "hello?", 12)
+	msg("m2", "done", "t2", "ada", "home alone", 40)
+	msg("m3", "done", "t2", "ada", "die hard", 44)
+	msg("m4", "done", "t2", "ada", "easy", 50)
+	msg("m5", "done", "t2", "cy", "die hard", 60)
+	msg("m6", "done", "t3", "bo", "secret words", 100)
 	score("ada", "m3", "t2", 10)
 	score("bo", "m3", "t2", 5)
 	score("cy", "m5", "t2", 6)
@@ -179,7 +177,7 @@ func change(t *testing.T, path string, queries ...string) {
 func TestStatsShowWordsThatWereTooHard(t *testing.T) {
 	path := statsDB(t, time.Now())
 	tellMatrix := `UPDATE game_turns SET hinted_at = started_at + 1000000 WHERE id = 't3'`
-	change(t, path, tellMatrix) // the board was cleared later
+	change(t, path, tellMatrix)
 	wantLines(t, statsOutput(t, "-db", path), "nobody got The Matrix")
 	change(t, path, `UPDATE game_turns SET end_reason = 'skipped' WHERE id = 't3'`)
 	if out := statsOutput(t, "-db", path); strings.Contains(out, "nobody got") {
@@ -188,7 +186,7 @@ func TestStatsShowWordsThatWereTooHard(t *testing.T) {
 }
 
 func TestStatsCallAFreshGameRunning(t *testing.T) {
-	path := statsDB(t, time.Now().Add(55*time.Minute)) // the last turn was seconds ago
+	path := statsDB(t, time.Now().Add(55*time.Minute))
 	wantLines(t, statsOutput(t, "-db", path), " running players 2 (1 left)", "waiting for a pick 1", "abandoned 0 of 2")
 }
 
@@ -199,7 +197,7 @@ func TestStatsReadWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	tx, err := server.Begin() // a server in the middle of a write
+	tx, err := server.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}

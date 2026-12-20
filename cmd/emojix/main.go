@@ -16,8 +16,8 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "serve":
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		context.AfterFunc(ctx, stop) // a second signal kills at once
+		ctx, stopCatchingSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		context.AfterFunc(ctx, stopCatchingSignals)
 		err = serve(ctx, os.Args[2:])
 	case "migrate":
 		err = migrate(os.Args[2:])
