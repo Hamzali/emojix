@@ -107,6 +107,7 @@ func TestStatsShowWherePlayersGotStuck(t *testing.T) {
 		t.Fatalf("no total in:\n%s", out)
 	}
 	wantLines(t, done, "finished", "players 3", "turns 3",
+		"time to the first turn median 10.0s",
 		"never picked 1 (33%): 1 pick time ran out",
 		"time to pick median 3.0s, slowest 4.0s",
 		"no emoji on the board 1 of 2 picked turns",

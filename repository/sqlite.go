@@ -164,7 +164,7 @@ func NewGameRepository(db DBTX) GameRepository {
 
 func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.Game, error) {
 
-	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, rounds, finished_at, next_game_id, created_at, updated_at FROM games WHERE id = ?", id)
+	row := r.db.QueryRowContext(ctx, "SELECT id, list_id, rounds, started_at, finished_at, next_game_id, created_at, updated_at FROM games WHERE id = ?", id)
 
 	err := row.Err()
 
@@ -176,9 +176,9 @@ func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.G
 
 	var createdAt, updatedAt int64
 	var listID, nextGameID sql.NullString
-	var finishedAt sql.NullInt64
+	var startedAt, finishedAt sql.NullInt64
 
-	err = row.Scan(&game.ID, &listID, &game.Rounds, &finishedAt, &nextGameID, &createdAt, &updatedAt)
+	err = row.Scan(&game.ID, &listID, &game.Rounds, &startedAt, &finishedAt, &nextGameID, &createdAt, &updatedAt)
 
 	if err != nil {
 		return game, err
@@ -186,6 +186,9 @@ func (r *sqliteGameRepository) FindByID(ctx context.Context, id string) (model.G
 
 	game.ListID = listID.String
 	game.NextGameID = nextGameID.String
+	if startedAt.Valid {
+		game.StartedAt = time.UnixMicro(startedAt.Int64)
+	}
 	if finishedAt.Valid {
 		game.FinishedAt = time.UnixMicro(finishedAt.Int64)
 	}

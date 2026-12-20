@@ -3,6 +3,7 @@ import { pace } from '../playwright.config';
 import {
   chatInput,
   findTeller,
+  gathered,
   guess,
   guessInput,
   hints,
@@ -17,16 +18,18 @@ import {
   sendHint,
   shownWord,
   standings,
+  startButton,
   startGame,
   test,
   wordOptions,
 } from './helpers';
 
-test('a friend joins with the copied link and the game starts for both', async ({ newPlayer }) => {
+test('a friend joins with the copied link and either of them starts the game', async ({ newPlayer }) => {
   const host = await newPlayer({ permissions: ['clipboard-read', 'clipboard-write'] });
   await hostGame(host);
-  await expect(playerRows(host)).toHaveCount(1);
-  await expect(wordOptions(host)).toHaveCount(0);
+  await expect(gathered(host)).toHaveCount(1);
+  await expect(startButton(host)).toBeDisabled();
+  await expect(host.getByText('at least one more player')).toBeVisible();
 
   await host.getByRole('button', { name: 'Copy link' }).click();
   await expect(host.getByRole('button', { name: 'Copied' })).toBeVisible();
@@ -35,8 +38,14 @@ test('a friend joins with the copied link and the game starts for both', async (
   const friend = await newPlayer();
   await joinByLink(friend, link);
 
-  await expect(playerRows(host)).toHaveCount(2);
-  await expect(playerRows(friend)).toHaveCount(2);
+  for (const page of [host, friend]) await expect(gathered(page)).toHaveCount(2);
+  await rename(friend, 'Grandma');
+  await expect(gathered(host).filter({ hasText: 'Grandma' })).toHaveCount(1);
+  await host.getByRole('button', { name: 'Copy link' }).click(); // still works after the list was redrawn
+  await expect(host.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+  await expect(wordOptions(host)).toHaveCount(0); // nothing starts by itself
+  await startButton(friend).dblclick();
   const { teller, guessers } = await findTeller([host, friend]);
   await expect(wordOptions(teller)).toHaveCount(3);
   await expect(wordOptions(guessers[0])).toHaveCount(0);
@@ -55,6 +64,35 @@ test('the link can be copied over plain http', async ({ newPlayer, baseURL }) =>
   await host.getByLabel('Game link or code').focus();
   await host.keyboard.press('ControlOrMeta+V');
   await expect(host.getByLabel('Game link or code')).toHaveValue(link);
+});
+
+test('the waiting room has a code to scan, unless only this computer could open it', async ({ newPlayer, baseURL }) => {
+  const local = await newPlayer();
+  await hostGame(local);
+  await expect(local.getByText('network address')).toBeVisible();
+  await expect(local.getByRole('img', { name: 'QR code' })).toHaveCount(0);
+
+  const network = await newPlayer({ baseURL: baseURL!.replace('127.0.0.1', 'emojix.local') });
+  await hostGame(network);
+  await expect(network.getByRole('img', { name: 'QR code' })).toBeVisible();
+  await expect(network.getByRole('link', { name: network.url() })).toBeVisible();
+});
+
+test('everyone who joins at once shows up in the waiting room', async ({ newPlayer }) => {
+  const host = await newPlayer();
+  await hostGame(host);
+  await host.route(host.url(), async (route) => {
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, 1_000)); // the others join before this answer is shown
+    await route.fulfill({ response });
+  });
+
+  for (let i = 0; i < 4; i++) {
+    const friend = await newPlayer();
+    await friend.request.get(host.url());
+  }
+
+  await expect(gathered(host)).toHaveCount(5);
 });
 
 test('a right guess shows up for everyone without a reload', async ({ newPlayer }) => {
@@ -255,11 +293,11 @@ test('a game ends with a ranking and both players land in the rematch', async ({
   const [winner] = guessers;
   const word = await pickWord(loser, guessers);
   await guess(winner, word);
-  // The winner's own turn passes without a pick, so the scores can't end level.
+  // Nobody guesses in the winner's own turn, so the scores can't end level.
   await expect(wordOptions(winner)).toHaveCount(3);
 
   for (const page of players) {
-    await expect(standings(page)).toHaveCount(2, { timeout: (pace.pick + pace.gap + 8) * 1000 });
+    await expect(standings(page)).toHaveCount(2, { timeout: (pace.pick + pace.turn + pace.gap + 8) * 1000 });
     await expect(standings(page).first()).toContainText('🏆');
     await expect(standings(page).last()).not.toContainText('🏆');
   }
@@ -276,18 +314,20 @@ test('a game ends with a ranking and both players land in the rematch', async ({
   await findTeller(players);
 });
 
-test('an idle game moves on at the pace the server was started with', async ({ newPlayer }) => {
+test('an undecided teller gets a word, and an idle game moves on at the pace the server was started with', async ({ newPlayer }) => {
   const { teller: first, guessers } = await findTeller(await startGame(newPlayer));
   const [second] = guessers;
-  const slack = 3; // well below the default pace (60s turn, 10s pick, 5s gap)
+  const slack = 3; // well below the default pace (80s turn, 20s pick, 5s gap)
 
-  // The first teller never picks.
-  await expect(wordOptions(second)).toHaveCount(3, { timeout: (pace.pick + pace.gap + slack) * 1000 });
+  // The first teller never picks: one is picked for them and they can tell it.
+  await expect(guessInput(second)).toBeVisible({ timeout: (pace.pick + slack) * 1000 });
+  await expect.poll(() => shownWord(first)).not.toBe('');
+  await sendHint(first, 'pizza');
+  await expect(hints(second)).toHaveText(['🍕']);
+
+  // Nobody guesses it.
+  await expect(wordOptions(second)).toHaveCount(3, { timeout: (pace.turn + pace.gap + slack) * 1000 });
   await expect(wordOptions(first)).toHaveCount(0);
-
-  // The second one does, but nobody guesses.
-  await pickWord(second, [first]);
-  await expect(wordOptions(first)).toHaveCount(3, { timeout: (pace.turn + pace.gap + slack) * 1000 });
 });
 
 test('a player who closes the tab disappears for the others', async ({ newPlayer }) => {

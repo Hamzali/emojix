@@ -136,6 +136,7 @@ func TestE2EStrangerIsLockedOut(t *testing.T) {
 		t.Errorf("chat in a waiting game = %d, want 409", status)
 	}
 	do("GET", game+"/join", "", guest)
+	do("POST", game+"/start", "", guest)
 	do("POST", game+"/pick", "word-id=w1", host)
 
 	for _, req := range [][3]string{
@@ -175,6 +176,7 @@ func TestE2ESpoilerLooksLikeAnyOtherMessage(t *testing.T) {
 	_, header := post("/game/new", "-", host)
 	game := header.Get("Location")
 	doWithCookies(t, client, "GET", ts.URL+game+"/join", nil, guest).Body.Close()
+	post(game+"/start", "-", guest)
 	post(game+"/pick", "-", host)
 
 	for box, status := range map[string]string{"/message": "200", "/guess": "422"} {

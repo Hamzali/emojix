@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"emojix/model"
 	"emojix/repository"
+	"time"
 )
 
 type MockGameRepository struct {
@@ -44,7 +45,7 @@ type MockGameRepository struct {
 
 func (m *MockGameRepository) FindByID(ctx context.Context, id string) (model.Game, error) {
 	if m.FindByIDMock == nil {
-		return model.Game{ID: id, Rounds: 2}, nil
+		return model.Game{ID: id, Rounds: 2, StartedAt: time.Unix(1, 0)}, nil
 	}
 	return m.FindByIDMock(ctx, id)
 }
@@ -93,6 +94,7 @@ func (m *MockGameRepository) EndTurn(ctx context.Context, turnID string) error {
 func (m *MockGameRepository) SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error {
 	return nil
 }
+func (m *MockGameRepository) StartGame(ctx context.Context, gameID string) error { return nil }
 func (m *MockGameRepository) FinishGame(ctx context.Context, gameID string) error {
 	m.FinishGameCalled = true
 	return nil

@@ -23,8 +23,15 @@ func (b *bot) act(p *page) {
 		}
 	}
 	switch {
-	case p.phase == phaseWaiting && p.start != nil:
-		b.r.wg.Go(func() { b.startGame(p) })
+	case p.phase == phaseWaiting:
+		b.mu.Lock()
+		start := p.start
+		press := start != nil && !p.starting
+		p.starting = p.starting || press
+		b.mu.Unlock()
+		if press {
+			b.r.wg.Go(func() { b.startGame(p, start) })
+		}
 	case p.phase == phasePicking && len(p.picks) > 0:
 		b.r.wg.Go(func() { b.pick(p) })
 	case p.phase == phasePicking && p.chat != "" && b.chance(0.2):
@@ -63,9 +70,12 @@ func (b *bot) press(p *page, f *form, htmx bool) {
 	taps.Wait()
 }
 
-func (b *bot) startGame(p *page) {
+// startGame lets everyone reach for the button once all are there; the fastest
+// wins.
+func (b *bot) startGame(p *page, start *form) {
 	if b.r.waitAllIn() && b.think() && b.isOn(p) {
-		b.press(p, p.start, false)
+		b.r.count("starts pressed")
+		b.press(p, start, false)
 	}
 }
 
@@ -281,7 +291,7 @@ func (b *bot) guessRight(p *page, turnID string) {
 			b.r.fail(b, "the right guess %q got no points", text)
 		}
 		if i := slices.IndexFunc(p.regions, func(r region) bool { return strings.HasSuffix(r.url, "/leaderboard") }); i >= 0 {
-			b.refresh(p, p.regions[i].url)
+			b.refresh(p, p.regions[i])
 		}
 		b.checkWord(p.gameID, turnID, answer)
 	case before.canGuess(turnID, b.userID, turnTime) && after.canGuess(turnID, b.userID, turnTime):

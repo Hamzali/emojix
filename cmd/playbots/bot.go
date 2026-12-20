@@ -42,6 +42,7 @@ type page struct {
 	gameID    string
 	stop      context.CancelFunc // ends the event stream
 	redrawing bool
+	starting  bool            // about to press Start
 	loading   map[string]bool // by region
 	reload    map[string]bool // asked for while loading
 }
@@ -408,7 +409,7 @@ func (b *bot) onEvent(p *page, event, data string, listeningSince time.Time) {
 		if region.whole {
 			b.redraw(p, region.url)
 		} else {
-			b.refresh(p, region.url)
+			b.refresh(p, region)
 		}
 	}
 }
@@ -457,10 +458,11 @@ func (b *bot) redraw(p *page, path string) {
 }
 
 // refresh loads a part of the board again, once more if asked to meanwhile.
-func (b *bot) refresh(p *page, path string) {
+func (b *bot) refresh(p *page, part region) {
+	path := part.url
 	board, hints := strings.HasSuffix(path, "/leaderboard"), strings.HasSuffix(path, "/hint")
-	if !board && !hints {
-		return
+	if !board && !hints && !part.gather {
+		return // only names, which never change here
 	}
 	b.mu.Lock()
 	if p.loading[path] {
@@ -472,7 +474,11 @@ func (b *bot) refresh(p *page, path string) {
 	b.mu.Unlock()
 	b.r.wg.Go(func() {
 		for again := true; again; {
-			b.refreshOnce(p, path, board)
+			if part.gather {
+				b.refreshGathered(p, path)
+			} else {
+				b.refreshOnce(p, path, board)
+			}
 			b.mu.Lock()
 			again = p.reload[path] && b.page == p && b.r.ctx.Err() == nil
 			p.reload[path] = false
@@ -480,6 +486,21 @@ func (b *bot) refresh(p *page, path string) {
 			b.mu.Unlock()
 		}
 	})
+}
+
+// refreshGathered loads who is in the waiting room, and whether one can start.
+func (b *bot) refreshGathered(p *page, path string) {
+	next, _, err := b.load(path, nil, true)
+	if err != nil || next == nil || !slices.ContainsFunc(next.regions, func(r region) bool { return r.gather }) {
+		return // started meanwhile, which the page learns from another event
+	}
+	b.mu.Lock()
+	p.places, p.start = next.places, next.start
+	current := b.page == p && !b.asleep
+	b.mu.Unlock()
+	if current {
+		b.act(p)
+	}
 }
 
 func (b *bot) refreshOnce(p *page, path string, board bool) {

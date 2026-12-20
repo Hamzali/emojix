@@ -1,0 +1,55 @@
+{{ define "waiting-room" }}
+  <div class="waiting-room">
+    <section class="invite">
+      {{ if .Invite.URL }}
+        {{ with .Invite.QR }}{{ if .Path }}
+          <p class="pick-prompt">Scan to join</p>
+          <svg class="qr" viewBox="0 0 {{ .Size }} {{ .Size }}" role="img" aria-label="QR code that opens this game" shape-rendering="crispEdges">
+            <rect width="100%" height="100%" fill="#fff" />
+            <path fill="#000" d="{{ .Path }}" />
+          </svg>
+        {{ end }}{{ end }}
+        <a class="invite-link" href="{{ .Invite.URL }}">{{ .Invite.URL }}</a>
+      {{ else }}
+        <p class="pick-wait">
+          Phones can't open this page: its address only works on this computer.
+          Open the game at this computer's network address to get a code they can scan.
+        </p>
+      {{ end }}
+    </section>
+
+    <section class="gather">
+      {{/* Only the content is swapped: a join during a redraw is queued on this
+           element, and would be lost if the element were replaced. */}}
+      <div
+        id="gathered"
+        hx-get="/game/{{ .GameID }}"
+        hx-trigger="sse:join,sse:left,sse:profile"
+        hx-select="#gathered > *"
+        hx-swap="innerHTML"
+      >
+        <h1 class="gather-title">{{ len .Leaderboard }} {{ if eq (len .Leaderboard) 1 }}player{{ else }}players{{ end }} here</h1>
+        {{/* Above the list, so that a long one does not push it off a phone. */}}
+        <form method="post" action="/game/{{ .GameID }}/start">
+          <button type="submit" id="start-game" class="btn-primary"{{ if not .CanStart }} disabled aria-describedby="start-note"{{ end }}>Start game</button>
+        </form>
+        <p class="pick-wait" id="start-note">
+          {{ if .CanStart }}Everyone here? Any of you can start.{{ else }}You need at least one more player to start.{{ end }}
+        </p>
+        <ul class="gather-list">
+          {{ range .Leaderboard }}
+            <li class="gather-player{{ if .Me }} is-me{{ end }}">
+              <span class="avatar" aria-hidden="true">{{ .Avatar }}</span>
+              <span class="gather-name"><bdi>{{ .Nickname }}</bdi>{{ if .Me }} (you){{ end }}</span>
+            </li>
+          {{ end }}
+        </ul>
+      </div>
+
+      <ul class="how-to">
+        <li>One player gets a secret word and tells it with emojis only.</li>
+        <li>Everyone else types guesses. The faster you are, the more points you get.</li>
+      </ul>
+    </section>
+  </div>
+{{ end }}

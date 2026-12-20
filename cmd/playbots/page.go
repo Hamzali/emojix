@@ -142,6 +142,7 @@ type region struct {
 	url    string
 	events []string
 	whole  bool // replaces the whole board of the game
+	gather bool // only the players in the waiting room
 }
 
 type chatLine struct {
@@ -193,7 +194,7 @@ func readScreen(root *node, gameID string) (screen, error) {
 	}
 	s.sse = board.attr["sse-connect"]
 	for _, n := range board.all(func(n *node) bool { return n.attr["hx-get"] != "" }) {
-		r := region{url: n.attr["hx-get"], whole: n.attr["hx-target"] == "closest .root"}
+		r := region{url: n.attr["hx-get"], whole: n.attr["hx-target"] == "closest .root", gather: n.attr["id"] == "gathered"}
 		for _, trigger := range strings.Split(n.attr["hx-trigger"], ",") {
 			if event, ok := strings.CutPrefix(strings.TrimSpace(trigger), "sse:"); ok {
 				r.events = append(r.events, event)
@@ -205,7 +206,9 @@ func readScreen(root *node, gameID string) (screen, error) {
 		f := readForm(n)
 		switch f.action {
 		case "/game/" + gameID + "/start":
-			s.start = f
+			if _, off := first(n.all(func(n *node) bool { return n.tag == "button" })).attr["disabled"]; !off {
+				s.start = f
+			}
 		case "/game/" + gameID + "/pick":
 			s.picks = append(s.picks, f)
 		case "/game/" + gameID + "/again":
@@ -313,6 +316,9 @@ func readLeaderboard(root *node) []place {
 		}
 		score, _ := strconv.Atoi(strings.TrimSpace(total))
 		places = append(places, place{name: first(n.class("player-nick")).content(), score: score, me: n.has("is-me")})
+	}
+	for _, n := range root.class("gather-player") { // nobody has points yet
+		places = append(places, place{name: first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(), me: n.has("is-me")})
 	}
 	return places
 }

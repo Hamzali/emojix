@@ -77,7 +77,7 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	players := []model.Player{{ID: "host", State: model.ActivePlayerState}}
 	games := &repotest.MockGameRepository{
 		FindByIDMock: func(context.Context, string) (model.Game, error) {
-			return model.Game{ID: "g", ListID: "l", Rounds: 2}, nil
+			return model.Game{ID: "g", ListID: "l", Rounds: 2, StartedAt: time.Now()}, nil
 		},
 		GetPlayersMock: func(context.Context, string) ([]model.Player, error) { return players, nil },
 		AddPlayerMock: func(_ context.Context, _, id string) error {
@@ -111,11 +111,11 @@ func TestWithTimings_PacesLoopAndGap(t *testing.T) {
 	if e := next(); e != "turnended" {
 		t.Fatalf("broadcast = %q, want turnended", e)
 	}
-	for clock.PendingTimers() == 0 {
+	for clock.PendingTimers() < 2 { // the gap, and friend has not connected yet
 		time.Sleep(time.Millisecond)
 	}
 	clock.Advance(want.Gap - time.Millisecond)
-	if clock.PendingTimers() != 1 {
+	if clock.PendingTimers() != 2 {
 		t.Fatal("next turn started before the gap was over")
 	}
 	clock.Advance(time.Millisecond)

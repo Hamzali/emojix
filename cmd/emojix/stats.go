@@ -56,7 +56,7 @@ func stats(ctx context.Context, out io.Writer, args []string) error {
 	}
 	fmt.Fprintf(out, "All %d games\n", len(games))
 	total.print(out)
-	fmt.Fprintln(out, "\nNot stored, so not shown: when emojis were sent, and whether a line was a wrong guess or chat.")
+	fmt.Fprintln(out, "\nNot stored, so not shown: when emojis were sent, whether a line was a wrong guess or chat,\nand whether a word was picked by the teller or for them when the time was up.")
 	return nil
 }
 
@@ -125,7 +125,7 @@ type tally struct {
 	open                                           int // picked turns still running
 	maybeGuesses, chat                             int
 	unpicked                                       []string // reasons
-	toPick, toGuess                                []time.Duration
+	toStart, toPick, toGuess                       []time.Duration
 	nobodyGot                                      []string
 }
 
@@ -138,6 +138,9 @@ func (g *statGame) tally(now time.Time) tally {
 		if p.left {
 			t.left++
 		}
+	}
+	if len(g.turns) > 0 {
+		t.toStart = append(t.toStart, g.turns[0].created.Sub(g.created))
 	}
 	for i, turn := range g.turns {
 		t.maybeGuesses += turn.maybeGuesses
@@ -186,6 +189,7 @@ func (t *tally) add(o tally) {
 	t.maybeGuesses += o.maybeGuesses
 	t.chat += o.chat
 	t.unpicked = append(t.unpicked, o.unpicked...)
+	t.toStart = append(t.toStart, o.toStart...)
 	t.toPick = append(t.toPick, o.toPick...)
 	t.toGuess = append(t.toGuess, o.toGuess...)
 	t.nobodyGot = append(t.nobodyGot, o.nobodyGot...)
@@ -212,6 +216,7 @@ func (t *tally) print(out io.Writer) {
 	if t.turns == 0 {
 		return
 	}
+	line("time to the first turn", "%s", spread(t.toStart))
 	if len(t.unpicked) == 0 {
 		line("never picked", "0")
 	} else {

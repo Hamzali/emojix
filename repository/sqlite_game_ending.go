@@ -26,6 +26,11 @@ func (r *sqliteGameRepository) CountTurnsByTeller(ctx context.Context, gameID st
 	return told, rows.Err()
 }
 
+func (r *sqliteGameRepository) StartGame(ctx context.Context, gameID string) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE games SET started_at = ? WHERE id = ? AND started_at IS NULL`, time.Now().UnixMicro(), gameID)
+	return err
+}
+
 func (r *sqliteGameRepository) FinishGame(ctx context.Context, gameID string) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE games SET finished_at = ? WHERE id = ? AND finished_at IS NULL`, time.Now().UnixMicro(), gameID)
 	return err
