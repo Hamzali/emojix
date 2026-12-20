@@ -23,6 +23,8 @@ func main() {
 		err = migrate(os.Args[2:])
 	case "dev":
 		err = dev(os.Args[2:])
+	case "stats":
+		err = stats(context.Background(), os.Stdout, os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -43,12 +45,17 @@ commands:
   serve              start the game server (sets up or updates the db first)
   migrate <action>   db: up | reset | seed | fresh | create <name>
   dev                serve with auto-reload on source changes
+  stats              show what happened in the games of a db, without changing it
 
-flags (serve, migrate, dev):
+flags (serve, migrate, dev, stats):
   -db string   sqlite file (default emojix.db)
 
 flags (serve, dev):
   -addr string             listen address (default 0.0.0.0:9000)
   -turn, -pick, -gap dur   game pacing (default 60s, 10s, 5s)
+
+flags (stats):
+  -turns       also list every turn
+  -names       show nicknames
 `)
 }

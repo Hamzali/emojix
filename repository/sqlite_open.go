@@ -1,6 +1,10 @@
 package repository
 
-import "net/url"
+import (
+	"database/sql"
+	"fmt"
+	"net/url"
+)
 
 // sqliteDSN carries the connection settings in the DSN because PRAGMAs apply to
 // a single connection and database/sql opens them on demand.
@@ -13,4 +17,22 @@ func sqliteDSN(fileName string) string {
 		"_txlock": {"immediate"},
 	}
 	return "file:" + url.PathEscape(fileName) + "?" + params.Encode()
+}
+
+// OpenReadOnly opens an existing database for looking only, also while a server
+// is using it. It fails if there is no such file.
+func OpenReadOnly(fileName string) (*sql.DB, error) {
+	params := url.Values{
+		"mode":    {"ro"},
+		"_pragma": {"busy_timeout(5000)", "query_only(1)"},
+	}
+	db, err := sql.Open("sqlite", "file:"+url.PathEscape(fileName)+"?"+params.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open %s: %w", fileName, err)
+	}
+	return db, nil
 }

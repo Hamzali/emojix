@@ -26,6 +26,10 @@ func DatabaseFS() fs.FS {
 	return sub
 }
 
+// TemplateFS holds the page templates, for tools that need to tell the fixed
+// text of a page from what a game puts there.
+func TemplateFS() fs.FS { return templateFS }
+
 // staticHandler serves the embedded files. Embedded files have no modification
 // time, so each one gets an ETag from its content: browsers revalidate and get
 // a cheap 304 until an update really changes the file. Anything that is not a

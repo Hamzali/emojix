@@ -1,0 +1,276 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"emojix"
+	"emojix/repository"
+	"emojix/service"
+	"emojix/usecase"
+)
+
+func TestOnlyOwnLocalServersAreAllowed(t *testing.T) {
+	for _, ok := range []string{"http://127.0.0.1:9203", "http://127.0.0.1:9203/", "http://[::1]:8080", "http://127.0.0.2:1"} {
+		if _, err := checkTarget(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"", "127.0.0.1:9203", "http://127.0.0.1", "http://127.0.0.1:", "http://127.0.0.1:0",
+		"http://127.0.0.1:80", "http://127.0.0.1:443", "http://127.0.0.1:9000", "http://127.0.0.1:09000", "http://[::1]:9000",
+		"https://127.0.0.1:9203", "http://emojix.local:9203", "http://localhost:9203", "http://192.168.1.5:9203",
+		"http://0.0.0.0:9203", "http://127.0.0.1@192.168.1.5:9203", "http://example.com:9203", "http://127.0.0.1:9203/game/x",
+	} {
+		if u, err := checkTarget(bad); err == nil {
+			t.Errorf("%q was allowed as %s", bad, u)
+		}
+	}
+}
+
+func TestGuessPoints(t *testing.T) {
+	const turn = 60 * time.Second
+	for left, want := range map[time.Duration]int{
+		turn: 15, turn - 1: 15, 54 * time.Second: 14, 30 * time.Second: 10, 6*time.Second + 1: 7, 6 * time.Second: 6, 1: 6, 0: 5, -turn: 5, 2 * turn: 15,
+	} {
+		if got := guessPoints(left, turn); got != want {
+			t.Errorf("%v left: %d points, want %d", left, got, want)
+		}
+	}
+}
+
+// goodGame is a finished game of two players and one round.
+func goodGame() *truth {
+	start := time.Now().Add(-time.Minute)
+	at := func(sec int) time.Time { return start.Add(time.Duration(sec) * time.Second) }
+	return &truth{
+		rounds: 1, finished: at(40), unused: 10,
+		players: []player{{id: "a", name: "Ada", active: true}, {id: "b", name: "Bo", active: true}},
+		turns: []turn{
+			{id: "1", teller: "a", wordID: "w", word: "The Matrix", options: []string{"The Matrix", "Heat", "Up"}, created: at(0), started: at(1), ended: at(6)},
+			{id: "2", teller: "b", options: []string{"Heat", "Up", "Speed"}, created: at(10), ended: at(40)},
+		},
+		messages: []message{{id: "m", turn: "1", player: "b", text: "matrix", created: at(6)}},
+		scores: []score{
+			{message: "m", turn: "1", player: "b", points: 10, created: at(6)}, // half the time left
+			{message: "m", turn: "1", player: "a", points: 5, created: at(6)},
+		},
+	}
+}
+
+func TestCheckRules(t *testing.T) {
+	const turnTime = 10 * time.Second
+	if err := checkRules(goodGame(), turnTime); err != nil {
+		t.Fatalf("a good game: %v", err)
+	}
+	if err := checkFullGame(goodGame()); err != nil {
+		t.Fatalf("a good game: %v", err)
+	}
+	for name, spoil := range map[string]func(*truth){
+		"too many points":        func(g *truth) { g.scores[0].points++ },
+		"too few points":         func(g *truth) { g.scores[0].points-- },
+		"teller got nothing":     func(g *truth) { g.scores = g.scores[:1] },
+		"teller got twice":       func(g *truth) { g.scores = append(g.scores, g.scores[1]) },
+		"guesser got twice":      func(g *truth) { g.scores = append(g.scores, g.scores[0]) },
+		"points for a wrong one": func(g *truth) { g.messages[0].text = "heat" },
+		"teller guessed":         func(g *truth) { g.turns[0].teller = "b" },
+		"word not on offer":      func(g *truth) { g.turns[0].options[0] = "Speed" },
+		"word repeated":          func(g *truth) { g.turns[1].wordID, g.turns[1].word = "w", "The Matrix" },
+		"ended too early":        func(g *truth) { g.turns = g.turns[:1] },
+		"one turn too many":      func(g *truth) { g.turns = append(g.turns, turn{id: "3", teller: "a"}) },
+		"guessed after the end":  func(g *truth) { g.turns[0].ended = g.messages[0].created.Add(-time.Second) },
+		"guessed out of time": func(g *truth) {
+			g.messages[0].created = g.turns[0].started.Add(turnTime + time.Second)
+			g.turns[0].ended, g.scores[0].created, g.scores[0].points = time.Time{}, g.messages[0].created, 5
+			g.turns[1].created = g.messages[0].created.Add(time.Second)
+		},
+		"turn cut short": func(g *truth) { g.turns[0].ended = time.Time{} },
+	} {
+		g := goodGame()
+		spoil(g)
+		if err := checkRules(g, turnTime); err == nil {
+			t.Errorf("%s: not noticed", name)
+		}
+	}
+}
+
+// serveGame runs the real server behind a proxy that can tamper with answers.
+func serveGame(t *testing.T, tamper func(*http.Response) error) config {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "game.db")
+	plainDB, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := repository.NewSQLiteMigrator(plainDB, emojix.DatabaseFS())
+	if err == nil {
+		err = m.UpCmd()
+	}
+	if err == nil {
+		err = m.SeedCmd()
+	}
+	plainDB.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := repository.InitSqliteDB(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := service.NewRealClock()
+	loop := service.NewGameLoop(clock)
+	uc := usecase.NewEmojixUsecase(repository.NewUserRepository(db), repository.NewGameRepository(db), repository.NewWordRepository(db),
+		repository.NewUnitOfWorkFactory(db), service.NewGameNotifier(), loop, clock,
+		usecase.WithTimings(usecase.Timings{Turn: 2 * time.Second, Pick: time.Second, Gap: 200 * time.Millisecond}))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_ = emojix.NewWebServer(uc, emojix.NewHTMLView()).Serve(ctx, ln)
+	}()
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: ln.Addr().String()})
+	proxy.ModifyResponse = tamper
+	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusBadGateway) }
+	front := httptest.NewServer(proxy)
+	t.Cleanup(func() {
+		stop()
+		<-served
+		front.Close()
+		loop.Stop()
+		db.Close()
+	})
+	return config{url: front.URL, db: file, players: 3, games: 1, rounds: 1, seed: 7, maxLatency: 3 * time.Second, think: 100 * time.Millisecond}
+}
+
+func TestBotsPlayWholeGames(t *testing.T) {
+	t.Parallel()
+	for name, chaos := range map[string]bool{"calm": false, "chaos": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := serveGame(t, func(*http.Response) error { return nil })
+			cfg.games, cfg.chaos = 2, chaos
+			if !chaos {
+				cfg.players = 2
+			}
+			var out bytes.Buffer
+			if err := play(t.Context(), cfg, &out); err != nil {
+				t.Fatalf("%v\n%s", err, &out)
+			}
+			if !strings.Contains(out.String(), "2 of 2 games") || !strings.Contains(out.String(), "seed 7") {
+				t.Errorf("summary:\n%s", &out)
+			}
+		})
+	}
+}
+
+// rewrite changes the HTML of answers to GET requests on paths that match.
+func rewrite(path, old, with string) func(*http.Response) error {
+	match, from := regexp.MustCompile(path), regexp.MustCompile(old)
+	return func(resp *http.Response) error {
+		if resp.Request.Method != http.MethodGet || !match.MatchString(resp.Request.URL.Path) {
+			return nil
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		body = from.ReplaceAll(body, []byte(with))
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		resp.Header.Del("Content-Length")
+		resp.ContentLength = -1
+		return nil
+	}
+}
+
+func TestBotsNoticeBrokenGames(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		tamper func(*http.Response) error
+		want   string
+	}{
+		"points on the page are wrong": {rewrite(`/leaderboard$`, `(</small> )?\d+</span>`, `99</span>`), "the page ranks"},
+		"letters are uncovered":        {rewrite(`^/game/\w+$`, `<span class="letter is-blank" aria-hidden="true"></span>`, `<span class="letter">x</span>`), "uncovers"},
+		"server error": {func(resp *http.Response) error {
+			if strings.HasSuffix(resp.Request.URL.Path, "/hint") {
+				resp.StatusCode = http.StatusInternalServerError
+			}
+			return nil
+		}, "answered 500"},
+		"live chat lines get lost": {func(resp *http.Response) error {
+			if strings.HasSuffix(resp.Request.URL.Path, "/sse") {
+				resp.Body = &withoutChat{resp.Body}
+			}
+			return nil
+		}, "is missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := serveGame(t, tc.tamper)
+			cfg.maxLatency = 500 * time.Millisecond
+			err := play(t.Context(), cfg, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("got %v, want it to say %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// withoutChat renames the chat events, so that no page listens to them.
+type withoutChat struct{ io.ReadCloser }
+
+func (w *withoutChat) Read(p []byte) (int, error) {
+	n, err := w.ReadCloser.Read(p)
+	copy(p, bytes.ReplaceAll(p[:n], []byte("event: msg"), []byte("event: xxx")))
+	return n, err
+}
+
+func TestLeaksAreFound(t *testing.T) {
+	fixed, err := fixedText()
+	if err != nil {
+		t.Fatal(err)
+	}
+	game := func(word string) *truth {
+		return &truth{turns: []turn{{id: "1", teller: "t", wordID: "w", word: word, started: time.Now()}}}
+	}
+	for _, tc := range []struct {
+		word, body string
+		s          screen
+		leak       bool
+	}{
+		{"Philosopher's Stone", `<p data-x="philosopher&#39;s  stone">`, screen{}, true},
+		{"Philosopher's Stone", `<p>the stone of a philosopher</p>`, screen{}, false},
+		{"Taken", `<p>mistaken</p>`, screen{}, false},
+		{"Home", `<a>Home</a>`, screen{}, false}, // a button on every page
+		{"Home", `<a>Home</a><p>home</p>`, screen{lines: []chatLine{{text: "is it home?"}}}, true},
+		{"Zorro", `<p>***</p>`, screen{phase: phasePlaying, mask: "Z****"}, true},
+		{"Terminator 2", `<p>** 2</p>`, screen{phase: phasePlaying, mask: "********** *"}, false},
+	} {
+		r := &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}
+		b := &bot{r: r, userID: "guesser"}
+		b.checkLeak("the page", tc.body, tc.s, game(tc.word))
+		if leak := len(r.broken) > 0; leak != tc.leak {
+			t.Errorf("%q in %q: leak %v, want %v", tc.word, tc.body, leak, tc.leak)
+		}
+		teller := &bot{r: &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}, userID: "t"}
+		teller.checkLeak("the page", tc.body, tc.s, game(tc.word))
+		if len(teller.r.broken) > 0 {
+			t.Errorf("%q: the teller may see it", tc.word)
+		}
+	}
+}
