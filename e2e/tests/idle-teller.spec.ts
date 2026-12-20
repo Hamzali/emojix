@@ -132,6 +132,7 @@ test('a lost redraw after the right guess is made up for', async ({ newPlayer })
 test('the warning and the skip button go away once somebody knows the word', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   await wordOptions(teller).first().click();
+  await expect(teller.getByText('Tap an emoji to start')).toBeVisible(); // the word choice has a skip button too
   await expect(teller.getByRole('button', { name: 'Skip my turn' })).toBeVisible();
   await guess(guessers[0], await shownWord(teller));
   await expect(teller.getByRole('button', { name: 'Skip my turn' })).toHaveCount(0);
