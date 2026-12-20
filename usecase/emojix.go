@@ -99,6 +99,8 @@ func NewEmojixUsecase(
 		gameLoop:          gameLoop,
 		clock:             clock,
 		timings:           DefaultTimings,
+		limiter:           rateLimiter{burst: limitBurst, interval: limitInterval},
+		gameLimiter:       rateLimiter{burst: gameBurst, interval: gameInterval},
 	}
 	for _, opt := range opts {
 		opt(uc)
@@ -123,6 +125,7 @@ type emojixUsecase struct {
 	startMu           sync.Mutex // held while deciding whether a game starts, goes on or pauses
 	seats             seatWatcher
 	limiter           rateLimiter
+	gameLimiter       rateLimiter
 }
 
 func (e *emojixUsecase) GameUpdates(ctx context.Context, gameID string, userID string, handler GameUpdateHandler) error {
@@ -389,6 +392,9 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	// Also keeps the words someone typed for their own game out of others.
 	if !slices.ContainsFunc(lists, func(l model.WordList) bool { return l.ID == listID }) {
 		return model.Game{}, ErrUnknownList
+	}
+	if err := e.gameLimiter.allow(userID, e.clock.Now()); err != nil {
+		return model.Game{}, err
 	}
 
 	uow, err := e.unitOfWorkFactory.New(ctx)

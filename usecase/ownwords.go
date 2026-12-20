@@ -35,6 +35,10 @@ func (e *emojixUsecase) InitGameWithWords(ctx context.Context, userID, text stri
 	if err != nil {
 		return model.Game{}, err
 	}
+	// After the check, so that fixing a list costs nothing.
+	if err := e.gameLimiter.allow(userID, e.clock.Now()); err != nil {
+		return model.Game{}, err
+	}
 
 	uow, err := e.unitOfWorkFactory.New(ctx)
 	if err != nil {

@@ -20,6 +20,26 @@ test('a new visitor on a small phone can start or join a game without scrolling'
   }
 });
 
+test('a huge paste is refused without losing it', async ({ newPlayer }) => {
+  const page = await newPlayer(tinyPhone);
+  await page.goto('/');
+  await openGameOptions(page);
+  const list = page.getByLabel('Words', { exact: true });
+  await list.selectOption('Your own words');
+  const huge = 'แมว '.repeat(6000);
+  await page.getByLabel('Your own words').fill(huge);
+  await openGameOptions(page); // closes them: the message must still come up
+  await page.getByRole('button', { name: 'New game' }).click();
+
+  await expect(page.getByLabel('Your own words')).toBeFocused();
+  expect(await page.getByLabel('Your own words').evaluate((e: HTMLTextAreaElement) => e.validationMessage)).toContain('more than 200 words');
+  await expect(page.getByLabel('Your own words')).toHaveValue(huge);
+
+  await list.selectOption('Family mix'); // the text is not in the way of another list
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page).toHaveURL(/\/game\/(?!new)[^/]+$/);
+});
+
 test('a family plays with its own words, after fixing the list', async ({ newPlayer }) => {
   const words = ['Işık', 'Çay bardağı', "Grandma's soup", 'Ёлка', '猫', 'قطة', 'Zoë', 'Straße', 'Our cat', 'नमस्ते'];
   const host = await newPlayer(tinyPhone);

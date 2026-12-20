@@ -11,6 +11,10 @@ import (
 // ownWordsID is what the word list select posts for "Your own words".
 const ownWordsID = "own"
 
+// maxOwnText is how many characters (UTF-16, as browsers count) the page sends.
+// It is well over what usecase.MaxOwnWords can need.
+const maxOwnText = 20_000
+
 // lobbyForm is what the player chose for a new game.
 type lobbyForm struct {
 	ListID   string // empty: the first list
@@ -44,7 +48,10 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 		Lists:    lists,
 		Rounds:   roundChoices(form.Rounds),
 		Form:     form,
-		Profile:  newProfileViewParam(session.Nickname, session.Avatar),
+
+		MaxOwnText:  maxOwnText,
+		MaxOwnWords: usecase.MaxOwnWords,
+		Profile:     newProfileViewParam(session.Nickname, session.Avatar),
 	})
 	if err != nil {
 		e.handleError(w, err, "failed to render template")

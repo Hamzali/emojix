@@ -20,7 +20,10 @@ type IndexPageViewParam struct {
 	Lists    []model.WordList
 	Rounds   []Choice
 	Form     lobbyForm
-	Profile  ProfileViewParam
+
+	MaxOwnText  int
+	MaxOwnWords int
+	Profile     ProfileViewParam
 }
 
 type GamePageViewParam struct {

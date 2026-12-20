@@ -44,6 +44,8 @@
                   id="own-words"
                   name="own-words"
                   rows="5"
+                  data-max-length="{{ .MaxOwnText }}"
+                  data-too-long="That's more than {{ .MaxOwnWords }} words. Take some out."
                   dir="auto"
                   autocomplete="off"
                   placeholder="Grandma's soup&#10;Our cat&#10;Beach holiday"
@@ -99,11 +101,20 @@
     (() => {
       const selects = ['list-id', 'rounds'].map((id) => document.getElementById(id))
       const ownWords = document.getElementById('own-words-field')
+      const text = document.getElementById('own-words')
+      // Said before sending: the server refuses a huge paste unread. Not
+      // maxlength, which would cut the list off without a word.
+      const checkLength = () => {
+        text.setCustomValidity(text.value.length > Number(text.dataset.maxLength) ? text.dataset.tooLong : '')
+      }
+      text.addEventListener('input', checkLength)
+      text.addEventListener('invalid', () => { text.closest('details').open = true })
       const update = () => {
         for (const select of selects) {
           document.querySelector(`[data-chosen="${select.id}"]`).textContent = select.selectedOptions[0].label
         }
-        ownWords.hidden = selects[0].value !== 'own'
+        ownWords.hidden = text.disabled = selects[0].value !== 'own'
+        checkLength()
       }
       for (const select of selects) select.addEventListener('change', update)
       addEventListener('pageshow', update) // going back restores what was chosen

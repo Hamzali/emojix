@@ -185,7 +185,14 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	if err := parseForm(r); err != nil {
+	if err := parseForm(r); errors.Is(err, usecase.ErrMessageTooLong) {
+		// The text did not arrive, so only the browser can bring it back.
+		e.renderLobby(w, r, session, http.StatusRequestEntityTooLarge, lobbyForm{
+			ListID: ownWordsID, Rounds: usecase.DefaultRounds,
+			Error: fmt.Sprintf("That's far too much text: %d words is the most. Go back to get it and shorten it.", usecase.MaxOwnWords),
+		})
+		return
+	} else if err != nil {
 		e.handleError(w, err, "failed to parse form")
 		return
 	}
@@ -209,6 +216,12 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &wordsErr) {
 		form.Error = wordsErr.Error()
 		e.renderLobby(w, r, session, http.StatusUnprocessableEntity, form)
+		return
+	}
+	if errors.Is(err, usecase.ErrTooFast) && form.ListID == ownWordsID { // keep the typed text
+		var status int
+		status, form.Error = userError(err)
+		e.renderLobby(w, r, session, status, form)
 		return
 	}
 	if err != nil {
