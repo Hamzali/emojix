@@ -234,3 +234,18 @@ func TestFinalScreen_FollowsRenames(t *testing.T) {
 		t.Errorf("got %q, want profile, which redraws only the names", e.typ)
 	}
 }
+
+func TestLeaderboard_RefetchedOnlyWhenItCanChange(t *testing.T) {
+	page := pageFor(t, model.GameState{TurnID: "t", Leaderboard: stillGuessing})
+	_, rest, _ := strings.Cut(page, `hx-get="/game/g1/leaderboard"`)
+	_, trigger, _ := strings.Cut(rest, `hx-trigger="`)
+	trigger, _, _ = strings.Cut(trigger, `"`)
+	for _, event := range []string{"guessed", "join", "left", "profile"} {
+		if !strings.Contains(trigger, "sse:"+event+",") && !strings.HasSuffix(trigger, "sse:"+event) {
+			t.Errorf("a %s event leaves the leaderboard stale: %q", event, trigger)
+		}
+	}
+	if strings.Contains(trigger, "sse:msg") {
+		t.Errorf("every chat line refetches the leaderboard, though no line changes a score: %q", trigger)
+	}
+}

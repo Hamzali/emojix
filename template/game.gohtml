@@ -48,7 +48,7 @@
       <section
         class="players"
         hx-get="/game/{{ .GameID }}/leaderboard"
-        hx-trigger="sse:left,sse:join,sse:guessed,sse:msg,sse:profile"
+        hx-trigger="sse:left,sse:join,sse:guessed,sse:profile"
       >
         {{ template "leaderboard" .Leaderboard }}
       </section>
