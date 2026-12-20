@@ -58,6 +58,8 @@ func TestMentionsAnswer(t *testing.T) {
 		{"is it skyfal?", "Skyfall", true},
 		{"maybe sky fal or so", "Skyfall", true},
 		{"i think the lion kign", "The Lion King", true},
+		{"is it a place", "Palace", false},
+		{"is it a palace", "Palace", true},
 		{"i would eat meat", "Heat", false},
 		{"we need aid", "The Raid", false},
 		{"that was hard to see", "Die Hard", false},
