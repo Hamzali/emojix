@@ -13,7 +13,7 @@ import (
 
 func getStatic(t *testing.T, path string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
-	inEmptyDir(t)
+	withoutTheRepoAtHand(t)
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	for k, v := range header {
 		r.Header[k] = v
@@ -39,12 +39,12 @@ func TestStatic_servedFromBinary(t *testing.T) {
 	}
 }
 
-// The hashes are the ones published for these releases on jsDelivr.
 func TestStatic_vendoredScriptsAreUnmodified(t *testing.T) {
-	for path, want := range map[string]string{
+	publishedOnJsDelivr := map[string]string{
 		"/static/script/htmx-2.0.8.min.js":         "/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz",
 		"/static/script/htmx-ext-sse-2.2.4.min.js": "A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N",
-	} {
+	}
+	for path, want := range publishedOnJsDelivr {
 		sum := sha512.Sum384(getStatic(t, path, nil).Body.Bytes())
 		if got := base64.StdEncoding.EncodeToString(sum[:]); got != want {
 			t.Errorf("%s: sha384 %s, want %s", path, got, want)
@@ -88,8 +88,7 @@ func TestStatic_noDirectoryListing(t *testing.T) {
 	}
 }
 
-// inEmptyDir proves that nothing is read from the repo at run time.
-func inEmptyDir(t *testing.T) {
+func withoutTheRepoAtHand(t *testing.T) {
 	t.Helper()
 	old, err := os.Getwd()
 	if err != nil {

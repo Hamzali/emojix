@@ -1,8 +1,6 @@
-{{/* A player by avatar and name, kept on one line. */}}
 {{ define "who" }}<span class="avatar" aria-hidden="true">{{ .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
 
 {{ define "recap" }}
-  {{/* Redraws itself only for new names, like the final screen. */}}
   <div id="recap" class="recap" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select="#recap" hx-swap="outerHTML"{{ with .Recap.TurnID }} data-story="{{ . }}"{{ end }}>
     {{ with .Recap }}{{ if .Word }}
       <div class="recap-story">
@@ -23,7 +21,7 @@
         {{ range $.RecapRows }}
           <li class="recap-player{{ if .Me }} is-me{{ end }}">
             <span class="recap-name">{{ if .Leader }}<span role="img" aria-label="Leads">👑</span>&nbsp;{{ end }}{{ template "who" . }}</span>
-            <span class="turn-points">{{ with .Solved }}+{{ .Points }}{{ with .Extra }} <span class="recap-first">first +{{ . }}</span>{{ end }}{{ else }}{{ with .Told }}+{{ . }}{{ end }}{{ end }}</span>
+            <span class="turn-points">{{ with .Solved }}+{{ .Points }}{{ with .Extra }} <span class="recap-first">first +{{ . }}</span>{{ end }}{{ else }}{{ with .PointsForTelling }}+{{ . }}{{ end }}{{ end }}</span>
             <strong class="recap-total">{{ .Score }}</strong>
           </li>
         {{ end }}
@@ -42,8 +40,6 @@
   </div>
 {{ end }}
 
-{{/* The end of the recap while the next teller picks. Not in #recap: the script in
-     game.gohtml keeps the countdown going on these very elements. */}}
 {{ define "picking" }}
   <p class="next-up picking">
     <span class="picking-name" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select=".picking-name" hx-swap="outerHTML">{{ with .TellerNickname }}<bdi>{{ . }}</bdi>{{ else }}The next teller{{ end }}</span>
@@ -82,5 +78,4 @@
   {{ end }}
 {{ end }}
 
-{{/* The label and which icon shows are up to feel.js. */}}
 {{ define "mute" }}<button type="button" class="btn btn-ghost mute" data-mute aria-pressed="true" aria-label="Sounds" title="Sounds"><span class="mute-on">🔊</span><span class="mute-off">🔇</span></button>{{ end }}

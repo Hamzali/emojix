@@ -9,8 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// parseRounds reads the posted rounds; leaving them out means the default.
-// Which numbers are allowed is up to InitGame.
 func parseRounds(s string) (int, error) {
 	if s == "" {
 		return usecase.DefaultRounds, nil
@@ -22,16 +20,14 @@ func parseRounds(s string) (int, error) {
 	return n, nil
 }
 
-// headline announces who won a finished game. The ranking right below it names
-// everyone, so a tie stays short if it is of more than two or a name is long.
 func headline(standings []model.Standing) string {
-	const fits = 14 // letters on one line of a small phone, as in the names we give
+	const lettersOnOneLineOfASmallPhone = 14
 	var winners []string
 	long := false
 	for _, s := range standings {
 		if s.Winner {
 			winners = append(winners, strings.TrimPrefix(s.Avatar+"\u00a0"+s.Nickname, "\u00a0"))
-			long = long || utf8.RuneCountInString(s.Nickname) > fits
+			long = long || utf8.RuneCountInString(s.Nickname) > lettersOnOneLineOfASmallPhone
 		}
 	}
 	switch {
@@ -56,5 +52,5 @@ func (e *webServer) PlayAgain(w http.ResponseWriter, r *http.Request) {
 		e.handleError(w, err, "failed to play again")
 		return
 	}
-	http.Redirect(w, r, "/game/"+nextGameID, http.StatusSeeOther)
+	http.Redirect(w, r, gameURL(nextGameID), http.StatusSeeOther)
 }

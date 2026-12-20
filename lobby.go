@@ -10,20 +10,28 @@ import (
 	"time"
 )
 
-// ownWordsID is what the word list select posts for "Your own words".
-const ownWordsID = "own"
+const (
+	ownWordsID                 = "own"
+	maxOwnTextInUTF16          = 20_000
+	maxURLEncodedBytesPerUTF16 = 9
+)
 
-// maxOwnText is how many characters (UTF-16, as browsers count) the page sends.
-// It is well over what usecase.MaxOwnWords can need.
-const maxOwnText = 20_000
+type IndexPageViewParam struct {
+	Lists       []model.WordList
+	Rounds      []Choice
+	Paces       []PaceChoice
+	Form        lobbyForm
+	MaxOwnText  int
+	MaxOwnWords int
+	Profile     ProfileViewParam
+}
 
-// lobbyForm is what the player chose for a new game.
 type lobbyForm struct {
-	ListID   string // empty: the first list
+	ListID   string
 	Rounds   int
 	Pace     string
 	OwnWords string
-	Error    string // what to fix in OwnWords
+	Error    string
 }
 
 func readLobbyForm(form url.Values) (lobbyForm, error) {
@@ -43,27 +51,17 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 	}
 	form.Pace = cmp.Or(form.Pace, usecase.PaceNormal)
 
-	if status != http.StatusOK { // left open otherwise, for a render error
-		w.WriteHeader(status)
-	}
-	err = e.view.renderIndexPage(w, IndexPageViewParam{
-		Title:    "Emojix!",
-		Nickname: session.Nickname,
-		Lists:    lists,
-		Rounds:   roundChoices(form.Rounds),
-		Paces:    e.paceChoices(form.Pace),
-		Form:     form,
-
-		MaxOwnText:  maxOwnText,
+	e.renderPage(w, status, e.view.index, IndexPageViewParam{
+		Lists:       lists,
+		Rounds:      roundChoices(form.Rounds),
+		Paces:       e.paceChoices(form.Pace),
+		Form:        form,
+		MaxOwnText:  maxOwnTextInUTF16,
 		MaxOwnWords: usecase.MaxOwnWords,
 		Profile:     newProfileViewParam(session.Nickname, session.Avatar),
 	})
-	if err != nil {
-		e.handleError(w, err, "failed to render template")
-	}
 }
 
-// Choice is an option of a select in the lobby.
 type Choice struct {
 	Value    int
 	Label    string
@@ -82,11 +80,9 @@ func roundChoices(selected int) []Choice {
 	return choices
 }
 
-// PaceChoice is an option of the select for the pace.
 type PaceChoice struct {
-	ID, Label string
-	Chosen    string // what the closed options say about it
-	Selected  bool
+	ID, Label, LabelOnceChosen string
+	Selected                   bool
 }
 
 func (e *webServer) paceChoices(selected string) []PaceChoice {
@@ -94,7 +90,7 @@ func (e *webServer) paceChoices(selected string) []PaceChoice {
 	for _, p := range usecase.Paces {
 		seconds := e.emojixUsecase.TurnLength(p.ID).Round(time.Second).Seconds()
 		choices = append(choices, PaceChoice{
-			ID: p.ID, Label: fmt.Sprintf("%s · %.0f s", p.Name, seconds), Chosen: usecase.PaceLabel(p.ID), Selected: p.ID == selected,
+			ID: p.ID, Label: fmt.Sprintf("%s · %.0f s", p.Name, seconds), LabelOnceChosen: usecase.PaceLabel(p.ID), Selected: p.ID == selected,
 		})
 	}
 	return choices

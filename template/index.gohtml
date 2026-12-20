@@ -20,12 +20,11 @@
           hx-select=".bar"
           hx-swap="outerHTML"
         >
-          Welcome, <span class="avatar" aria-hidden="true">{{ .Profile.Avatar }}</span> <em><bdi>{{ .Nickname }}</bdi></em>
+          Welcome, <span class="avatar" aria-hidden="true">{{ .Profile.Avatar }}</span> <em><bdi>{{ .Profile.Nickname }}</bdi></em>
         </div>
 
         <div class="window-content">
           <form method="post" action="/game/new" class="lobby-form">
-            {{/* Good as it is, so it stays closed. The summary says what is chosen. */}}
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
               <summary><span class="game-options-chosen"><span data-chosen="list-id"></span>&nbsp;· <span data-chosen="rounds"></span><br /><span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
@@ -38,7 +37,6 @@
               </div>
               <div class="field" id="own-words-field">
                 <label for="own-words">Your own words</label>
-                {{/* Up here so a phone keyboard does not cover it. */}}
                 {{ if .Form.Error }}<p class="field-error" id="own-words-error" role="alert">{{ .Form.Error }}</p>{{ end }}
                 <textarea
                   id="own-words"
@@ -67,7 +65,7 @@
                 <label for="pace">Time</label>
                 <select id="pace" name="pace" required>
                   {{ range .Paces }}
-                    <option value="{{ .ID }}" data-chosen-as="{{ .Chosen }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
+                    <option value="{{ .ID }}" data-chosen-as="{{ .LabelOnceChosen }}"{{ if .Selected }} selected{{ end }}>{{ .Label }}</option>
                   {{ end }}
                 </select>
                 <span class="field-help">To guess one word. Relaxed is good with small children and grandparents.</span>
@@ -111,8 +109,6 @@
       const selects = ['list-id', 'rounds', 'pace'].map((id) => document.getElementById(id))
       const ownWords = document.getElementById('own-words-field')
       const text = document.getElementById('own-words')
-      // Said before sending: the server refuses a huge paste unread. Not
-      // maxlength, which would cut the list off without a word.
       const checkLength = () => {
         text.setCustomValidity(text.value.length > Number(text.dataset.maxLength) ? text.dataset.tooLong : '')
       }
@@ -126,7 +122,7 @@
         checkLength()
       }
       for (const select of selects) select.addEventListener('change', update)
-      addEventListener('pageshow', update) // going back restores what was chosen
+      addEventListener('pageshow', update)
       update()
     })()
   </script>

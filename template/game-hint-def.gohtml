@@ -4,11 +4,9 @@
       {{ range .Hints }}<li>{{ . }}</li>{{ end }}
     </ol>
   {{ else if .CanSkip }}
-    {{/* No idle end after the first emoji, also if the board was cleared. */}}
     <div class="idle-note"{{ if not .IdleAt.IsZero }} data-warn="{{ .IdleWarnAt.UnixMilli }}" data-end="{{ .IdleAt.UnixMilli }}"{{ end }}>
       <p class="hint-empty idle-tip">{{ if .AutoPicked }}We picked this word for you. {{ end }}Tap an emoji to start</p>
       {{ if not .IdleAt.IsZero }}
-      {{/* The number is not read out every second. */}}
       <p class="hint-empty idle-warning" hidden>
         No emoji yet! Your turn ends <span class="sr-only">soon</span><span aria-hidden="true">in <span class="idle-left"></span> s</span>
       </p>

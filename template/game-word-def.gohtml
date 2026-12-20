@@ -1,6 +1,6 @@
 {{ define "game-word" }}
   <span class="word">
-  {{ range .MaskedWord }}
+  {{ range . }}
     {{ if or (eq . "*") (eq . "_") }}
       <span class="letter is-blank" aria-hidden="true"></span>
     {{ else if eq . " " }}

@@ -11,10 +11,9 @@ import (
 	"time"
 )
 
-const idleAfter = 30 * time.Second // three eighths of usecase.DefaultTimings.Turn
+const idleAfter = 30 * time.Second
 
-// pickOnly picks a word without sending an emoji.
-func (g *seatGame) pickOnly() {
+func (g *seatGame) pickWithoutHint() {
 	g.t.Helper()
 	if err := g.uc.PickWord(context.Background(), g.id, g.players[0], g.option()); err != nil {
 		g.t.Fatal(err)
@@ -28,7 +27,7 @@ func (g *seatGame) skip(player, turnID string) error {
 func TestIdleTeller_EndsTheTurnEarly(t *testing.T) {
 	g := newSeatGame(t, 3)
 	teller, guesser := g.players[0], g.players[1]
-	g.pickOnly()
+	g.pickWithoutHint()
 	word := g.state(teller).Word
 	if s := g.state(teller); s.IdleAt.Sub(s.TurnStartedAt) != idleAfter || !s.IdleWarnAt.Before(s.IdleAt) {
 		t.Errorf("teller is told %v and %v, started %v", s.IdleWarnAt, s.IdleAt, s.TurnStartedAt)
@@ -56,7 +55,7 @@ func TestIdleTeller_EndsTheTurnEarly(t *testing.T) {
 func TestIdleTeller_OneEmojiIsEnough(t *testing.T) {
 	g := newSeatGame(t, 2)
 	ctx, teller := context.Background(), g.players[0]
-	g.pickOnly()
+	g.pickWithoutHint()
 	if err := g.uc.AddHint(ctx, g.id, teller, "🍕"); err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +74,10 @@ func TestIdleTeller_OneEmojiIsEnough(t *testing.T) {
 	}
 }
 
-// Someone may know the word without any emoji. Their points must stay fair.
 func TestIdleTeller_TurnGoesOnOnceSomebodySolvedIt(t *testing.T) {
 	g := newSeatGame(t, 3)
 	teller, other := g.players[0], g.players[2]
-	g.pickOnly()
+	g.pickWithoutHint()
 	g.guess(g.players[1])
 	if s := g.state(teller); !s.IdleAt.IsZero() {
 		t.Error("the teller is still warned and offered to skip")
@@ -102,7 +100,7 @@ func TestIdleTeller_TurnGoesOnOnceSomebodySolvedIt(t *testing.T) {
 func TestSkipTurn_OnlyWithAnEmptyBoard(t *testing.T) {
 	g := newSeatGame(t, 2)
 	ctx, teller := context.Background(), g.players[0]
-	g.pick() // sends an emoji
+	g.pick()
 	turn := g.state(teller).TurnID
 	if err := g.skip(teller, turn); !errors.Is(err, usecase.ErrTooLateToSkip) {
 		t.Errorf("skip with an emoji on the board = %v, want ErrTooLateToSkip", err)
@@ -124,14 +122,14 @@ func TestSkipTurn(t *testing.T) {
 			g := newSeatGame(t, 2)
 			teller, other := g.players[0], g.players[1]
 			if picked {
-				g.pickOnly()
+				g.pickWithoutHint()
 			}
 			turn := g.state(teller).TurnID
 			if err := g.skip(other, turn); !errors.Is(err, usecase.ErrNotTeller) {
 				t.Errorf("skip by a guesser = %v, want ErrNotTeller", err)
 			}
 			g.seen()
-			for range 2 { // a double tap
+			for range 2 {
 				if err := g.skip(teller, turn); err != nil {
 					t.Fatal(err)
 				}
@@ -146,13 +144,11 @@ func TestSkipTurn(t *testing.T) {
 					t.Errorf("a skip changed the score of %s to %d", e.Nickname, e.Score)
 				}
 			}
-			// No longer held back by the options they saw.
 			if err := g.uc.UpdateProfile(context.Background(), teller, "Grandma", "🦊"); err != nil {
 				t.Errorf("rename between turns: %v", err)
 			}
 			g.pass(usecase.DefaultTimings.Gap)
 			g.eventually("the next one tells", func() bool { return g.turns() == 2 && g.state(other).IsTeller })
-			// It was their turn of this round, and a late tap skips no other turn.
 			if err := g.skip(other, turn); err != nil {
 				t.Errorf("late tap = %v", err)
 			}
@@ -213,19 +209,15 @@ func TestSkipPages(t *testing.T) {
 	if !strings.Contains(page, button) || strings.Contains(page, "We picked this word") || strings.Contains(friend.page(), button) {
 		t.Error("before the first emoji: only the teller gets to skip, and the pick was theirs")
 	}
-	_, form, _ := strings.Cut(page, `class="skip-form"`)
-	_, id, _ := strings.Cut(form, `name="turn-id" value="`)
-	id, _, _ = strings.Cut(id, `"`)
-	if code, _, _ := friend.do("POST", host.game+"/skip", url.Values{"turn-id": {id}}); code != http.StatusForbidden {
+	turn := url.Values{"turn-id": {turnOnPage(t, page)}}
+	if code, _, _ := friend.do("POST", host.game+"/skip", turn); code != http.StatusForbidden {
 		t.Errorf("guesser's skip = %d, want 403", code)
 	}
-	if code, loc, _ := host.do("POST", host.game+"/skip", url.Values{"turn-id": {id}}); code != http.StatusSeeOther || loc != host.game {
+	if code, loc, _ := host.do("POST", host.game+"/skip", turn); code != http.StatusSeeOther || loc != host.game {
 		t.Errorf("skip = %d %q", code, loc)
 	}
-	text := func(p *rtPlayer) string { return strings.Join(strings.Fields(p.page()), " ") }
-	if !strings.Contains(text(host), "You skipped this turn") || !strings.Contains(text(friend), "skipped this turn") {
-		t.Error("the pages do not say why the turn ended")
-	}
+	wantOnPage(t, "teller", host.page(), "You skipped this turn")
+	wantOnPage(t, "guesser", friend.page(), "skipped this turn")
 }
 
 func TestSkipButton_ShowsWhileTheBoardIsEmpty(t *testing.T) {
@@ -233,7 +225,7 @@ func TestSkipButton_ShowsWhileTheBoardIsEmpty(t *testing.T) {
 	host, friend := w.player(), w.player()
 	friend.join(host.newGame())
 	host.pick(options(host.page())[0])
-	_, _, board := host.do("POST", host.game+"/hint", url.Values{"emoji": {"🍕"}})
+	_, board := host.hint("🍕")
 	_, _, cleared := host.do("POST", host.game+"/hint/clear", nil)
 	if strings.Contains(board, "Skip my turn") || !strings.Contains(cleared, "Skip my turn") || strings.Contains(cleared, "idle-warning") {
 		t.Errorf("boards: %s %s", board, cleared)

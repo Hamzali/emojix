@@ -16,7 +16,6 @@ import (
 	"emojix/usecase"
 )
 
-// startServer runs srv on a free port until the returned shutdown is called.
 func startServer(t *testing.T, srv *webServer) (addr string, shutdown func(), done chan error) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -40,7 +39,6 @@ func get(t *testing.T, url string) (*http.Response, error) {
 	return http.DefaultClient.Do(req)
 }
 
-// slowIndex is a usecase whose home page waits for release.
 type slowIndex struct {
 	usecase.EmojixUsecase
 	entered, release chan struct{}
@@ -76,7 +74,8 @@ func TestServe_shutdownLetsRunningRequestFinish(t *testing.T) {
 
 	<-uc.entered
 	shutdown()
-	time.Sleep(100 * time.Millisecond) // let the shutdown reach the request
+	const untilShutdownReachesTheRequest = 100 * time.Millisecond
+	time.Sleep(untilShutdownReachesTheRequest)
 	close(uc.release)
 	if got := <-status; got != http.StatusOK {
 		t.Errorf("request during shutdown: status %d, want 200 (0: cut off)", got)
@@ -86,13 +85,11 @@ func TestServe_shutdownLetsRunningRequestFinish(t *testing.T) {
 	}
 }
 
-// streamPlayer is a usecase where everybody may open a game's stream.
 type streamPlayer struct{ usecase.EmojixUsecase }
 
 func (streamPlayer) GetUser(context.Context, string) (model.User, error) { return model.User{}, nil }
 func (streamPlayer) CheckPlayer(context.Context, string, string) error   { return nil }
 
-// lateStream is a usecase whose game sends one update after a delay.
 type lateStream struct {
 	streamPlayer
 	delay time.Duration
@@ -133,7 +130,7 @@ func TestServe_cutsSlowBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	_, _ = io.WriteString(conn, "POST /game/new HTTP/1.1\r\nHost: x\r\nCookie: userid=u1; nickname=ann\r\n"+
+	_, _ = io.WriteString(conn, "POST /game/new HTTP/1.1\r\nHost: x\r\nCookie: userid=u1;\r\n"+
 		"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 1000\r\n\r\nlist-id=")
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, err := io.ReadAll(conn); err != nil {
@@ -141,7 +138,6 @@ func TestServe_cutsSlowBody(t *testing.T) {
 	}
 }
 
-// idleStream is a usecase whose game never sends an update.
 type idleStream struct{ streamPlayer }
 
 func (idleStream) GameUpdates(ctx context.Context, _, _ string, _ usecase.GameUpdateHandler) error {
