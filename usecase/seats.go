@@ -22,7 +22,7 @@ type seatPresence struct {
 	releasePending bool
 }
 
-func (w *seatWatcher) getLocked(s seat) *seatPresence {
+func (w *seatWatcher) presence(s seat) *seatPresence {
 	if w.seats == nil {
 		w.seats = map[seat]*seatPresence{}
 	}
@@ -35,27 +35,27 @@ func (w *seatWatcher) getLocked(s seat) *seatPresence {
 func (e *emojixUsecase) streamOpened(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	e.seats.getLocked(s).streams++
+	e.seats.presence(s).streams++
 }
 
 func (e *emojixUsecase) streamClosed(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	p := e.seats.getLocked(s)
+	p := e.seats.presence(s)
 	if p.streams--; p.streams == 0 {
-		e.startAbsenceLocked(s, p)
+		e.beginAbsence(s, p)
 	}
 }
 
 func (e *emojixUsecase) seatAbsent(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()
-	if p := e.seats.getLocked(s); p.streams == 0 && !p.releasePending {
-		e.startAbsenceLocked(s, p)
+	if p := e.seats.presence(s); p.streams == 0 && !p.releasePending {
+		e.beginAbsence(s, p)
 	}
 }
 
-func (e *emojixUsecase) startAbsenceLocked(s seat, p *seatPresence) {
+func (e *emojixUsecase) beginAbsence(s seat, p *seatPresence) {
 	p.absentSince = e.clock.Now()
 	if !p.releasePending {
 		p.releasePending = true

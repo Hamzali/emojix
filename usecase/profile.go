@@ -65,16 +65,16 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	if err != nil {
 		return err
 	}
-	locked := false
+	anyFrozen := false
 	for _, gameID := range gameIDs {
 		if e.isFinished(ctx, gameID) {
 			continue
 		}
-		gameLocked, err := e.profileLocked(ctx, gameID, userID)
+		frozen, err := e.profileFrozen(ctx, gameID, userID)
 		if err != nil {
 			return err
 		}
-		locked = locked || gameLocked
+		anyFrozen = anyFrozen || frozen
 		if nickname == user.Nickname {
 			continue
 		}
@@ -86,7 +86,7 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 			return ErrNicknameTaken
 		}
 	}
-	if locked {
+	if anyFrozen {
 		return ErrProfileLocked
 	}
 
@@ -100,7 +100,7 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	return nil
 }
 
-func (e *emojixUsecase) profileLocked(ctx context.Context, gameID, userID string) (bool, error) {
+func (e *emojixUsecase) profileFrozen(ctx context.Context, gameID, userID string) (bool, error) {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
