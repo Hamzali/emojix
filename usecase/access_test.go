@@ -98,7 +98,7 @@ func newTable(t *testing.T, word string) *table {
 			RunningMock: func(string) bool { return tb.gameID != "" },
 		}, tb.clock)
 
-	game, err := tb.uc.InitGame(ctx, "ann", "l", 2)
+	game, err := tb.uc.InitGame(ctx, "ann", "l", 2, usecase.PaceNormal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +434,7 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 	if result, err := tb.uc.Guess(gone, tb.gameID, "bob", "heat"); err != nil || result != usecase.GuessCorrect {
 		t.Errorf("guess: result=%v err=%v", result, err)
 	}
-	if _, err := tb.uc.InitGame(gone, "eve", "l", 2); err != nil {
+	if _, err := tb.uc.InitGame(gone, "eve", "l", 2, usecase.PaceNormal); err != nil {
 		t.Errorf("new game: %v", err)
 	}
 	for range 100 {

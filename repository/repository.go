@@ -27,7 +27,7 @@ type AddTurnParams struct {
 
 type GameRepository interface {
 	FindByID(ctx context.Context, id string) (model.Game, error)
-	Create(ctx context.Context, listID string, rounds int) (model.Game, error)
+	Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error)
 
 	// Players/Users
 	AddPlayer(ctx context.Context, gameID string, userID string) error

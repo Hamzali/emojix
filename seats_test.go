@@ -91,7 +91,7 @@ func newWaitingGame(t *testing.T, players int) *seatGame {
 		}
 		g.players = append(g.players, u.ID)
 		if i == 0 {
-			game, err := g.uc.InitGame(ctx, u.ID, "l", usecase.DefaultRounds)
+			game, err := g.uc.InitGame(ctx, u.ID, "l", usecase.DefaultRounds, usecase.PaceNormal)
 			if err != nil {
 				t.Fatal(err)
 			}

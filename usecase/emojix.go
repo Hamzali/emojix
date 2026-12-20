@@ -32,9 +32,9 @@ type EmojixUsecase interface {
 	InitUser(ctx context.Context) (model.User, error)
 	GetUser(ctx context.Context, userID string) (model.User, error)
 	ListWordLists(ctx context.Context) ([]model.WordList, error)
-	InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error)
+	InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error)
 	// InitGameWithWords creates a game with the words in text, see parseOwnWords.
-	InitGameWithWords(ctx context.Context, userID, text string, rounds int) (model.Game, error)
+	InitGameWithWords(ctx context.Context, userID, text string, rounds int, pace string) (model.Game, error)
 	JoinGame(ctx context.Context, gameID string, userID string) error
 	StartGame(ctx context.Context, gameID, userID string) error
 	SkipTurn(ctx context.Context, gameID, userID, turnID string) error
@@ -54,7 +54,8 @@ type EmojixUsecase interface {
 }
 
 // Timings are the durations that pace a game. They are configurable so e2e
-// tests can play whole games in seconds.
+// tests can play whole games in seconds. Turn and Pick are those at the normal
+// pace, see Paces.
 type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
 	Pick time.Duration // after it a word is picked for the teller
@@ -214,7 +215,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	}
 
 	if game.StartedAt.IsZero() {
-		return e.waitingRoom(gameID, currentUserID, activePlayers), nil
+		return e.waitingRoom(game, currentUserID, activePlayers), nil
 	}
 
 	messages, err := e.gameRepo.GetMessages(ctx, gameID)
@@ -273,7 +274,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 	if gameState.AwaitingPick {
 		// Pick countdown starts when the turn row is created.
 		gameState.TurnStartedAt = latestTurn.CreatedAt
-		gameState.TurnDuration = e.timings.Pick
+		gameState.TurnDuration = e.paced(latestTurn.Pace).Pick
 		if e.pickExpired(latestTurn) || !latestTurn.EndedAt.IsZero() {
 			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
@@ -296,7 +297,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 
 	gameState.Hints = strings.Fields(latestTurn.EmojiHint)
 	gameState.TurnStartedAt = latestTurn.StartedAt
-	gameState.TurnDuration = e.timings.Turn
+	gameState.TurnDuration = e.paced(latestTurn.Pace).Turn
 	gameState.LetterCount, gameState.WordCount = wordShape(word.Word)
 
 	// check if turn ended and decide to mask word or not
@@ -337,8 +338,8 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		gameState.CanSkip = latestTurn.EmojiHint == "" && !solved
 		if latestTurn.HintedAt.IsZero() && !solved {
 			gameState.AutoPicked = latestTurn.AutoPicked
-			gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter())
-			gameState.IdleWarnAt = latestTurn.StartedAt.Add(e.idleAfter() * 2 / 3)
+			gameState.IdleAt = latestTurn.StartedAt.Add(e.idleAfter(latestTurn))
+			gameState.IdleWarnAt = latestTurn.StartedAt.Add(e.idleAfter(latestTurn) * 2 / 3)
 		}
 	}
 	gameState.Word = gameWord
@@ -417,10 +418,13 @@ func (e *emojixUsecase) GetUser(ctx context.Context, userID string) (model.User,
 	return user, nil
 }
 
-func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int) (model.Game, error) {
+func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID string, rounds int, pace string) (model.Game, error) {
 	ctx = context.WithoutCancel(ctx) // see "Disconnects" in access.go
 	if !slices.Contains(RoundOptions, rounds) {
 		return model.Game{}, ErrInvalidRounds
+	}
+	if !validPace(pace) {
+		return model.Game{}, ErrInvalidPace
 	}
 	lists, err := e.wordRepo.GetLists(ctx)
 	if err != nil {
@@ -440,14 +444,14 @@ func (e *emojixUsecase) InitGame(ctx context.Context, userID string, listID stri
 	}
 	defer uow.Rollback()
 
-	return e.createGame(ctx, uow, userID, listID, rounds)
+	return e.createGame(ctx, uow, userID, listID, rounds, pace)
 }
 
 // createGame seats the host and commits uow.
-func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int) (model.Game, error) {
+func (e *emojixUsecase) createGame(ctx context.Context, uow repository.UnitOfWork, userID, listID string, rounds int, pace string) (model.Game, error) {
 	gameRepo := uow.GameRepository()
 
-	game, err := gameRepo.Create(ctx, listID, rounds)
+	game, err := gameRepo.Create(ctx, listID, rounds, pace)
 	if err != nil {
 		return model.Game{}, err
 	}
@@ -487,7 +491,7 @@ func (n *NewTurnNotification) GetData() string { return "" }
 
 // pickExpired reports whether the teller ran out of time to pick a word.
 func (e *emojixUsecase) pickExpired(turn model.GameTurn) bool {
-	return e.clock.Now().After(turn.CreatedAt.Add(e.timings.Pick))
+	return e.clock.Now().After(turn.CreatedAt.Add(e.paced(turn.Pace).Pick))
 }
 
 func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID string) error {
@@ -505,7 +509,7 @@ func (e *emojixUsecase) PickWord(ctx context.Context, gameID, userID, wordID str
 	if wordID != turn.OptionA && wordID != turn.OptionB && wordID != turn.OptionC {
 		return ErrInvalidOption
 	}
-	err = e.beginTurn(gameID, turn.ID, func() error { return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID) })
+	err = e.beginTurn(gameID, turn, func() error { return e.gameRepo.SetTurnWord(ctx, turn.ID, wordID) })
 	if errors.Is(err, service.ErrTurnOver) {
 		return ErrPickTooLate
 	}
@@ -673,8 +677,9 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 		}
 	}
 
-	left := turn.StartedAt.Add(e.timings.Turn).Sub(e.clock.Now())
-	point := guessPoints(left, e.timings.Turn)
+	turnLength := e.paced(turn.Pace).Turn
+	left := turn.StartedAt.Add(turnLength).Sub(e.clock.Now())
+	point := guessPoints(left, turnLength)
 
 	err = gameRepo.AddScore(ctx, gameID, userID, msg.ID, turnID, point)
 	if err != nil {

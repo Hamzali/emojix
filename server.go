@@ -210,9 +210,9 @@ func (e *webServer) NewGame(w http.ResponseWriter, r *http.Request) {
 
 	var game model.Game
 	if form.ListID == ownWordsID {
-		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds)
+		game, err = e.emojixUsecase.InitGameWithWords(ctx, session.UserID, form.OwnWords, form.Rounds, form.Pace)
 	} else {
-		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds)
+		game, err = e.emojixUsecase.InitGame(ctx, session.UserID, form.ListID, form.Rounds, form.Pace)
 	}
 	var wordsErr usecase.OwnWordsError
 	if errors.As(err, &wordsErr) {
@@ -308,6 +308,7 @@ func (e *webServer) Game(w http.ResponseWriter, r *http.Request) {
 	}
 	if pageData.WaitingRoom {
 		pageData.Invite = newInvite(r, gameID)
+		pageData.Pace = usecase.PaceLabel(gameState.Pace)
 		// Without points the leaderboard is in the order of joining.
 		pageData.Joined = len(gameState.Leaderboard) > 0 && !gameState.Leaderboard[0].Me
 	}

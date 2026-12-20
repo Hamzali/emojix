@@ -143,6 +143,7 @@ export async function shownWord(page: Page): Promise<string> {
 // already open event stream connected.
 export async function openWire(target: URL) {
   const sockets = new Set<net.Socket>();
+  const streams = new Set<net.Socket>(); // clients that asked for live updates
   let up = true;
   const relay = net.createServer((client) => {
     if (!up) return client.destroy();
@@ -157,6 +158,7 @@ export async function openWire(target: URL) {
       });
     }
     client.pipe(server).pipe(client);
+    client.on('data', (sent) => void (sent.includes('/sse?') && streams.add(client)));
   });
   await new Promise<void>((ready) => relay.listen(0, '127.0.0.1', ready));
   const cut = () => {
@@ -167,9 +169,26 @@ export async function openWire(target: URL) {
     url: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`,
     cut,
     restore: () => void (up = true),
+    // Live updates stop arriving and neither side is told, as when a phone sleeps.
+    silence: () => {
+      for (const client of streams) {
+        client.pause();
+        client.write = () => true;
+      }
+      streams.clear();
+    },
     close: () => {
       cut();
       relay.close();
     },
   };
+}
+
+// As if the player switched to another app, or came back to the game.
+export async function setVisible(page: Page, visible: boolean): Promise<void> {
+  await page.evaluate((visible) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (visible ? 'visible' : 'hidden') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => !visible });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, visible);
 }

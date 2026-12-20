@@ -3,6 +3,7 @@ package emojix
 import (
 	"embed"
 	"emojix/model"
+	"emojix/usecase"
 	"html/template"
 	"io"
 	"slices"
@@ -20,6 +21,7 @@ type IndexPageViewParam struct {
 	Nickname string
 	Lists    []model.WordList
 	Rounds   []Choice
+	Paces    []usecase.Pace
 	Form     lobbyForm
 
 	MaxOwnText  int
@@ -62,6 +64,7 @@ type GamePageViewParam struct {
 	Profile           ProfileViewParam
 	Round             int
 	Rounds            int
+	Pace              string // its label, only in the waiting room
 	LastTurn          bool
 
 	// Final screen

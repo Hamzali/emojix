@@ -1,6 +1,7 @@
 package emojix
 
 import (
+	"cmp"
 	"emojix/model"
 	"emojix/usecase"
 	"fmt"
@@ -19,13 +20,14 @@ const maxOwnText = 20_000
 type lobbyForm struct {
 	ListID   string // empty: the first list
 	Rounds   int
+	Pace     string
 	OwnWords string
 	Error    string // what to fix in OwnWords
 }
 
 func readLobbyForm(form url.Values) (lobbyForm, error) {
 	rounds, err := parseRounds(form.Get("rounds"))
-	return lobbyForm{ListID: form.Get("list-id"), Rounds: rounds, OwnWords: form.Get("own-words")}, err
+	return lobbyForm{ListID: form.Get("list-id"), Rounds: rounds, Pace: cmp.Or(form.Get("pace"), usecase.PaceNormal), OwnWords: form.Get("own-words")}, err
 }
 
 func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session Session, status int, form lobbyForm) {
@@ -38,6 +40,7 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 	if form.ListID == "" {
 		form.ListID = lists[0].ID
 	}
+	form.Pace = cmp.Or(form.Pace, usecase.PaceNormal)
 
 	if status != http.StatusOK { // left open otherwise, for a render error
 		w.WriteHeader(status)
@@ -47,6 +50,7 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 		Nickname: session.Nickname,
 		Lists:    lists,
 		Rounds:   roundChoices(form.Rounds),
+		Paces:    usecase.Paces,
 		Form:     form,
 
 		MaxOwnText:  maxOwnText,

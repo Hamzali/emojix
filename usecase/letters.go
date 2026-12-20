@@ -16,8 +16,9 @@ func (n *LettersNotification) GetData() string { return "" }
 
 // letterSteps are the moments of a turn at which letters of the word appear, as
 // time since its start.
-func (e *emojixUsecase) letterSteps() [2]time.Duration {
-	return [2]time.Duration{e.timings.Turn / 2, e.timings.Turn * 3 / 4}
+func (e *emojixUsecase) letterSteps(turn model.GameTurn) [2]time.Duration {
+	length := e.paced(turn.Pace).Turn
+	return [2]time.Duration{length / 2, length * 3 / 4}
 }
 
 // lettersShown is how many of a word's letters are shown by now: a few at the
@@ -26,7 +27,7 @@ func (e *emojixUsecase) lettersShown(turn model.GameTurn, letters int) int {
 	if letters < 4 || turn.StartedAt.IsZero() {
 		return 0
 	}
-	steps, most := e.letterSteps(), letters/3
+	steps, most := e.letterSteps(turn), letters/3
 	switch elapsed := e.clock.Now().Sub(turn.StartedAt); {
 	case elapsed >= steps[1]:
 		return max(1, most)
@@ -55,7 +56,7 @@ func (e *emojixUsecase) guessersWord(turn model.GameTurn, word string) string {
 func (e *emojixUsecase) lettersDue(ctx context.Context, gameID string) bool {
 	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
 	return err == nil && !turn.StartedAt.IsZero() && !e.turnOver(turn) &&
-		e.clock.Now().Sub(turn.StartedAt) >= e.letterSteps()[0]
+		e.clock.Now().Sub(turn.StartedAt) >= e.letterSteps(turn)[0]
 }
 
 // nextLetters fires when the next letters of the running turn appear. It is nil,
@@ -66,7 +67,7 @@ func (e *emojixUsecase) nextLetters(ctx context.Context, gameID string) <-chan t
 		return nil
 	}
 	elapsed := e.clock.Now().Sub(turn.StartedAt)
-	for _, step := range e.letterSteps() {
+	for _, step := range e.letterSteps(turn) {
 		if elapsed < step {
 			return e.clock.After(step - elapsed)
 		}

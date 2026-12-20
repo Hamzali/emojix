@@ -124,7 +124,7 @@ func TestNewGame_FloodIsRefused(t *testing.T) {
 		!strings.Contains(w.Body.String(), msg) || !strings.Contains(w.Body.String(), words+"</textarea>") {
 		t.Errorf("refused: status = %d, want 429 with the message and the typed text", w.Code)
 	}
-	if _, err := g.uc.InitGame(t.Context(), host, "l", 1); !errors.Is(err, usecase.ErrTooFast) {
+	if _, err := g.uc.InitGame(t.Context(), host, "l", 1, usecase.PaceNormal); !errors.Is(err, usecase.ErrTooFast) {
 		t.Errorf("game with a public list: %v, want the same limit", err)
 	}
 	if w := postNewGame(t, srv, other, words); w.Code != http.StatusSeeOther {

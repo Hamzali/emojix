@@ -27,7 +27,7 @@
           <form method="post" action="/game/new" class="lobby-form">
             {{/* Good as it is, so it stays closed. The summary says what is chosen. */}}
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
-              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span> · <span data-chosen="rounds"></span></span> <span class="game-options-change">Change</span></summary>
+              <summary><span class="game-options-chosen"><span data-chosen="list-id"></span> · <span data-chosen="rounds"></span> · <span data-chosen="pace"></span></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
                 <label for="list-id">Words</label>
                 <select id="list-id" name="list-id" required>
@@ -62,6 +62,15 @@
                   {{ end }}
                 </select>
                 <span class="field-help">Everyone tells one word per round.</span>
+              </div>
+              <div class="field">
+                <label for="pace">Time</label>
+                <select id="pace" name="pace" required>
+                  {{ range .Paces }}
+                    <option value="{{ .ID }}"{{ if eq .ID $.Form.Pace }} selected{{ end }}>{{ .Label }}</option>
+                  {{ end }}
+                </select>
+                <span class="field-help">Relaxed gives more time, good with small children and grandparents.</span>
               </div>
             </details>
             <button type="submit" class="btn-primary">New game</button>
@@ -99,7 +108,7 @@
 
   <script>
     (() => {
-      const selects = ['list-id', 'rounds'].map((id) => document.getElementById(id))
+      const selects = ['list-id', 'rounds', 'pace'].map((id) => document.getElementById(id))
       const ownWords = document.getElementById('own-words-field')
       const text = document.getElementById('own-words')
       // Said before sending: the server refuses a huge paste unread. Not

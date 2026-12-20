@@ -44,7 +44,7 @@ func TestNewGame_Rounds(t *testing.T) {
 		{"list-id=l&rounds=4", 400, 4},
 	} {
 		uc := newMockUsecase()
-		uc.InitGameFn = func(_ context.Context, _, _ string, rounds int) (model.Game, error) {
+		uc.InitGameFn = func(_ context.Context, _, _ string, rounds int, _ string) (model.Game, error) {
 			if rounds == 4 {
 				return model.Game{}, usecase.ErrInvalidRounds
 			}

@@ -19,7 +19,7 @@ import (
 type MockGameRepository struct {
 	repository.GameRepository
 	FindByIDMock         func(ctx context.Context, id string) (model.Game, error)
-	CreateMock           func(ctx context.Context, listID string, rounds int) (model.Game, error)
+	CreateMock           func(ctx context.Context, listID string, rounds int, pace string) (model.Game, error)
 	CreateCalled         bool
 	GetPlayersMock       func(ctx context.Context, id string) ([]model.Player, error)
 	GetMessagesMock      func(ctx context.Context, id string) ([]model.Message, error)
@@ -50,9 +50,9 @@ func (m *MockGameRepository) FindByID(ctx context.Context, id string) (model.Gam
 	return m.FindByIDMock(ctx, id)
 }
 
-func (m *MockGameRepository) Create(ctx context.Context, listID string, rounds int) (model.Game, error) {
+func (m *MockGameRepository) Create(ctx context.Context, listID string, rounds int, pace string) (model.Game, error) {
 	m.CreateCalled = true
-	return m.CreateMock(ctx, listID, rounds)
+	return m.CreateMock(ctx, listID, rounds, pace)
 }
 
 func (m *MockGameRepository) GetPlayers(ctx context.Context, id string) ([]model.Player, error) {
