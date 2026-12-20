@@ -249,3 +249,20 @@ func TestLeaderboard_RefetchedOnlyWhenItCanChange(t *testing.T) {
 		t.Errorf("every chat line refetches the leaderboard, though no line changes a score: %q", trigger)
 	}
 }
+
+func TestPickAndSkip_RedrawInPlaceSoTheProfileDialogKeepsItsText(t *testing.T) {
+	page := pageFor(t, model.GameState{TurnID: "t", IsTeller: true, AwaitingPick: true, Leaderboard: solvedIt,
+		WordOptions: []model.Word{{ID: "w1", Word: "Apple"}}})
+	for _, action := range []string{"pick", "skip"} {
+		_, form, found := strings.Cut(page, `action="/game/g1/`+action+`"`)
+		form, _, _ = strings.Cut(form, ">")
+		if !found {
+			t.Fatalf("no %s form", action)
+		}
+		for _, attr := range []string{`hx-post="/game/g1/` + action + `"`, `hx-select=".root"`, `hx-target="closest .root"`, `hx-swap="outerHTML"`} {
+			if !strings.Contains(form, attr) {
+				t.Errorf("the %s form loads a whole new page: no %s", action, attr)
+			}
+		}
+	}
+}
