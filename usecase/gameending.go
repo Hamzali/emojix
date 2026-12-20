@@ -166,6 +166,18 @@ func (e *emojixUsecase) finalState(ctx context.Context, game model.Game, current
 	}
 	state.Standings = rank(e.buildLeaderboard(currentUserID, "", "", scores, players))
 
+	turns, err := e.gameRepo.GetPlayedTurns(ctx, game.ID)
+	if err != nil {
+		return state, err
+	}
+	for _, turn := range turns {
+		if turn.EndReason != "" {
+			continue // cut short before anything was told
+		}
+		state.Gallery = append(state.Gallery, turnRecap(turn.GameTurn, turn.Word, scores, players, currentUserID))
+	}
+	state.Awards = awards(state.Gallery, len(players))
+
 	messages, err := e.gameRepo.GetMessages(ctx, game.ID)
 	if err != nil {
 		return state, err

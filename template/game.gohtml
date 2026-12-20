@@ -1,6 +1,10 @@
+{{ define "title" }}{{ if .MyPick }}👉 Your turn! · {{ end }}Emojix{{ end }}
+
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/game.css" />
   <script defer src="/static/script/emoji-picker.js"></script>
+  <link rel="stylesheet" href="/static/style/feel.css" />
+  <script defer src="/static/script/feel.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
   <link rel="stylesheet" href="/static/style/waiting-room.css" />
   <link rel="stylesheet" href="/static/style/idle-teller.css" />
@@ -9,17 +13,15 @@
 {{ end }}
 
 {{ define "base" }}
-  {{ $hasGuessed := false }}
-  {{ range .Leaderboard }}
-    {{ if and .Me .GuessedWord }}{{ $hasGuessed = true }}{{ end }}
-  {{ end }}
-
   {{ $telling := and .IsTeller (not .AwaitingPick) (not .TurnEnded) }}
   {{/* TurnID is empty while there is no turn. */}}
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
-  {{ $guessing := and $playing (not .IsTeller) (not $hasGuessed) }}
+  {{ $guessing := and $playing (not .IsTeller) (not .Solved) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ if .TurnID }} data-playing{{ end }}{{ end }} hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if .TurnEnded }} is-between{{ end }}"
+    {{ with .Moment }}data-moment="{{ . }}" data-moment-id="{{ $.MomentID }}"{{ end }}
+    {{ if $guessing }}data-hurry="guess"{{ else if .MyPick }}data-hurry="pick"{{ end }} data-turn="{{ .TurnID }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ if .TurnID }} data-playing{{ end }}{{ end }}
+    hx-ext="sse"{{ if not .Spectator }} sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
     {{ if not .Finished }}
     <aside class="rail">
       <div class="actions">
@@ -40,6 +42,7 @@
         >
           Edit me
         </button>
+        {{ template "mute" }}
       </div>
       {{ if not .WaitingRoom }}
       <section
@@ -74,14 +77,9 @@
           </p>
         {{ else if .TurnEnded }}
           {{ template "turn-cut" . }}
-          {{ if .MaskedWord }}
-            <p class="pick-prompt">The word was</p>
-            <div class="word-display" aria-label="Word">{{ template "game-word" . }}</div>
-          {{ else if and .TellerNickname (not .EndReason) }}
-            <p class="pick-prompt">{{ .TellerNickname }} didn't pick a word in time</p>
-          {{ end }}
-          <p class="pick-wait turn-wait">{{ if .LastTurn }}Final scores…{{ else }}Next turn…{{ end }}</p>
+          {{ template "recap" . }}
         {{ else if .AwaitingPick }}
+          {{ if .MyPick }}<h1 class="my-turn">Your turn!</h1>{{ end }}
           <div class="turn-timer-row">
             <div
               class="turn-timer"
@@ -179,8 +177,8 @@
             <p class="word-meta">{{ .LetterCount }} letter{{ if ne .LetterCount 1 }}s{{ end }} · {{ .WordCount }} word{{ if ne .WordCount 1 }}s{{ end }}</p>
           {{ end }}
 
-          {{ if and $hasGuessed (not .IsTeller) }}
-            <p class="guessed-note">You got it.</p>
+          {{ if .Solved }}
+            <p class="guessed-note">You got it!{{ with .MyTurnPoints }} <span class="turn-points">+{{ . }}</span>{{ end }}</p>
           {{ end }}
         {{ end }}
       </section>
@@ -371,11 +369,11 @@
           if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) e.target.remove();
         });
         // htmx fires these on the form that was sent, so each form shows its own.
-        const showFlash = (form, text, ms) => {
+        const showFlash = (form, text, ms, kind = "") => {
           const flash = form.querySelector(".guess-flash");
           if (!flash) return;
           flash.hidden = false;
-          flash.classList.remove("is-close");
+          flash.className = `guess-flash ${kind}`;
           flash.textContent = text;
           clearTimeout(flash._t);
           flash._t = setTimeout(() => hideFlash(form), ms);
@@ -394,15 +392,12 @@
           // A refusal of the guess before this one is still to be read.
           if (e.target.querySelector(".guess-flash")?.hidden) showFlash(e.target, "Nope", 1200);
         });
-        const cheer = (text) => (e) => {
-          showFlash(e.target, text, 4000);
-          e.target.querySelector(".guess-flash")?.classList.add("is-close");
-        };
+        const cheer = (text) => (e) => showFlash(e.target, text, 4000, "is-close");
         document.body.addEventListener("closeguess", cheer("So close!"));
         document.body.addEventListener("wordyguess", cheer("So close! Type only the answer."));
         document.body.addEventListener("notaguess", (e) => {
           const n = e.target.dataset.words;
-          showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000);
+          showFlash(e.target, `Posted as chat. The answer has ${n} word${n === "1" ? "" : "s"}.`, 4000, "is-info");
         });
         document.body.addEventListener("rejected", (e) => showFlash(e.target, e.detail.message, 4000));
         htmx.config.timeout = 10000;

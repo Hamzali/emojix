@@ -115,6 +115,37 @@ type Standing struct {
 	Winner bool
 }
 
+// TurnRecap tells how a turn went. It holds the answer.
+type TurnRecap struct {
+	Word         string // empty if none was picked
+	Hints        []string
+	Teller       Player
+	TellerPoints int
+	Solvers      []Solver // fastest first
+}
+
+// Solver is a player who guessed the word of a turn.
+type Solver struct {
+	Player
+	Me      bool
+	Seconds int
+	Points  int
+}
+
+// Award is a friendly mention on the final screen. Those who tie share it.
+type Award struct {
+	Icon    string
+	Title   string
+	Winners []Player
+	Detail  string
+}
+
+// PlayedTurn is a turn together with the word that was told.
+type PlayedTurn struct {
+	GameTurn
+	Word string
+}
+
 type GameStateMessage struct {
 	ID       string // empty if unknown
 	Me       bool
@@ -159,8 +190,13 @@ type GameState struct {
 	Pace     string // only in the waiting room
 	LastTurn bool   // nobody is left to tell after this turn
 
+	Recap      TurnRecap // only when TurnEnded
+	NextTeller Player    // only when TurnEnded and another turn follows
+
 	Finished   bool
 	Standings  []Standing // final ranking, only when Finished
 	Spectator  bool       // looks at a finished game they never played in
 	NextGameID string
+	Gallery    []TurnRecap // every word of the game, only when Finished
+	Awards     []Award
 }

@@ -18,6 +18,7 @@
         >
           Edit me
         </button>
+        {{ template "mute" }}
       {{ end }}
       <a class="btn btn-ghost" href="/">Home</a>
     </div>
@@ -30,5 +31,6 @@
         </li>
       {{ end }}
     </ol>
+    {{ template "gallery" . }}
   </div>
 {{ end }}

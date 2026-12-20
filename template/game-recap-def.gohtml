@@ -1,0 +1,70 @@
+{{/* A player by avatar and name, kept on one line. */}}
+{{ define "who" }}<span class="avatar" aria-hidden="true">{{ .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
+
+{{ define "recap" }}
+  {{/* Redraws itself only for new names, like the final screen. */}}
+  <div id="recap" class="recap" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select="#recap" hx-swap="outerHTML">
+    {{ with .Recap }}{{ if .Word }}
+      <p class="recap-label">The word was</p>
+      <h1 class="recap-word">{{ .Word }}</h1>
+      {{ if .Hints }}
+        <ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ . }}</li>{{ end }}</ol>
+      {{ end }}
+      {{ if and .Teller.ID (not $.EndReason) }}
+        <p class="recap-teller">told by {{ template "who" .Teller }}{{ if .TellerPoints }} <small class="turn-points">+{{ .TellerPoints }}</small>{{ end }}</p>
+      {{ end }}
+      {{ if .Solvers }}
+        <ol class="solvers">
+          {{ range .Solvers }}
+            <li class="solver{{ if .Me }} is-me{{ end }}">
+              <span class="solver-name">{{ template "who" . }}</span>
+              <span class="solver-time">{{ .Seconds }} s</span>
+              <strong class="turn-points">+{{ .Points }}</strong>
+            </li>
+          {{ end }}
+        </ol>
+      {{ else if not $.EndReason }}
+        <p class="recap-nobody">Nobody got it. That was a tough one! 🤷</p>
+      {{ end }}
+    {{ else if and $.TellerNickname (not $.EndReason) }}
+      <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
+    {{ end }}{{ end }}
+    {{ if .NextIsMe }}
+      <p class="next-up is-me">You're next!</p>
+    {{ else }}
+      <p class="next-up">
+        {{ if .LastTurn }}Final scores…{{ else if .NextTeller.ID }}Next up: {{ template "who" .NextTeller }}{{ else }}Next turn…{{ end }}
+      </p>
+    {{ end }}
+  </div>
+{{ end }}
+
+{{ define "gallery" }}
+  {{ if .Awards }}
+    <ul class="awards" aria-label="Awards">
+      {{ range .Awards }}
+        <li class="award">
+          <span class="award-icon" aria-hidden="true">{{ .Icon }}</span>
+          <span class="award-title">{{ .Title }}</span>
+          <strong class="award-winners">{{ range $i, $p := .Winners }}{{ if $i }} &amp; {{ end }}{{ template "who" $p }}{{ end }}</strong>
+          <span class="award-detail">{{ .Detail }}</span>
+        </li>
+      {{ end }}
+    </ul>
+  {{ end }}
+  {{ if .Gallery }}
+    <h2 class="gallery-title">Every word of the game</h2>
+    <ol class="gallery">
+      {{ range .Gallery }}
+        <li class="gallery-turn">
+          {{ if .Hints }}<ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ . }}</li>{{ end }}</ol>{{ end }}
+          <strong class="gallery-word">{{ .Word }}</strong>
+          {{ if .Teller.ID }}<span class="gallery-teller">told by {{ template "who" .Teller }}</span>{{ end }}
+        </li>
+      {{ end }}
+    </ol>
+  {{ end }}
+{{ end }}
+
+{{/* The label and which icon shows are up to feel.js. */}}
+{{ define "mute" }}<button type="button" class="btn btn-ghost mute" data-mute aria-pressed="true" aria-label="Sounds" title="Sounds"><span class="mute-on">🔊</span><span class="mute-off">🔇</span></button>{{ end }}

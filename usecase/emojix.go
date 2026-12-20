@@ -61,7 +61,7 @@ type EmojixUsecase interface {
 type Timings struct {
 	Turn time.Duration // guessing time after the teller picks
 	Pick time.Duration // after it a word is picked for the teller
-	Gap  time.Duration // pause between turns
+	Gap  time.Duration // pause between turns; see gapAfter
 	// Rejoin is how long a seated player may stay disconnected before losing
 	// the seat. Zero means the default.
 	Rejoin time.Duration
@@ -70,7 +70,7 @@ type Timings struct {
 var DefaultTimings = Timings{
 	Turn: 80 * time.Second,
 	Pick: 20 * time.Second,
-	Gap:  5 * time.Second,
+	Gap:  8 * time.Second, // long enough to read the recap and laugh about it
 
 	Rejoin: 30 * time.Second,
 }
@@ -269,8 +269,20 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		return gameState, err
 	}
 	told := roundsTold(players, turns)
-	_, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
+	next, more := nextTeller(activePlayers, told, game.Rounds, latestTurn.TellerID)
 	gameState.LastTurn = !more
+	// announceNext goes with TurnEnded.
+	announceNext := func() error {
+		over, err := e.noTurnsLeft(ctx, gameID, activePlayers)
+		if err != nil {
+			return err
+		}
+		gameState.LastTurn = over
+		if !over && len(activePlayers) >= minPlayersToStart {
+			gameState.NextTeller = next
+		}
+		return nil
+	}
 	gameState.Round, gameState.Rounds = currentRound(told), game.Rounds
 
 	if gameState.AwaitingPick {
@@ -280,7 +292,7 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		if e.pickExpired(latestTurn) || !latestTurn.EndedAt.IsZero() {
 			// The turn is being skipped, or begins by itself any moment: no options.
 			gameState.TurnEnded = true
-			return gameState, nil
+			return gameState, announceNext()
 		}
 		if gameState.IsTeller {
 			opts, err := e.loadWordOptions(ctx, latestTurn)
@@ -345,6 +357,10 @@ func (e *emojixUsecase) GameState(ctx context.Context, gameID string, currentUse
 		}
 	}
 	gameState.Word = gameWord
+	if gameState.TurnEnded {
+		gameState.Recap = turnRecap(latestTurn, word.Word, scores, players, currentUserID)
+		return gameState, announceNext()
+	}
 
 	return gameState, nil
 
@@ -724,10 +740,22 @@ func (e *emojixUsecase) Guess(ctx context.Context, gameID string, userID string,
 	return GuessCorrect, nil
 }
 
+// shortGap is the pause when there is no more to read than why the turn ended.
+const shortGap = 4 * time.Second
+
+// gapAfter is the pause after the turn that just ended.
+func (e *emojixUsecase) gapAfter(ctx context.Context, gameID string) time.Duration {
+	turn, err := e.gameRepo.GetLatestTurn(ctx, gameID)
+	if err == nil && (turn.WordID == "" || turn.EndReason != "") {
+		return min(shortGap, e.timings.Gap)
+	}
+	return e.timings.Gap
+}
+
 // onTurnEnd runs in the game's loop; ctx is done once that loop is stopped.
 func (e *emojixUsecase) onTurnEnd(ctx context.Context, gameID string) {
 	e.gameNotifier.PubAll(gameID, &GameTurnEndNotification{})
-	<-e.clock.After(e.timings.Gap)
+	<-e.clock.After(e.gapAfter(ctx, gameID))
 
 	err := e.nextTurn(ctx, gameID)
 	if err != nil {
