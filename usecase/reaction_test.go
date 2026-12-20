@@ -83,6 +83,8 @@ func TestGuess_OnlyTheFirstGetsTheExtra(t *testing.T) {
 	}
 }
 
+var errSawReaction = errors.New("saw the reaction")
+
 func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 	tb := newTable(t, "Heat")
 	tb.pick(t)
@@ -126,11 +128,11 @@ func TestReactions_DuringTheTurnReachOnlyThoseWhoKnowTheWord(t *testing.T) {
 		if typ == "reaction" {
 			got = typ
 			notifier.PubAll(tb.gameID, usecase.Joined)
-			cancel()
+			return errSawReaction
 		}
 		return nil
 	})
-	if err != nil || got == "" {
+	if !errors.Is(err, errSawReaction) || got == "" {
 		t.Errorf("the teller saw no reaction: err = %v", err)
 	}
 	if seen := <-guessing; slices.Contains(seen, "reaction") || !slices.Contains(seen, "join") {
