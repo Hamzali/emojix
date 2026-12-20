@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -133,7 +133,7 @@ func TestCheckRules(t *testing.T) {
 func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "game.db")
-	plainDB, err := sql.Open("sqlite", file)
+	plainDB, err := repository.OpenWithoutForeignKeys(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,35 +187,32 @@ func long(t *testing.T) {
 	}
 }
 
-func TestBotsPlayAGame(t *testing.T) {
-	t.Parallel()
-	cfg := serveGame(t, func(*http.Response) error { return nil })
-	cfg.players, cfg.maxLatency, cfg.ownWords = 2, time.Second, true
-	var out bytes.Buffer
-	if err := play(t.Context(), cfg, &out); err != nil {
-		t.Fatalf("%v\n%s", err, &out)
-	}
-	if !strings.Contains(out.String(), "1 of 1 games") || !strings.Contains(out.String(), "seed 7") {
-		t.Errorf("summary:\n%s", &out)
-	}
-}
-
 func TestBotsPlayWholeGames(t *testing.T) {
-	long(t)
 	t.Parallel()
-	for name, chaos := range map[string]bool{"calm": false, "chaos": true} {
+	for name, tc := range map[string]struct {
+		players, games  int
+		chaos, ownWords bool
+		slow            bool
+	}{
+		"own words": {players: 2, games: 1, ownWords: true},
+		"calm":      {players: 2, games: 2, slow: true},
+		"chaos":     {players: 3, games: 2, chaos: true, slow: true},
+	} {
 		t.Run(name, func(t *testing.T) {
+			if tc.slow {
+				long(t)
+			}
 			t.Parallel()
 			cfg := serveGame(t, func(*http.Response) error { return nil })
-			cfg.games, cfg.chaos = 2, chaos
-			if !chaos {
-				cfg.players = 2
+			cfg.players, cfg.games, cfg.chaos, cfg.ownWords = tc.players, tc.games, tc.chaos, tc.ownWords
+			if !tc.slow {
+				cfg.maxLatency = time.Second
 			}
 			var out bytes.Buffer
 			if err := play(t.Context(), cfg, &out); err != nil {
 				t.Fatalf("%v\n%s", err, &out)
 			}
-			if !strings.Contains(out.String(), "2 of 2 games") || !strings.Contains(out.String(), "seed 7") {
+			if summary := fmt.Sprintf("%d of %d games", tc.games, tc.games); !strings.Contains(out.String(), summary) || !strings.Contains(out.String(), "seed 7") {
 				t.Errorf("summary:\n%s", &out)
 			}
 		})
@@ -426,16 +423,12 @@ func TestLeaksAreFound(t *testing.T) {
 		{"Zorro", `<p>***</p>`, screen{phase: phasePlaying, mask: "Z****"}, true},
 		{"Terminator 2", `<p>** 2</p>`, screen{phase: phasePlaying, mask: "********** *"}, false},
 	} {
-		r := &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}
-		b := &bot{r: r, userID: "guesser"}
-		b.checkLeak("the page", tc.body, tc.s, game(tc.word))
-		if leak := len(r.broken) > 0; leak != tc.leak {
-			t.Errorf("%q in %q: leak %v, want %v", tc.word, tc.body, leak, tc.leak)
-		}
-		teller := &bot{r: &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}, userID: "t"}
-		teller.checkLeak("the page", tc.body, tc.s, game(tc.word))
-		if len(teller.r.broken) > 0 {
-			t.Errorf("%q: the teller may see it", tc.word)
+		for player, mayLeak := range map[string]bool{"guesser": tc.leak, "t": false} {
+			r := &run{ctx: t.Context(), cancel: func() {}, fixedText: fixed, turnTime: time.Minute, counts: map[string]int{}}
+			(&bot{r: r, userID: player}).checkLeak("the page", tc.body, tc.s, game(tc.word))
+			if leak := len(r.broken) > 0; leak != mayLeak {
+				t.Errorf("%q in %q seen by %s: leak %v, want %v", tc.word, tc.body, player, leak, mayLeak)
+			}
 		}
 	}
 }

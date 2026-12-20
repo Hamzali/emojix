@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,12 +57,7 @@ func parseHTML(s string) (*node, error) {
 }
 
 func (n *node) has(class string) bool {
-	for _, c := range strings.Fields(n.attr["class"]) {
-		if c == class {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Fields(n.attr["class"]), class)
 }
 
 func (n *node) all(match func(*node) bool) []*node {
@@ -73,6 +69,10 @@ func (n *node) all(match func(*node) bool) []*node {
 		found = append(found, kid.all(match)...)
 	}
 	return found
+}
+
+func (n *node) tagged(tag string) []*node {
+	return n.all(func(n *node) bool { return n.tag == tag })
 }
 
 func (n *node) class(name string) []*node {
@@ -114,7 +114,7 @@ func readForm(n *node) *form {
 		_, checked := in.attr["checked"]
 		switch {
 		case in.tag == "select":
-			options := in.all(func(n *node) bool { return n.tag == "option" })
+			options := in.tagged("option")
 			value := first(options).attr["value"]
 			for _, o := range options {
 				if _, ok := o.attr["selected"]; ok {
@@ -195,11 +195,11 @@ func readScreen(root *node, gameID string) (screen, error) {
 		}
 		s.regions = append(s.regions, r)
 	}
-	for _, n := range board.all(func(n *node) bool { return n.tag == "form" }) {
+	for _, n := range board.tagged("form") {
 		f := readForm(n)
 		switch f.action {
 		case "/game/" + gameID + "/start":
-			if _, off := first(n.all(func(n *node) bool { return n.tag == "button" })).attr["disabled"]; !off {
+			if _, off := first(n.tagged("button")).attr["disabled"]; !off {
 				s.start = f
 			}
 		case "/game/" + gameID + "/pick":
@@ -228,7 +228,7 @@ func readScreen(root *node, gameID string) (screen, error) {
 	s.places = readLeaderboard(board)
 	for _, n := range board.class("recap-player") {
 		score, _ := strconv.Atoi(first(n.class("recap-total")).content())
-		s.recap = append(s.recap, place{name: first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(), score: score})
+		s.recap = append(s.recap, place{name: first(n.tagged("bdi")).content(), score: score})
 	}
 
 	switch {
@@ -238,13 +238,13 @@ func readScreen(root *node, gameID string) (screen, error) {
 		for _, n := range board.class("standing") {
 			score, _ := strconv.Atoi(first(n.class("score")).content())
 			s.places = append(s.places, place{
-				name:  first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(),
+				name:  first(n.tagged("bdi")).content(),
 				rank:  first(n.class("standing-rank")).content(),
 				score: score,
 				me:    n.has("is-me"),
 			})
 		}
-		for _, a := range board.all(func(n *node) bool { return n.tag == "a" }) {
+		for _, a := range board.tagged("a") {
 			if link := a.attr["href"]; strings.HasPrefix(link, "/game/") {
 				s.next = link
 			}
@@ -268,7 +268,7 @@ func readLines(root *node) []chatLine {
 		if l.system {
 			l.text = n.content()
 		} else {
-			l.text = first(n.all(func(k *node) bool { return k.tag == "strong" })).content()
+			l.text = first(n.tagged("strong")).content()
 			for _, kid := range n.kids {
 				if kid.tag == "span" && !kid.has("msg-name") {
 					l.text = kid.content()
@@ -314,7 +314,7 @@ func readLeaderboard(root *node) []place {
 		places = append(places, place{name: first(n.class("player-nick")).content(), score: score, me: n.has("is-me")})
 	}
 	for _, n := range root.class("gather-player") {
-		places = append(places, place{name: first(n.all(func(n *node) bool { return n.tag == "bdi" })).content(), me: n.has("is-me")})
+		places = append(places, place{name: first(n.tagged("bdi")).content(), me: n.has("is-me")})
 	}
 	return places
 }

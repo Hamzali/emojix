@@ -136,16 +136,14 @@ func (o *oracle) read(id string) (*truth, error) {
 	defer tx.Rollback()
 	t := &truth{played: map[string]bool{}}
 	var listID string
-	var finished sql.NullInt64
 	err = tx.QueryRow(`SELECT list_id, rounds, finished_at, COALESCE(next_game_id, '') FROM games WHERE id = ?`, id).
-		Scan(&listID, &t.rounds, &finished, &t.next)
+		Scan(&listID, &t.rounds, repository.TimeColumn(&t.finished), &t.next)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNoSuchGame
 	}
 	if err != nil {
 		return nil, err
 	}
-	t.finished = storedTime(finished)
 
 	each := func(query string, scan func(*sql.Rows) error, args ...any) {
 		if err != nil {
@@ -176,21 +174,17 @@ func (o *oracle) read(id string) (*truth, error) {
 		WHERE t.game_id = ? ORDER BY t.created_at, t.rowid`, func(rows *sql.Rows) error {
 		u := turn{options: make([]string, 3), optionIDs: make([]string, 3)}
 		var hints, alternatives string
-		var created, started, ended, hinted sql.NullInt64
 		err := rows.Scan(&u.id, &u.teller, &u.wordID, &u.word, &alternatives, &u.options[0], &u.options[1], &u.options[2],
-			&u.optionIDs[0], &u.optionIDs[1], &u.optionIDs[2], &hints, &created, &started, &ended, &hinted, &u.endReason)
+			&u.optionIDs[0], &u.optionIDs[1], &u.optionIDs[2], &hints, repository.TimeColumn(&u.created), repository.TimeColumn(&u.started),
+			repository.TimeColumn(&u.ended), repository.TimeColumn(&u.hinted), &u.endReason)
 		u.names = append([]string{u.word}, strings.FieldsFunc(alternatives, func(r rune) bool { return r == '|' })...)
-		u.hinted = storedTime(hinted)
 		u.hints = strings.Fields(hints)
-		u.created, u.started, u.ended = storedTime(created), storedTime(started), storedTime(ended)
 		t.turns = append(t.turns, u)
 		return err
 	}, id)
 	each(`SELECT id, COALESCE(turn_id, ''), player_id, content, created_at FROM messages WHERE game_id = ? ORDER BY created_at, rowid`, func(rows *sql.Rows) error {
 		var m message
-		var created sql.NullInt64
-		err := rows.Scan(&m.id, &m.turn, &m.player, &m.text, &created)
-		m.created = storedTime(created)
+		err := rows.Scan(&m.id, &m.turn, &m.player, &m.text, repository.TimeColumn(&m.created))
 		t.messages = append(t.messages, m)
 		return err
 	}, id)
@@ -202,9 +196,7 @@ func (o *oracle) read(id string) (*truth, error) {
 	}, id)
 	each(`SELECT message_id, turn_id, player_id, score, created_at FROM game_scores WHERE game_id = ? ORDER BY created_at, rowid`, func(rows *sql.Rows) error {
 		var s score
-		var created sql.NullInt64
-		err := rows.Scan(&s.message, &s.turn, &s.player, &s.points, &created)
-		s.created = storedTime(created)
+		err := rows.Scan(&s.message, &s.turn, &s.player, &s.points, repository.TimeColumn(&s.created))
 		t.scores = append(t.scores, s)
 		return err
 	}, id)
@@ -224,13 +216,6 @@ func (o *oracle) read(id string) (*truth, error) {
 	}, id)
 	t.boardState = fmt.Sprint(t.players, len(t.scores))
 	return t, err
-}
-
-func storedTime(us sql.NullInt64) time.Time {
-	if !us.Valid {
-		return time.Time{}
-	}
-	return time.UnixMicro(us.Int64)
 }
 
 func (t *truth) latest() turn {

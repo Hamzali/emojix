@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"net/url"
 	"os"
@@ -266,7 +267,7 @@ func (r *run) createGame(lobby *node) (*page, error) {
 	for _, n := range lobby.all(func(n *node) bool { return n.tag == "form" && n.attr["action"] == "/game/new" }) {
 		f := readForm(n)
 		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "list-id" }) {
-			options := sel.all(func(n *node) bool { return n.tag == "option" })
+			options := sel.tagged("option")
 			list := options[host.upTo(len(options)-1)].attr["value"]
 			f.values.Del("own-words")
 			if r.cfg.ownWords || list == "own" {
@@ -277,7 +278,7 @@ func (r *run) createGame(lobby *node) (*page, error) {
 			fmt.Fprintf(r.out, "words: %s\n", list)
 		}
 		for _, sel := range n.all(func(n *node) bool { return n.tag == "select" && n.attr["name"] == "pace" }) {
-			options := sel.all(func(n *node) bool { return n.tag == "option" })
+			options := sel.tagged("option")
 			pace := cmp.Or(r.cfg.pace, options[host.upTo(len(options)-1)].attr["value"])
 			f.values.Set("pace", pace)
 			fmt.Fprintf(r.out, "pace: %s\n", pace)
@@ -497,11 +498,8 @@ func (r *run) setGame(id string) {
 }
 
 func (r *run) allIn() bool {
-	r.mu.Lock()
-	in := r.in
-	r.mu.Unlock()
 	select {
-	case <-in:
+	case <-r.everyoneIn():
 		return true
 	default:
 		return false
@@ -509,15 +507,18 @@ func (r *run) allIn() bool {
 }
 
 func (r *run) waitAllIn() bool {
-	r.mu.Lock()
-	in := r.in
-	r.mu.Unlock()
 	select {
-	case <-in:
+	case <-r.everyoneIn():
 		return true
 	case <-r.ctx.Done():
 		return false
 	}
+}
+
+func (r *run) everyoneIn() <-chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.in
 }
 
 func (r *run) truth(gameID string) (*truth, error) {
@@ -596,25 +597,16 @@ func (r *run) summary(took time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	fmt.Fprintf(r.out, "\n%d of %d games in %v\n", r.counts["games"], r.cfg.games, took.Round(time.Second))
-	for _, what := range sortedKeys(r.counts) {
+	for _, what := range slices.Sorted(maps.Keys(r.counts)) {
 		if what != "games" {
 			fmt.Fprintf(r.out, "  %-34s %d\n", what, r.counts[what])
 		}
 	}
 	fmt.Fprintf(r.out, "  %-24s %7s %7s %7s %7s %7s\n", "latency in ms", "count", "p50", "p95", "p99", "max")
-	for _, what := range sortedKeys(r.latencies) {
+	for _, what := range slices.Sorted(maps.Keys(r.latencies)) {
 		ds := r.latencies[what]
 		slices.Sort(ds)
 		at := func(p float64) float64 { return float64(ds[int(p*float64(len(ds)-1))].Microseconds()) / 1000 }
 		fmt.Fprintf(r.out, "  %-24s %7d %7.1f %7.1f %7.1f %7.1f\n", what, len(ds), at(0.5), at(0.95), at(0.99), at(1))
 	}
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := []string{}
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

@@ -187,15 +187,9 @@ func (b *bot) react(gameID, turnID string) (reply, error) {
 }
 
 func (b *bot) reactTooEarly(gameID, turnID string, want int, may func(t *truth) bool) {
-	before, err := b.r.truth(gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.react(gameID, turnID)
-	if err != nil {
-		return
-	}
-	if after, err := b.r.truth(gameID); err == nil && may(before) && may(after) {
+	var got reply
+	before, after, ok := b.around(gameID, func() (err error) { got, err = b.react(gameID, turnID); return err })
+	if ok && may(before) && may(after) {
 		b.r.count("reactions that are not allowed")
 		if got.status != want {
 			b.r.fail(b, "a reaction that is not allowed was answered with %d, expected %d", got.status, want)
@@ -204,16 +198,9 @@ func (b *bot) reactTooEarly(gameID, turnID string, want int, may func(t *truth) 
 }
 
 func (b *bot) hint(p *page, path string, values url.Values) {
-	before, err := b.r.truth(p.gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.request("hint", path, values, true)
-	if err != nil {
-		return
-	}
-	after, err := b.r.truth(p.gameID)
-	if err != nil {
+	var got reply
+	before, after, ok := b.around(p.gameID, func() (err error) { got, err = b.request("hint", path, values, true); return err })
+	if !ok {
 		return
 	}
 	turnTime, _ := b.r.times()
@@ -299,16 +286,9 @@ func (b *bot) guessLate(turnID string) {
 }
 
 func (b *bot) say(p *page, text string) {
-	before, err := b.r.truth(p.gameID)
-	if err != nil {
-		return
-	}
-	got, err := b.post(p, "chat", p.say, text)
-	if err != nil {
-		return
-	}
-	after, err := b.r.truth(p.gameID)
-	if err != nil {
+	var got reply
+	before, after, ok := b.around(p.gameID, func() (err error) { got, err = b.post(p, "chat", p.say, text); return err })
+	if !ok {
 		return
 	}
 	if got.status == http.StatusOK {
@@ -465,6 +445,15 @@ func (b *bot) post(p *page, kind, path, text string) (reply, error) {
 		b.addLine(p, l)
 	}
 	return got, nil
+}
+
+func (b *bot) around(gameID string, do func() error) (before, after *truth, ok bool) {
+	before, err := b.r.truth(gameID)
+	if err != nil || do() != nil {
+		return nil, nil, false
+	}
+	after, err = b.r.truth(gameID)
+	return before, after, err == nil
 }
 
 func (t *truth) canChat(playerID string) bool {

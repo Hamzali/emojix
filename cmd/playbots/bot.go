@@ -526,19 +526,15 @@ func (b *bot) refreshGathered(p *page, path string) {
 }
 
 func (b *bot) refreshOnce(p *page, path string, board, word bool) {
-	before, err := b.r.truth(p.gameID)
-	if err != nil {
+	var got reply
+	before, after, ok := b.around(p.gameID, func() (err error) { got, err = b.request("part of a page", path, nil, true); return err })
+	if !ok {
 		return
 	}
-	got, err := b.request("part of a page", path, nil, true)
-	if err != nil || got.status != http.StatusOK {
-		if err == nil && !b.r.cfg.chaos {
+	if got.status != http.StatusOK {
+		if !b.r.cfg.chaos {
 			b.r.fail(b, "%s answered %d", path, got.status)
 		}
-		return
-	}
-	after, err := b.r.truth(p.gameID)
-	if err != nil {
 		return
 	}
 	root, err := parseHTML(got.body)
