@@ -60,12 +60,20 @@ func judgeWrongName(guess, word string) GuessResult {
 	return GuessWrong
 }
 
+// minTypoInLine is how many letters an answer needs before a typo of it counts
+// inside a line. Shorter ones are a letter away from everyday words: "is it a
+// place" while the answer is Palace, "hazır mısın" while it is Mısır.
+const minTypoInLine = 7
+
 // mentionsAnswer reports whether text has the answer, or a small typo of it, in it.
 func mentionsAnswer(text, word string) bool {
 	if containsAnswer(text, word) {
 		return true
 	}
 	words, w := answerWords(text), withoutArticle(answerWords(word))
+	if utf8.RuneCountInString(strings.Join(w, "")) < minTypoInLine {
+		return false
+	}
 	for i := range words {
 		// One word more or less: "sky fal", "washingmashine".
 		for n := max(1, len(w)-1); n <= len(w)+1 && i+n <= len(words); n++ {
@@ -77,8 +85,8 @@ func mentionsAnswer(text, word string) bool {
 	return false
 }
 
-// givesAway reports whether a line must not reach the players still guessing.
-func givesAway(line, word string) bool {
+// GivesAway reports whether a line must not reach the players still guessing.
+func GivesAway(line, word string) bool {
 	return mentionsAnswer(line, word) || (!tooManyWords(line, word) && nearMiss(line, word))
 }
 

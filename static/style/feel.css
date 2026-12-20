@@ -193,6 +193,7 @@ html:not(.is-muted) .mute-off {
 }
 
 .recap-word {
+  text-transform: none; /* i in capitals is I, another letter in Turkish */
   margin: 0;
   max-width: 100%;
   font-size: clamp(2rem, 10vw, 2.8rem);

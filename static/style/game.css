@@ -479,7 +479,6 @@
   font-size: clamp(1.25rem, 3.8vw, 1.75rem);
   font-weight: 700;
   line-height: 1;
-  text-transform: uppercase;
   color: var(--text-primary);
 }
 
