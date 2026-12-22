@@ -1,7 +1,7 @@
 {{ define "hint-board" }}
   {{ if .Hints }}
     <ol class="hint-list">
-      {{ range .Hints }}<li>{{ . }}</li>{{ end }}
+      {{ range .Hints }}<li>{{ emoji . }}</li>{{ end }}
     </ol>
   {{ else if .CanSkip }}
     <div class="idle-note"{{ if not .IdleAt.IsZero }} data-warn="{{ .IdleWarnAt.UnixMilli }}" data-end="{{ .IdleAt.UnixMilli }}"{{ end }}>

@@ -14,15 +14,13 @@ const (
 	isRunningTurn    = `id = ? AND word_id IS NOT NULL AND ended_at IS NULL AND ` + isLatestTurn
 	emojiOnBoard     = `length(emoji_hint) - length(replace(emoji_hint, ' ', ''))`
 	boardWithoutLast = `rtrim(rtrim(emoji_hint, ' '), replace(emoji_hint, ' ', ''))`
-	hasCountryFlag   = `GLOB '*[🇦-🇿]*'`
 )
 
 func (r *sqliteGameRepository) AppendTurnHint(ctx context.Context, turnID string, emoji string, limit int) (bool, error) {
 	return changedRow(ctx, r.db, `
 		UPDATE game_turns SET emoji_hint = emoji_hint || ? || ' ', hinted_at = COALESCE(hinted_at, ?)
-		WHERE `+isRunningTurn+` AND `+emojiOnBoard+` < ?
-		AND NOT (? `+hasCountryFlag+` AND emoji_hint `+hasCountryFlag+`)`,
-		emoji, time.Now().UnixMicro(), turnID, limit, emoji,
+		WHERE `+isRunningTurn+` AND `+emojiOnBoard+` < ?`,
+		emoji, time.Now().UnixMicro(), turnID, limit,
 	)
 }
 

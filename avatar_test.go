@@ -17,11 +17,11 @@ func TestEveryMascotIsDrawn(t *testing.T) {
 		if !strings.Contains(w.Body.String(), `<symbol id="`+a.ID+`"`) {
 			t.Errorf("no drawing of %s", a.Name)
 		}
-		wantOnPage(t, "picker", form, `value="`+a.ID+`"`, `aria-label="`+a.Name+`"`, "mascots.svg#"+a.ID+`"`)
+		wantOnPage(t, "picker", form, `value="`+a.ID+`"`, `aria-label="`+a.Name+`"`, mascotsURL+"#"+a.ID+`"`)
 	}
 }
 
 func TestUnknownAvatarIsNotDrawn(t *testing.T) {
 	state := model.GameState{GameID: "g1", Leaderboard: []model.LeaderboardEntry{{Nickname: "Ann", Avatar: `"/><b>🐱`}}}
-	wantOnPage(t, "old avatar", pageFor(t, state), "Ann", "!<b>", "!mascots.svg#&")
+	wantOnPage(t, "old avatar", pageFor(t, state), "Ann", "!<b>", `aria-hidden="true"></span>`)
 }

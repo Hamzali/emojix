@@ -13,7 +13,6 @@ const MaxHints = 20
 var (
 	ErrNotEmoji      = errors.New("not an emoji the teller can send")
 	ErrHintBoardFull = errors.New("hint board is full")
-	ErrSecondFlag    = errors.New("only one country flag at a time")
 )
 
 func (e *emojixUsecase) AddHint(ctx context.Context, gameID, userID, hint string) error {
@@ -24,9 +23,6 @@ func (e *emojixUsecase) AddHint(ctx context.Context, gameID, userID, hint string
 		added, err := e.gameRepo.AppendTurnHint(ctx, state.TurnID, hint, MaxHints)
 		if err != nil || added {
 			return added, err
-		}
-		if emoji.IsCountryFlag(hint) && len(state.Hints) < MaxHints {
-			return false, ErrSecondFlag
 		}
 		return false, ErrHintBoardFull
 	})

@@ -237,7 +237,7 @@ func turnOnPage(t *testing.T, page string) string {
 }
 
 func mascot(id string) string {
-	return `<span class="avatar" data-mascot="` + id + `" aria-hidden="true"><svg class="mascot" aria-hidden="true"><use href="/static/asset/mascots.svg#` + id + `"/></svg></span>`
+	return `<span class="avatar" data-mascot="` + id + `" aria-hidden="true"><svg class="mascot" aria-hidden="true"><use href="` + mascotsURL + `#` + id + `"/></svg></span>`
 }
 
 func wantOnPage(t *testing.T, when, page string, want ...string) {

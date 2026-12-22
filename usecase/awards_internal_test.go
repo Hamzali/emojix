@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"emojix/emoji"
 	"emojix/model"
 	"fmt"
 	"slices"
@@ -69,7 +70,10 @@ func TestAwards(t *testing.T) {
 			for _, w := range a.Winners {
 				ids = append(ids, w.ID)
 			}
-			got[a.Title] = strings.Join(ids, " ") + " / " + a.Detail
+			got[a.Title] = strings.Join(ids, " ") + " / " + strings.TrimSpace(a.Detail+" "+strings.Join(a.Hints, ""))
+			if !emoji.Valid(a.Icon) {
+				t.Errorf("%s: the icon %s is not drawn", a.Title, a.Icon)
+			}
 		}
 		if len(got) != len(tc.want) {
 			t.Errorf("%s: awards = %v, want %v", tc.name, got, tc.want)

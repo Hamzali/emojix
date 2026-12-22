@@ -2,6 +2,7 @@ package emojix
 
 import (
 	"embed"
+	"emojix/emoji"
 	"emojix/model"
 	"emojix/usecase"
 	"html/template"
@@ -15,24 +16,35 @@ import (
 //go:embed template/*.gohtml
 var templateFS embed.FS
 
+var templateFuncs = template.FuncMap{
+	"avatar":    avatarHTML,
+	"emoji":     emojiHTML,
+	"spriteURL": func() string { return spriteURL },
+}
+
+func emojiHTML(text string) template.HTML {
+	safe := template.HTMLEscapeString(text)
+	id, drawn := emoji.Symbol(text)
+	if !drawn {
+		return template.HTML(safe)
+	}
+	return template.HTML(`<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="` + spriteURL + `#` + id + `"/></svg><span class="sr-only">` + safe + `</span></span>`)
+}
+
 type htmlView struct {
 	index, game, failure, admin, preview *template.Template
 }
 
-var templateFuncs = template.FuncMap{
-	"avatar": drawAvatar,
-}
-
-func drawAvatar(id string) template.HTML {
+func avatarHTML(id string) template.HTML {
 	if !usecase.IsAvatar(id) {
 		return ""
 	}
-	return template.HTML(`<svg class="mascot" aria-hidden="true"><use href="/static/asset/mascots.svg#` + id + `"/></svg>`)
+	return template.HTML(`<svg class="mascot" aria-hidden="true"><use href="` + mascotsURL + `#` + id + `"/></svg>`)
 }
 
 func NewHTMLView() *htmlView {
 	page := func(files ...string) *template.Template {
-		return template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
+		return template.Must(template.New("base.gohtml").Funcs(templateFuncs).ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
 	}
 	return &htmlView{
 		index:   page("template/index.gohtml", "template/profile-form-def.gohtml"),

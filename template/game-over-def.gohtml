@@ -25,7 +25,7 @@
     <ol class="standings">
       {{ range .Standings }}
         <li class="standing{{ if .Me }} is-me{{ end }}{{ if .Winner }} is-winner{{ end }}">
-          <span class="standing-rank">{{ if .Winner }}🏆{{ else }}{{ .Rank }}{{ end }}</span>
+          <span class="standing-rank">{{ if .Winner }}{{ emoji "🏆" }}{{ else }}{{ .Rank }}{{ end }}</span>
           <span class="standing-name"><span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span> <bdi>{{ .Nickname }}</bdi>{{ if .Me }} (you){{ end }}</span>
           <span class="score">{{ .Score }}</span>
         </li>

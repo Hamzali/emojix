@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   findTeller,
   gathered,
@@ -133,34 +133,28 @@ test('everybody is another mascot, chosen by keyboard', async ({ newPlayer }) =>
 });
 
 test('who loses a mascot promised during the turn is told, with the new name kept', async ({ newPlayer }) => {
-  const everyone = await startGame(newPlayer, 3, { device: smallPhone });
-  const { teller, guessers: players } = await findTeller(everyone);
-  const word = await pickWord(teller, players);
-  const mascots = (page: Page, rows: string) => page.locator(`${rows} .avatar`).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.mascot!));
-  const own = (await Promise.all(players.map((p) => mascots(p, '.player.is-me')))).flat();
-  const taken = await mascots(teller, '.player');
-  const wanted = ['jole', 'limon', 'boncuk', 'tost'].find((id) => !taken.includes(id))!;
-  for (const [i, page] of players.entries()) {
-    await page.getByRole('button', { name: 'Edit me' }).click();
-    const editor = page.getByRole('dialog');
-    await editor.locator(`input[value="${wanted}"]`).focus();
-    await page.keyboard.press('Space');
-    await editor.getByLabel('Nickname').fill(`Player ${i}`);
-    await editor.getByRole('button', { name: 'Save' }).click();
-    await expect(editor.getByText('saved by itself')).toBeVisible();
-    await editor.getByRole('button', { name: 'Close' }).click();
-    await expect(editor).toBeHidden();
-  }
-  for (const page of players) await guess(page, word);
+  const players = await startGame(newPlayer, 2, { device: smallPhone });
+  const { teller, guessers } = await findTeller(players);
+  await pickWord(teller, guessers);
+  const [guesser] = guessers;
+  const taken = await guesser.locator('.player .avatar').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.mascot));
+  const own = await guesser.locator('.player.is-me .avatar').getAttribute('data-mascot');
+  const wanted = ['jole', 'limon', 'boncuk'].find((id) => !taken.includes(id))!;
+  await guesser.getByRole('button', { name: 'Edit me' }).click();
+  const editor = guesser.getByRole('dialog');
+  await editor.locator(`input[value="${wanted}"]`).focus();
+  await guesser.keyboard.press('Space');
+  await editor.getByLabel('Nickname').fill('Grandma');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor.getByText('saved by itself')).toBeVisible();
+  await editor.getByRole('button', { name: 'Close' }).click();
+  await expect(editor).toBeHidden();
 
-  const refused = async () => {
-    const shown = await Promise.all(players.map((p) => p.getByRole('dialog').getByRole('alert').isVisible()));
-    return shown.filter(Boolean).length;
-  };
-  await expect.poll(refused).toBe(1);
-  const loser = (await players[0].getByRole('dialog').isVisible()) ? 0 : 1;
-  const editor = players[loser].getByRole('dialog');
+  const late = await newPlayer(smallPhone);
+  await late.goto('/');
+  await late.request.post('/profile', { form: { nickname: 'Late', avatar: wanted } });
+  await joinByLink(late, teller.url());
   await expect(editor.getByRole('alert')).toHaveText(/already has that mascot/);
-  await expect(editor.getByLabel('Nickname')).toHaveValue(`Player ${loser}`);
-  await expect(editor.locator(`input[value="${own[loser]}"]`)).toBeChecked();
+  await expect(editor.getByLabel('Nickname')).toHaveValue('Grandma');
+  await expect(editor.locator(`input[value="${own}"]`)).toBeChecked();
 });

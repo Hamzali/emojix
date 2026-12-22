@@ -159,7 +159,7 @@
       {{ if not .WaitingRoom }}
       <section class="chat">
         {{ if $telling }}
-          <div class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint">
+          <div class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint" data-sprite="{{ spriteURL }}">
             <div class="picker-bar">
               <input
                 type="search"
@@ -172,7 +172,6 @@
                 spellcheck="false"
                 enterkeyhint="send"
               />
-              <button type="button" class="btn-ghost" data-tone aria-label="Change skin tone">✋</button>
               <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
               <button type="button" class="btn-ghost" data-edit="/clear" aria-label="Clear the board">Clear</button>
             </div>
