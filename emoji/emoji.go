@@ -48,6 +48,6 @@ func Symbol(text string) (id string, drawn bool) {
 }
 
 func Valid(text string) bool {
-	_, drawn := symbols[text]
+	_, drawn := Symbol(text)
 	return drawn
 }

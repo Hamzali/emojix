@@ -13,8 +13,8 @@ import (
 
 func TestEmojiHTML(t *testing.T) {
 	for text, want := range map[string]string{
-		"🦁":     `<span class="emoji"><svg aria-hidden="true"><use href="` + spriteURL + `#e1f981"/></svg><span class="sr-only">🦁</span></span>`,
-		"❤️":    `<span class="emoji"><svg aria-hidden="true"><use href="` + spriteURL + `#e2764"/></svg><span class="sr-only">❤️</span></span>`,
+		"🦁":     `<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="` + spriteURL + `#e1f981"/></svg><span class="sr-only">🦁</span></span>`,
+		"❤️":    `<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="` + spriteURL + `#e2764"/></svg><span class="sr-only">❤️</span></span>`,
 		"👋🏽":    "👋🏽",
 		"<b>":   "&lt;b&gt;",
 		"plain": "plain",

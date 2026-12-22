@@ -27,7 +27,7 @@ func emojiHTML(text string) template.HTML {
 	if !drawn {
 		return template.HTML(safe)
 	}
-	return template.HTML(`<span class="emoji"><svg aria-hidden="true"><use href="` + spriteURL + `#` + id + `"/></svg><span class="sr-only">` + safe + `</span></span>`)
+	return template.HTML(`<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="` + spriteURL + `#` + id + `"/></svg><span class="sr-only">` + safe + `</span></span>`)
 }
 
 type htmlView struct {

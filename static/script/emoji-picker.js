@@ -1,5 +1,6 @@
 (() => {
   const RECENT_MAX = 24;
+  const SEARCH_MAX = 60;
   const TWO_ROWS_ON_A_PHONE = 18;
   const RECENT = "Recent";
   const TAB_ICONS = {
@@ -52,7 +53,7 @@
 
   function art(text) {
     const codepoints = [...text].map((char) => char.codePointAt(0).toString(16)).filter((code) => code !== "fe0f");
-    return `<span class="emoji"><svg aria-hidden="true"><use href="${picker().dataset.sprite}#e${codepoints.join("-")}"/></svg></span>`;
+    return `<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="${picker().dataset.sprite}#e${codepoints.join("-")}"/></svg></span>`;
   }
 
   function recents() {
@@ -82,11 +83,8 @@
     grid.scrollTop = 0;
   }
 
-  function draw() {
-    const root = picker();
-    const query = root.querySelector(".picker-search").value || searchEmptiedByPick;
-    const searching = words(query).length > 0;
-    root.querySelector(".picker-tabs").replaceChildren(
+  function addTabs(tabs) {
+    tabs.append(
       ...[RECENT, ...groups.map((g) => g.name)].map((name) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -94,13 +92,21 @@
         button.innerHTML = art(TAB_ICONS[name]);
         button.title = name;
         button.setAttribute("aria-label", name);
-        button.setAttribute("aria-pressed", String(!searching && name === tab));
         return button;
       }),
     );
+  }
+
+  function draw() {
+    const root = picker();
+    const query = root.querySelector(".picker-search").value || searchEmptiedByPick;
+    const searching = words(query).length > 0;
+    const tabs = root.querySelector(".picker-tabs");
+    if (!tabs.childElementCount) addTabs(tabs);
+    for (const button of tabs.children) button.setAttribute("aria-pressed", String(!searching && button.dataset.tab === tab));
 
     if (searching) {
-      showEmojis(search(query).map((e) => e.text), "No emoji found. Try another word.");
+      showEmojis(search(query).slice(0, SEARCH_MAX).map((e) => e.text), "No emoji found. Try another word.");
     } else if (tab === RECENT) {
       showEmojis(recents(), "Emojis you send show up here.");
     } else {

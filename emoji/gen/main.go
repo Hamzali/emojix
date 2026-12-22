@@ -160,12 +160,17 @@ func readEmoji(list []byte, keywords map[string]string, drawn map[string]bool) (
 		}
 		delete(missing, id)
 		last := &groups[len(groups)-1]
-		last.Emoji = append(last.Emoji, emoji{text, name, extraWords(name, keywords[withoutVariation(text)])})
+		last.Emoji = append(last.Emoji, emoji{text, name, extraWords(name, keywords[withoutVariation(text)]+" "+everydayWords[text])})
 	}
 	if err := lines.Err(); err != nil {
 		return nil, err
 	}
 
+	for text := range everydayWords {
+		if !drawn[drawing.SymbolID(text)] {
+			return nil, fmt.Errorf("everydayWords has %s, which is not drawn", text)
+		}
+	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%s has symbols that are no emoji of Unicode %s: %v", sprite, unicodeVersion, slices.Sorted(maps.Keys(missing)))
 	}

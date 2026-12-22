@@ -27,3 +27,16 @@ test('the keyboard and the board show our own drawings', async ({ newPlayer }) =
     expect(await undrawn(page)).toEqual([]);
   }
 });
+
+test('everyday words find a drawing, and a short search stays short', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  await pickWord(teller, guessers);
+  const search = teller.getByRole('searchbox', { name: 'Search emojis' });
+  const keys = teller.getByRole('group', { name: 'Emojis' }).getByRole('button');
+  for (const [word, name] of [['skeleton', 'skull'], ['storm', 'tornado'], ['thief', 'ninja'], ['mom', 'woman'], ['judge', 'balance scale'], ['road', 'motorway'], ['trash', 'wastebasket']]) {
+    await search.fill(word);
+    await expect(keys.and(teller.getByRole('button', { name, exact: true })), word).toBeVisible();
+  }
+  await search.fill('s');
+  await expect(keys).toHaveCount(60);
+});
