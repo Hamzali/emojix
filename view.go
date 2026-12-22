@@ -31,7 +31,7 @@ func emojiHTML(text string) template.HTML {
 }
 
 type htmlView struct {
-	index, game, failure, admin *template.Template
+	index, game, failure, admin, preview *template.Template
 }
 
 func NewHTMLView() *htmlView {
@@ -43,6 +43,7 @@ func NewHTMLView() *htmlView {
 		game:    page("template/game.gohtml", "template/*-def.gohtml"),
 		failure: page("template/error.gohtml"),
 		admin:   page("template/admin.gohtml"),
+		preview: page("template/preview.gohtml"),
 	}
 }
 
