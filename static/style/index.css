@@ -92,10 +92,6 @@ html:has(.home) {
   gap: 0.3rem;
 }
 
-.field[hidden] {
-  display: none;
-}
-
 .field textarea {
   resize: vertical;
 }

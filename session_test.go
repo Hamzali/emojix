@@ -28,7 +28,9 @@ func TestFirstVisit_GetsAPlayerAndComesBack(t *testing.T) {
 			mustExec(t, w.db, `DELETE FROM users`)
 		}
 		for _, visit := range []string{"first", "second"} {
-			resp, err := (&http.Client{Jar: jar}).Get(w.ts.URL + "/")
+			r, _ := http.NewRequest("GET", w.ts.URL+"/", nil)
+			r.Header.Set("Accept", "text/html,*/*;q=0.8")
+			resp, err := (&http.Client{Jar: jar}).Do(r)
 			if err != nil {
 				t.Fatal(err)
 			}

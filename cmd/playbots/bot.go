@@ -129,6 +129,7 @@ func (b *bot) request(kind, path string, form url.Values, htmx bool) (reply, err
 	if err != nil {
 		return reply{}, err
 	}
+	req.Header.Set("Accept", "text/html")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

@@ -58,9 +58,9 @@ func TestOpeningAGameLink_SeatsPeopleButNotPreviewFetchers(t *testing.T) {
 	for _, agent := range []string{
 		"",
 		phone + " Safari/604.1",
+		"Mozilla/5.0 (Linux; Android 11; CUBOT X50) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
 		phone + " WhatsApp/2.24.20.0",
 		phone + " [FBAN/FBIOS;FBAV/485.0;FBDV/iPhone15,2]",
-		phone + " Instagram 350.0 (iPhone15,2; iOS 18_1)",
 		phone + " Twitter for iPhone/10.60",
 		phone + " [LinkedInApp]/9.30",
 		"Mozilla/5.0 (Linux; Android 14; K; wv) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 Telegram-Android/11.3.3",

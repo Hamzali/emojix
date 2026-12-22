@@ -185,7 +185,7 @@ func (e *webServer) setCookie(w http.ResponseWriter, name, value string, maxAge 
 
 func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
 	session := Session{Nickname: "Player", Avatar: usecase.Avatars[0].ID}
-	if _, err := r.Cookie(userIdCookieKey); err == nil || !isBot(r) {
+	if _, err := r.Cookie(userIdCookieKey); err == nil || isBrowser(r) {
 		user, err := e.cookieUser(r)
 		switch {
 		case errors.Is(err, usecase.ErrUserNotFound):

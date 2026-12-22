@@ -57,22 +57,27 @@ func TestUnknownAddress_isNotFound(t *testing.T) {
 	}
 }
 
-func TestSearchEngine_seesTheHomePageWithoutBecomingAPlayer(t *testing.T) {
+func TestMachines_seeTheHomePageWithoutBecomingPlayers(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
-	r, _ := http.NewRequest("GET", w.ts.URL+"/", nil)
-	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
-	resp, err := http.DefaultClient.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	page, _ := io.ReadAll(resp.Body)
-	wantOnPage(t, "home", string(page), "New game", `<link rel="canonical" href="`+w.ts.URL+`/"`, `property="og:image"`)
-	if strings.Contains(string(page), "noindex") {
-		t.Error("the home page hides from search")
-	}
-	if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != 0 || len(resp.Cookies()) != 0 {
-		t.Errorf("%d players, cookies %v", n, resp.Cookies())
+	for _, headers := range []http.Header{
+		{"User-Agent": {"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}, "Accept": {"text/html"}},
+		{"User-Agent": {"curl/8.17.0"}, "Accept": {"*/*"}},
+	} {
+		r, _ := http.NewRequest("GET", w.ts.URL+"/", nil)
+		r.Header = headers
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		wantOnPage(t, "home", string(page), "New game", `<link rel="canonical" href="`+w.ts.URL+`/"`, `property="og:image"`)
+		if strings.Contains(string(page), "noindex") {
+			t.Error("the home page hides from search")
+		}
+		if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != 0 || len(resp.Cookies()) != 0 {
+			t.Errorf("%d players, cookies %v", n, resp.Cookies())
+		}
 	}
 }
 

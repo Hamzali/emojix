@@ -17,11 +17,12 @@ self.addEventListener("activate", (event) => {
 });
 
 async function page(event) {
+  let answer;
   try {
-    return (await event.preloadResponse) ?? (await fetch(event.request));
-  } catch {
-    return caches.match(OFFLINE);
-  }
+    answer = (await event.preloadResponse) ?? (await fetch(event.request));
+  } catch {}
+  const isServerAway = !answer || [502, 503, 504].includes(answer.status);
+  return (isServerAway && (await caches.match(OFFLINE))) || answer || Response.error();
 }
 
 self.addEventListener("fetch", (event) => {

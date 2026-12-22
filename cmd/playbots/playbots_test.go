@@ -168,6 +168,11 @@ func serveGame(t *testing.T, tamper func(*http.Response) error) config {
 		_ = emojix.NewWebServer(uc, emojix.NewHTMLView()).Serve(ctx, ln)
 	}()
 	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: ln.Addr().String()})
+	forward := proxy.Director
+	proxy.Director = func(r *http.Request) {
+		forward(r)
+		r.Header.Set("Accept-Encoding", "identity")
+	}
 	proxy.ModifyResponse = tamper
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusBadGateway) }
 	front := httptest.NewServer(proxy)

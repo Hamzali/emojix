@@ -4,6 +4,7 @@
 
 {{ define "meta" }}
     <link rel="canonical" href="{{ .Origin }}/" />
+    <meta property="og:url" content="{{ .Origin }}/" />
     {{ template "social" .Origin }}
 {{ end }}
 

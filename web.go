@@ -24,7 +24,7 @@ func withWebHeaders(next http.Handler) http.Handler {
 		if os.Getenv("ENV") == "prod" {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		if !acceptsGzip(r) {
+		if !acceptsGzip(r) || r.Method == http.MethodHead {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -45,7 +45,7 @@ func (g *gzipWriter) WriteHeader(status int) {
 		g.started = status >= http.StatusOK
 		h := g.Header()
 		if h.Get("Content-Encoding") == "" && isCompressible(h.Get("Content-Type")) {
-			h.Add("Vary", "Accept-Encoding")
+			h.Set("Vary", "Accept-Encoding")
 			if status != http.StatusNoContent && status != http.StatusNotModified {
 				h.Set("Content-Encoding", "gzip")
 				h.Del("Content-Length")
