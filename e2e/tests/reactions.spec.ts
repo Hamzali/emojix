@@ -255,9 +255,9 @@ test('on a laptop the reactions are in view without scrolling, also in a room of
   await reader.mouse.click(funny.x + funny.width / 2, funny.y + funny.height / 2);
   await expect(flying(reader)).toContainText('😂');
 
-  for (const page of guessers.slice(1)) await guess(page, word);
-  await expect(reader.locator('.is-between')).toBeVisible();
-  await stayOnThisScreen(reader);
+  await stayOnTheRecap([reader], async () => {
+    for (const page of guessers.slice(1)) await guess(page, word);
+  });
   await expect(reader.locator('.recap-player')).toHaveCount(8);
   await check('recap');
 

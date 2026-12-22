@@ -16,9 +16,11 @@ import (
 var templateFS embed.FS
 
 var templateFuncs = template.FuncMap{
-	"avatar":    avatarHTML,
-	"emoji":     emojiHTML,
-	"spriteURL": func() string { return spriteURL },
+	"avatar":        avatarHTML,
+	"emoji":         emojiHTML,
+	"spriteURL":     func() string { return spriteURL },
+	"static":        asset,
+	"mascotScripts": mascotScripts,
 }
 
 func emojiHTML(text string) template.HTML {
@@ -46,11 +48,11 @@ func NewHTMLView() *htmlView {
 		return template.Must(template.New("base.gohtml").Funcs(templateFuncs).ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
 	}
 	return &htmlView{
-		index:   page("template/index.gohtml", "template/profile-form-def.gohtml"),
+		index:   page("template/index.gohtml", "template/social-def.gohtml", "template/profile-form-def.gohtml"),
 		game:    page("template/game.gohtml", "template/*-def.gohtml"),
 		failure: page("template/error.gohtml"),
 		admin:   page("template/admin.gohtml"),
-		preview: page("template/preview.gohtml"),
+		preview: page("template/preview.gohtml", "template/social-def.gohtml"),
 	}
 }
 
@@ -76,6 +78,9 @@ func render(w http.ResponseWriter, status int, page *template.Template, name str
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(html.String()))
 }

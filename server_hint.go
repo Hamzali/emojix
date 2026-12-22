@@ -77,11 +77,12 @@ func (e *webServer) renderHintBoard(w http.ResponseWriter, r *http.Request, user
 	e.renderFragment(w, http.StatusOK, "hint-board", state)
 }
 
-var emojiETag = fmt.Sprintf(`"%x"`, crc32.ChecksumIEEE(emoji.JSON))
+var emojiETag = fmt.Sprintf(`W/"%x"`, crc32.ChecksumIEEE(emoji.JSON))
 
 func (e *webServer) EmojiData(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "max-age=3600")
 	w.Header().Set("ETag", emojiETag)
+	w.Header().Set("Vary", "Accept-Encoding")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(emoji.JSON))
 }

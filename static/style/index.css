@@ -92,10 +92,6 @@ html:has(.home) {
   gap: 0.3rem;
 }
 
-.field[hidden] {
-  display: none;
-}
-
 .field textarea {
   resize: vertical;
 }
@@ -135,6 +131,18 @@ html:has(.home) {
 
 .game-options .field {
   margin-top: 0.7rem;
+}
+
+.lobby .install {
+  width: 100%;
+  min-height: 2.7rem;
+  border-radius: 1rem;
+  background: var(--sky);
+  color: var(--ink);
+}
+
+.install-on-iphone {
+  text-align: center;
 }
 
 .game-options-change {

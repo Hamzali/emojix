@@ -26,14 +26,14 @@ func WithHealthCheck(check func(context.Context) error) Option {
 }
 
 func (e *webServer) handler() http.Handler {
-	mux := http.NewCrossOriginProtection().Handler(e.mux())
+	routes := withWebHeaders(http.NewCrossOriginProtection().Handler(e.mux()))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxBody)
 		if r.URL.Path == "/game/new" {
 			limit = maxNewGameBody
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		mux.ServeHTTP(w, r)
+		routes.ServeHTTP(w, r)
 	})
 }
 

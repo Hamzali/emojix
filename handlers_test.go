@@ -83,7 +83,7 @@ func pageFor(t *testing.T, gs model.GameState) string {
 }
 
 func TestUnexpectedErrors_ShowAnApologyWithoutDetails(t *testing.T) {
-	broken := fakeUsecase{err: errors.New("secret detail")}
+	broken := fakeUsecase{err: errors.New("leaked detail")}
 	for _, route := range []string{
 		"GET /", "POST /game/new", "POST /profile",
 		"GET /game/g1", "GET /game/g1/leaderboard", "GET /game/g1/word", "GET /game/g1/hint",
@@ -95,7 +95,7 @@ func TestUnexpectedErrors_ShowAnApologyWithoutDetails(t *testing.T) {
 		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Something broke") {
 			t.Errorf("%s = %d %s", route, w.Code, w.Body)
 		}
-		if strings.Contains(w.Body.String(), "secret") || w.Header().Get("Hx-Trigger") != "" {
+		if strings.Contains(w.Body.String(), "leaked") || w.Header().Get("Hx-Trigger") != "" {
 			t.Errorf("%s gives away the error: %v %s", route, w.Header(), w.Body)
 		}
 	}

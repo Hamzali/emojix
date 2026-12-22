@@ -1,17 +1,17 @@
 {{ define "title" }}{{ if .MyPick }}Your turn! · {{ end }}Emojix{{ end }}
 
 {{ define "styles" }}
-  <link rel="stylesheet" href="/static/style/game.css" />
-  <script src="/static/script/game.js"></script>
-  <script defer src="/static/script/keyboard.js"></script>
-  <script defer src="/static/script/chat.js"></script>
-  <script defer src="/static/script/emoji-picker.js"></script>
-  <link rel="stylesheet" href="/static/style/feel.css" />
-  <script defer src="/static/script/feel.js"></script>
-  <link rel="stylesheet" href="/static/style/profile.css" />
-  <link rel="stylesheet" href="/static/style/waiting-room.css" />
-  <script defer src="/static/script/idle-teller.js"></script>
-  <script defer src="/static/script/phone-sleep.js"></script>
+  <link rel="stylesheet" href="{{ static "style/game.css" }}" />
+  <script src="{{ static "script/game.js" }}"></script>
+  <script defer src="{{ static "script/keyboard.js" }}"></script>
+  <script defer src="{{ static "script/chat.js" }}"></script>
+  <script defer src="{{ static "script/emoji-picker.js" }}"></script>
+  <link rel="stylesheet" href="{{ static "style/feel.css" }}" />
+  <script defer src="{{ static "script/feel.js" }}"></script>
+  <link rel="stylesheet" href="{{ static "style/profile.css" }}" />
+  <link rel="stylesheet" href="{{ static "style/waiting-room.css" }}" />
+  <script defer src="{{ static "script/idle-teller.js" }}"></script>
+  <script defer src="{{ static "script/phone-sleep.js" }}"></script>
 {{ end }}
 
 {{ define "base" }}
@@ -58,7 +58,7 @@
     </aside>
     {{ end }}
 
-    <div class="board">
+    <main class="board">
       <section class="stage">
         {{ if and .Round (not .Finished) (not .TurnEnded) (not .RecapStays) }}
         <div class="stage-top">
@@ -244,7 +244,7 @@
         {{ end }}
       </section>
       {{ end }}
-    </div>
+    </main>
 
     <div
       class="redraw"

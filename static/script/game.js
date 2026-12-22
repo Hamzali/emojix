@@ -5,7 +5,13 @@ function showGame(root) {
   serverClockAhead = Number(root.dataset.now ?? Date.now()) - Date.now();
   const mustPickNow = root.querySelector(".word-option");
   if (mustPickNow) document.getElementById("profile-dialog")?.close();
+  showThemeColor(root);
   runTimer(root);
+}
+
+function showThemeColor(root) {
+  const color = root.matches(".is-between") ? "--green" : "--sky";
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue(color);
 }
 
 const HURRY_SECONDS = 10;
@@ -95,8 +101,6 @@ function hideNote(form) {
 }
 
 document.addEventListener("rejected", (event) => showNote(event.target, event.detail.message, 4000));
-
-htmx.config.timeout = 10_000;
 
 let redrawTimer;
 function redrawSoon(redraw) {

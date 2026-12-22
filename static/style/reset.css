@@ -34,3 +34,7 @@ h2 {
 p {
   text-wrap: pretty;
 }
+
+[hidden] {
+  display: none !important;
+}

@@ -2,9 +2,12 @@
   "name": "emojix-e2e",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "lighthouse": "node lighthouse.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.1"
+    "@playwright/test": "1.66.1",
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.1"
   }
 }

@@ -18,6 +18,7 @@ export default defineConfig({
     baseURL,
     launchOptions: { args: ['--host-resolver-rules=MAP emojix.local 127.0.0.1'] },
     actionTimeout: 10_000,
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
   webServer: {
