@@ -44,8 +44,8 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /healthz", e.Healthz)
 	mux.HandleFunc("POST /game/new", e.NewGame)
-	mux.HandleFunc("GET /game/{id}/join", e.JoinGame)
-	mux.HandleFunc("GET /game/{id}", e.Game)
+	mux.HandleFunc("GET /game/{id}/join", e.orLinkPreview(e.JoinGame))
+	mux.HandleFunc("GET /game/{id}", e.orLinkPreview(e.Game))
 	mux.HandleFunc("GET /game/{id}/leaderboard", e.Leaderboard)
 	mux.HandleFunc("GET /game/{id}/word", e.GameWord)
 	mux.HandleFunc("POST /game/{id}/start", e.StartGame)
@@ -64,7 +64,7 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("POST /profile", e.UpdateProfile)
 	e.adminRoutes(mux)
-	mux.HandleFunc("GET /", e.Index)
+	mux.HandleFunc("GET /", e.orLinkPreview(e.Index))
 	return mux
 }
 
