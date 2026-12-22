@@ -101,7 +101,7 @@ test('everyone in the waiting room stands there as their mascot, and can hold st
   const scene = 'svg[data-scene=lobby]';
   expect(await movesWithin(host, scene)).toBe(true);
   await host.getByRole('button', { name: 'Menu' }).tap();
-  await host.getByRole('button', { name: 'Motion' }).tap();
+  await host.getByRole('button', { name: 'Motion on' }).tap();
   await expect.poll(() => movesWithin(host, scene)).toBe(false);
   await host.reload();
   await expect(seats).toHaveCount(2);

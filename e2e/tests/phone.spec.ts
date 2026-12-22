@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
+  chatInput,
   findTeller,
   gathered,
   guess,
@@ -55,6 +56,19 @@ test('a whole turn is playable on a phone', async ({ newPlayer }) => {
   for (const page of [teller, guesser]) await expectFits(page);
   await expectReachable(teller.getByLabel('Word', { exact: true }));
   await expectReachable(guessInput(guesser), guesser.getByRole('button', { name: 'Guess' }));
+});
+
+test('a phone on its side keeps the controls on the screen', async ({ newPlayer }) => {
+  const device = { ...phone, viewport: { width: 844, height: 390 } };
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 3, { device }));
+  const word = await pickWord(teller, guessers);
+  for (let i = 1; i <= 6; i++) await guess(guessers[1], `nonsense ${i}`);
+  await expect(messages(teller)).toContainText('nonsense 6');
+  await expect(teller.getByRole('button', { name: 'Add an emoji' })).toBeInViewport({ ratio: 1 });
+
+  await guess(guessers[0], word);
+  await expect(guessers[0].getByText('You got it!')).toBeInViewport({ ratio: 1 });
+  await expect(chatInput(guessers[0])).toBeInViewport({ ratio: 1 });
 });
 
 test('the teller starts without lines from before the turn', async ({ newPlayer }) => {

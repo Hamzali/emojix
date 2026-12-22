@@ -64,10 +64,7 @@
   };
   for (const touch of ["pointerup", "keydown"]) document.addEventListener(touch, unlock, true);
 
-  const showMute = () => {
-    document.documentElement.classList.toggle("is-muted", muted);
-    for (const button of document.querySelectorAll("[data-mute]")) button.setAttribute("aria-pressed", String(!muted));
-  };
+  const showMute = () => document.documentElement.classList.toggle("is-muted", muted);
   document.addEventListener("click", (event) => {
     if (!event.target.closest("[data-mute]")) return;
     muted = !muted;
@@ -109,7 +106,6 @@
   }
 
   function draw() {
-    showMute();
     const root = document.querySelector(".root");
     if (!root || root === drawnRoot) return;
     drawnRoot = root;

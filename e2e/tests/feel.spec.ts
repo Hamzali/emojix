@@ -117,13 +117,11 @@ test('mute is remembered', async ({ newPlayer }) => {
   const { pages, heard } = await listeningGame(newPlayer, 2);
   const { teller, guessers } = await findTeller(pages);
   const [guesser] = guessers;
-  const sounds = guesser.getByRole('button', { name: 'Sounds' });
-  await expect(sounds).toHaveAttribute('aria-pressed', 'true');
-  await sounds.click();
-  await expect(sounds).toHaveAttribute('aria-pressed', 'false');
+  await guesser.getByRole('button', { name: 'Sound on' }).click();
+  await expect(guesser.getByRole('button', { name: 'Sound off' })).toBeVisible();
   const word = await pickWord(teller, guessers);
   await guesser.reload();
-  await expect(sounds).toHaveAttribute('aria-pressed', 'false');
+  await expect(guesser.getByRole('button', { name: 'Sound off' })).toBeVisible();
 
   await guess(guesser, word);
 

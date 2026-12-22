@@ -28,7 +28,7 @@
         {{ end }}
       </ol>
     {{ else if and $.TellerNickname (not $.EndReason) }}
-      <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
+      <h1 class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</h1>
     {{ end }}{{ end }}
     {{ if not .Recap.Word }}<svg class="scene" data-scene="lonely" viewBox="0 0 260 220" aria-hidden="true" style="max-width: 15rem"></svg>{{ end }}
     {{ if .RecapStays }}
@@ -80,6 +80,6 @@
   {{ end }}
 {{ end }}
 
-{{ define "mute" }}<button type="button" class="btn btn-ghost mute" data-mute aria-pressed="true" aria-label="Sounds">Sound <span class="mute-on">on</span><span class="mute-off">off</span></button>{{ end }}
+{{ define "mute" }}<button type="button" class="btn btn-ghost" data-mute>Sound <span class="mute-on">on</span><span class="mute-off">off</span></button>{{ end }}
 
-{{ define "calm" }}<button type="button" class="btn btn-ghost" data-calm aria-pressed="true" aria-label="Motion">Motion <span class="calm-off">on</span><span class="calm-on">off</span></button>{{ end }}
+{{ define "calm" }}<button type="button" class="btn btn-ghost" data-calm>Motion <span class="calm-off">on</span><span class="calm-on">off</span></button>{{ end }}

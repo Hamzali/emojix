@@ -4,6 +4,7 @@ import { between, clamp, lerp, pick, polygon, svg } from "./shapes.js";
 const COLUMNS = 22;
 const PANIC_SECONDS = 10;
 const WIDE = 1024;
+const BASE_FONT = 17;
 
 function* bob(mascot, water) {
   for (;;) {
@@ -55,7 +56,11 @@ export class Water {
       this.draw();
     };
     this.stage.open();
-    const whenResized = new ResizeObserver(() => root.isConnected && this.fit());
+    const whenResized = new ResizeObserver(() => {
+      if (!root.isConnected) return;
+      this.fit();
+      this.redrawWhenCalm();
+    });
     whenResized.observe(document.querySelector(".stage"));
     whenResized.observe(root);
     this.tick = setInterval(() => this.redrawWhenCalm(), 1000);
@@ -83,8 +88,9 @@ export class Water {
     this.root.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     const board = document.querySelector(".stage").getBoundingClientRect();
     const top = this.root.getBoundingClientRect().top;
-    const roomToFloat = this.isWide || this.isCloseUp ? 175 : 40;
-    this.full = Math.min(this.height * (this.isWide ? 0.88 : 0.7), board.bottom - top + roomToFloat);
+    this.zoom = parseFloat(getComputedStyle(document.documentElement).fontSize) / BASE_FONT;
+    const roomToFloat = (this.isWide || this.isCloseUp ? 175 : 40) * this.zoom;
+    this.full = Math.min(this.height * 0.9, board.bottom - top + roomToFloat);
     this.place();
   }
 
@@ -92,8 +98,8 @@ export class Water {
     if (!this.floater) return;
     const isBig = this.isWide || this.isCloseUp;
     const board = document.querySelector(".stage").getBoundingClientRect();
-    this.floater.scale = isBig ? 0.95 : 0.42;
-    this.floater.homeX = isBig ? board.left + board.width / 2 : this.width - 40;
+    this.floater.scale = (isBig ? 0.95 : 0.42) * this.zoom;
+    this.floater.homeX = isBig ? board.left + board.width / 2 : this.width - 40 * this.zoom;
   }
 
   surfaceAt(x) {

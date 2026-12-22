@@ -98,6 +98,7 @@
 }
 
 .profile-dialog .bar button {
+  flex: none;
   width: 2.7rem;
   padding: 0;
 }

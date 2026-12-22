@@ -76,6 +76,7 @@ export class Stage {
   settle() {
     if (isCalm()) for (let time = 0; time < this.settledAfter; time += 1 / 60) this.advance(1 / 60);
     this.draw();
+    this.each?.(0);
   }
 
   add(name, options) {

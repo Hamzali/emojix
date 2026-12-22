@@ -27,13 +27,25 @@
 
 html {
   font-family: "Baloo 2", system-ui, sans-serif;
-  font-size: 17px;
+  font-size: 106.25%;
   font-weight: 500;
   line-height: 1.35;
   background: var(--page);
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (44rem <= width < 64rem) and (height >= 52rem) {
+  html {
+    font-size: 125%;
+  }
+}
+
+@media (width >= 64rem) {
+  html {
+    font-size: max(106.25%, min(1.15vw, 2.05vh));
+  }
 }
 
 body {
@@ -101,7 +113,8 @@ button:active,
 }
 
 button:disabled {
-  opacity: 0.45;
+  background: var(--veil);
+  color: var(--ink-soft);
   cursor: not-allowed;
   scale: none;
 }
@@ -232,6 +245,7 @@ legend {
 
 .page-center .scene {
   width: 15rem;
+  max-height: 55dvh;
 }
 
 html:has(.page-center) {
