@@ -596,6 +596,10 @@ html:has(.is-between) {
 }
 
 @media (width >= 64rem) {
+  .root.is-my-turn .board:not(:has(.msg)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .is-between .stage {
     overflow: hidden auto;
   }

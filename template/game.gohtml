@@ -269,7 +269,9 @@
   >
     <div class="bar">
       <h2 id="profile-dialog-title">Your name and avatar</h2>
-      <button type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+      <button type="button" aria-label="Close" onclick="this.closest('dialog').close()">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
     <div class="window-content">
       {{ template "profile-form" .Profile }}

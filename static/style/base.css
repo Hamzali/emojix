@@ -208,6 +208,7 @@ legend {
 }
 
 .is-lettered {
+  word-spacing: 0.22em;
   line-height: 0.8;
   text-align: center;
 }
