@@ -847,6 +847,12 @@
 }
 
 @media (width < 64rem) {
+  .root {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
+@media (width < 64rem) {
   .root:not(.is-between, .is-over) .chat {
     margin-top: auto;
   }
