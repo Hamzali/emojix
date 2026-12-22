@@ -634,8 +634,20 @@ html:has(.is-between) {
 }
 
 @media (width < 64rem) and (height < 44rem) {
+  .recap-scene .scene {
+    max-height: 11dvh;
+  }
+
   .recap:has(.is-long) :is(.scene, .recap-scene:not(:has(.hint-list))) {
     display: none;
+  }
+
+  .recap:has(.is-long) .hint-list {
+    font-size: calc(var(--size) / 2.2);
+  }
+
+  .recap:has(.is-long) .recap-teller {
+    font-size: 0.85rem;
   }
 }
 

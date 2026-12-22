@@ -12,6 +12,7 @@ export const startButton = (page: Page): Locator => page.getByRole('button', { n
 
 const { defaultBrowserType, ...pixel } = devices['Pixel 7'];
 export const phone = pixel;
+export const withMotion = { reducedMotion: 'no-preference' } as const;
 export const smallPhone = { ...phone, viewport: { width: 360, height: 640 } };
 
 type NewPlayer = (options?: BrowserContextOptions) => Promise<Page>;
@@ -20,7 +21,7 @@ export const test = base.extend<{ newPlayer: NewPlayer }>({
   newPlayer: async ({ browser }, use) => {
     const contexts: BrowserContext[] = [];
     await use(async (options) => {
-      const context = await browser.newContext(options);
+      const context = await browser.newContext({ reducedMotion: 'reduce', ...options });
       await context.route(/^https:/, (route) => route.abort());
       contexts.push(context);
       return context.newPage();
@@ -105,13 +106,15 @@ export async function stayOnThisScreen(page: Page): Promise<void> {
   await page.locator('.root > .redraw').evaluate((el) => el.remove());
 }
 
-export async function stayOnTheRecap(pages: Page[]): Promise<void> {
-  await Promise.all(
-    pages.map(async (page) => {
-      await expect(page.locator('.is-between')).toBeVisible();
-      await stayOnThisScreen(page);
-    }),
-  );
+export async function stayOnTheRecap(pages: Page[], endTurn: () => Promise<void>): Promise<void> {
+  for (const page of pages) {
+    await page.evaluate(() => {
+      document.addEventListener('htmx:load', () => document.querySelector('.is-between > .redraw')?.remove());
+      document.addEventListener('htmx:sseOpen', () => document.querySelector('.is-between')?.setAttribute('data-live', ''));
+    });
+  }
+  await endTurn();
+  await Promise.all(pages.map((page) => expect(page.locator('.is-between[data-live]')).toBeVisible()));
 }
 
 export async function guess(page: Page, text: string): Promise<void> {

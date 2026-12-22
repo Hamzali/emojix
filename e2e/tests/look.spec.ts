@@ -15,6 +15,7 @@ import {
   smallPhone,
   startGame,
   test,
+  withMotion,
   wordOptions,
 } from './helpers';
 
@@ -88,11 +89,11 @@ test('a burst of guesses is followed to the last one', async ({ newPlayer }) => 
 });
 
 test('everyone in the waiting room stands there as their mascot, and can hold still', async ({ newPlayer }) => {
-  const host = await newPlayer(phone);
+  const host = await newPlayer({ ...phone, ...withMotion });
   await hostGame(host);
   const seats = host.locator('.seat-name');
   await expect(seats).toHaveCount(1);
-  const friend = await newPlayer(phone);
+  const friend = await newPlayer({ ...phone, ...withMotion });
   await joinByLink(friend, host.url());
   await expect(gathered(host)).toHaveCount(2);
   await expect(seats).toHaveCount(2);
@@ -111,7 +112,7 @@ test('everyone in the waiting room stands there as their mascot, and can hold st
 });
 
 test('the water sinks with the time and carries the teller', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: { ...phone, ...withMotion } }));
   await pickWord(teller, guessers);
   await sendHint(teller, 'pizza');
   const surface = () => guessers[0].locator('.water-near').evaluate((path) => path.getBoundingClientRect().top + 20);
@@ -138,7 +139,7 @@ test('the phone keyboard takes the menu away only while it is open', async ({ ne
 });
 
 test('emojis arrive on the board in different ways', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: { ...phone, ...withMotion } }));
   await pickWord(teller, guessers);
   const arrivals = new Set<string>();
   for (let i = 1; i <= 4; i++) {

@@ -827,6 +827,10 @@
   color: var(--wrong);
 }
 
+.is-calm .root {
+  transition: --taps-on-arrival 0s 500ms allow-discrete !important;
+}
+
 @property --taps-on-arrival {
   syntax: "none | auto";
   inherits: true;

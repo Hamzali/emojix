@@ -62,8 +62,7 @@ test('the end of a turn shows the word, its emojis and who got it', async ({ new
   const [guesser] = guessers;
   const word = await pickWord(teller, guessers);
   await sendHint(teller, 'pizza');
-  await guess(guesser, word);
-  await stayOnTheRecap([teller, guesser]);
+  await stayOnTheRecap([teller, guesser], () => guess(guesser, word));
 
   for (const page of [teller, guesser]) {
     const recap = page.locator('#recap');
@@ -133,7 +132,7 @@ test('mute is remembered', async ({ newPlayer }) => {
 });
 
 test('a game without sound support plays on, and celebrates without motion', async ({ newPlayer }) => {
-  const pages = await startGame(newPlayer, 2, { device: { reducedMotion: 'reduce' } });
+  const pages = await startGame(newPlayer, 2);
   for (const page of pages) await page.addInitScript(() => Object.assign(window, { AudioContext: undefined }));
   const errors: Error[] = [];
   for (const page of pages) {
