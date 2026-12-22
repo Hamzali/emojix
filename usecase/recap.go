@@ -60,8 +60,8 @@ type contender struct {
 func awards(turns []model.TurnRecap, standings []model.Standing) []model.Award {
 	list := []model.Award{}
 	if loved := mostLoved(turns, standings); loved != nil {
-		list = append(list, model.Award{Icon: "💖", Title: "Most loved story", Winners: []model.Player{loved.Teller},
-			Detail: strings.TrimSpace("“" + loved.Word + "” " + strings.Join(loved.Hints, ""))})
+		list = append(list, model.Award{Icon: "😍", Title: "Most loved story", Winners: []model.Player{loved.Teller},
+			Detail: "“" + loved.Word + "”", Hints: loved.Hints})
 	}
 
 	var fastest, fewest []contender
@@ -100,7 +100,7 @@ func awards(turns []model.TurnRecap, standings []model.Standing) []model.Award {
 	add("⚡", "Fastest guess", fastest, func(word string, took int) string {
 		return fmt.Sprintf("%s in %.1f s", word, time.Duration(took).Seconds())
 	})
-	add("🤏", "Fewest emojis", fewest, func(word string, emojis int) string {
+	add("✂️", "Fewest emojis", fewest, func(word string, emojis int) string {
 		return word + " with " + counted(emojis, "emoji", "emojis")
 	})
 	return list

@@ -229,7 +229,6 @@ func (r *run) loadEmojis() error {
 	}
 	var data struct {
 		Groups []struct {
-			Name  string
 			Emoji [][]any
 		}
 	}
@@ -237,9 +236,6 @@ func (r *run) loadEmojis() error {
 		return fmt.Errorf("read /emoji.json: %w", err)
 	}
 	for _, g := range data.Groups {
-		if g.Name == "Flags" {
-			continue
-		}
 		for _, e := range g.Emoji {
 			if text, ok := e[0].(string); ok {
 				r.emojis = append(r.emojis, text)

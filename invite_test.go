@@ -83,10 +83,10 @@ func TestWaitingRoomPage(t *testing.T) {
 	const youAreIn, noChatThatCouldOnlyBeRefused = "You're in!", "!say-form"
 	wantOnPage(t, "who opened it", page("emojix.local", true), "Ann", "Bob", "🐸", `action="/game/g1/start"`,
 		`<svg class="qr"`, "http://emojix.local/game/g1", "Copy link", "!"+youAreIn, noChatThatCouldOnlyBeRefused)
-	wantOnPage(t, "via localhost", page("localhost:9000", true), "!<svg", "network address")
+	wantOnPage(t, "via localhost", page("localhost:9000", true), `!<svg class="qr"`, "network address")
 
 	joined := page("emojix.local", false)
-	if in, code := strings.Index(joined, youAreIn), strings.Index(joined, "<svg"); in < 0 || code < in {
+	if in, code := strings.Index(joined, youAreIn), strings.Index(joined, `<svg class="qr"`); in < 0 || code < in {
 		t.Error("who joined must first read that they are in")
 	}
 }

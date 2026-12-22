@@ -306,11 +306,11 @@ for (const count of [3, 8]) {
         await expect.soft(guessInput(reader), name).toBeInViewport({ ratio: 1, timeout: 500 });
       }
     };
-    for (const emoji of ['🍫', '🏭', '🎩']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    for (const emoji of ['🍫', '🏫', '🎩']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
     for (const page of guessers) await guess(page, 'Willy Wonka');
     await expect(hints(reader)).toHaveCount(3);
     await check('three');
-    for (const emoji of ['🍬', '👦', '🎫', '🍭', '👴', '🛏️', '🥤', '🐿️', '🍇', '🌰', '🧒', '🏠', '🥚', '📺', '🍬', '🧪', '🛗']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    for (const emoji of ['🍬', '👧', '🎁', '🍩', '👵', '🛌', '☕', '🐭', '🍇', '🍪', '👶', '🏠', '🍳', '📺', '🍬', '💊', '🚪']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
     await expect(hints(reader)).toHaveCount(20);
     await check('full');
 

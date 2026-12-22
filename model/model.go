@@ -139,6 +139,7 @@ type Award struct {
 	Title   string
 	Winners []Player
 	Detail  string
+	Hints   []string
 }
 
 type PlayedTurn struct {

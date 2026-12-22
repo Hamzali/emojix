@@ -10,7 +10,7 @@
           {{ else }}
             <bdi class="player-nick">{{ .Nickname }}</bdi>
           {{ end }}
-          {{ if .IsTeller }}<span class="teller-badge">teller</span>{{ end }}
+          {{ if .IsTeller }}<span class="teller-badge"><span aria-hidden="true">{{ emoji "🎭" }}</span>teller</span>{{ end }}
         </span>
         <span class="player-status">{{ if and (not .IsTeller) .GuessedWord }}✓{{ end }}</span>
         <span class="score">{{ if .TurnPoints }}<small class="turn-points">+{{ .TurnPoints }}</small> {{ end }}{{ .Score }}</span>

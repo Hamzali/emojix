@@ -66,7 +66,7 @@ test('the end of a turn shows the word, its emojis and who got it', async ({ new
   for (const page of [teller, guesser]) {
     const recap = page.locator('#recap');
     await expect(recap.getByRole('heading', { name: word })).toBeInViewport({ ratio: 1 });
-    await expect(recap.getByText('🍕')).toBeInViewport({ ratio: 1 });
+    await expect(recap.getByRole('list', { name: 'Emojis' }).getByRole('listitem')).toBeInViewport({ ratio: 1 });
     await expect(recap.getByText('first +3')).toBeInViewport({ ratio: 1 });
   }
   await expect(guesser.getByText("You're next!")).toBeVisible();
@@ -188,7 +188,7 @@ test('after a pick the search is empty, and its results stay until something is 
   await expect(hints(teller)).toHaveText(['🤖', '🤖', '🍕']);
   await expect(search).toHaveValue('');
   await teller.getByRole('button', { name: 'Smileys & Emotion' }).click();
-  await expect(grid.getByRole('button', { name: 'grinning face', exact: true })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'slightly smiling face', exact: true })).toBeVisible();
 });
 
 test('"Your turn!" keeps clear of the card\'s edges even at its widest', async ({ newPlayer }) => {

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strings"
 )
 
 //go:embed static
@@ -15,6 +16,11 @@ var staticFS embed.FS
 
 //go:embed database/migrations/*.sql database/seed.sql
 var databaseFS embed.FS
+
+var (
+	staticETags = etagsOfStaticFiles()
+	spriteURL   = "/static/asset/emojis.svg?v=" + strings.Trim(staticETags["/static/asset/emojis.svg"], `"`)
+)
 
 func DatabaseFS() fs.FS {
 	sub, err := fs.Sub(databaseFS, "database")
@@ -26,10 +32,7 @@ func DatabaseFS() fs.FS {
 
 func TemplateFS() fs.FS { return templateFS }
 
-func staticHandler() http.Handler {
-	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
-	_ = mime.AddExtensionType(".woff2", "font/woff2")
-
+func etagsOfStaticFiles() map[string]string {
 	etags := map[string]string{}
 	err := fs.WalkDir(staticFS, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -46,16 +49,25 @@ func staticHandler() http.Handler {
 	if err != nil {
 		panic(err)
 	}
+	return etags
+}
+
+func staticHandler() http.Handler {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	_ = mime.AddExtensionType(".woff2", "font/woff2")
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := path.Clean(r.URL.Path)
-		etag, ok := etags[name]
+		etag, ok := staticETags[name]
 		if !ok || name != r.URL.Path {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.RequestURI() == spriteURL {
+			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		}
 		http.ServeFileFS(w, r, staticFS, name[1:])
 	})
 }

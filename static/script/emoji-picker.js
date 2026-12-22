@@ -2,18 +2,17 @@
   const RECENT_MAX = 24;
   const TWO_ROWS_ON_A_PHONE = 18;
   const RECENT = "Recent";
-  const TONES = ["", "🏻", "🏼", "🏽", "🏾", "🏿"];
   const TAB_ICONS = {
-    [RECENT]: "🕘",
-    "Smileys & Emotion": "😀",
-    "People & Body": "🧑",
+    [RECENT]: "⏰",
+    "Smileys & Emotion": "🙂",
+    "People & Body": "👋",
     "Animals & Nature": "🐻",
     "Food & Drink": "🍔",
     "Travel & Places": "🚗",
     Activities: "⚽",
     Objects: "💡",
     Symbols: "❤️",
-    Flags: "🏁",
+    Flags: "🏴‍☠️",
   };
 
   const picker = () => document.querySelector(".picker");
@@ -26,23 +25,21 @@
       .filter(Boolean);
 
   let groups = [];
-  const namesWithTones = new Map();
-  let tone = TONES.includes(saved.get("emojix-tone")) ? saved.get("emojix-tone") : "";
+  const names = new Map();
   let tab = "";
   let searchEmptiedByPick = "";
 
   let loading;
   function load() {
-    loading ??= fetch("/emoji.json")
+    loading ??= fetch("/emoji.json", { cache: "no-cache" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.status))))
       .then((data) => {
         groups = data.groups.map((group) => ({
           name: group.name,
-          emoji: group.emoji.map(([text, name, keywords, toned]) => {
-            namesWithTones.set(text, name);
-            if (toned) TONES.slice(1).forEach((t) => namesWithTones.set(toned.replaceAll("~", t), name));
+          emoji: group.emoji.map(([text, name, keywords]) => {
+            names.set(text, name);
             const nameWords = words(name);
-            return { text, name, toned, nameWords, allWords: nameWords.concat(words(keywords)) };
+            return { text, nameWords, allWords: nameWords.concat(words(keywords)) };
           }),
         }));
       })
@@ -53,11 +50,14 @@
     return loading;
   }
 
-  const withTone = (e) => (tone && e.toned ? e.toned.replaceAll("~", tone) : e.text);
+  function art(text) {
+    const codepoints = [...text].map((char) => char.codePointAt(0).toString(16)).filter((code) => code !== "fe0f");
+    return `<span class="emoji"><svg aria-hidden="true"><use href="${picker().dataset.sprite}#e${codepoints.join("-")}"/></svg></span>`;
+  }
 
   function recents() {
     const list = saved.get("emojix-recent");
-    return Array.isArray(list) ? list.filter((text) => namesWithTones.has(text)) : [];
+    return Array.isArray(list) ? list.filter((text) => names.has(text)) : [];
   }
 
   function showEmojis(texts, emptyText) {
@@ -66,9 +66,9 @@
       const key = document.createElement("button");
       key.type = "button";
       key.dataset.emoji = text;
-      key.textContent = text;
-      key.title = namesWithTones.get(text);
-      key.setAttribute("aria-label", namesWithTones.get(text));
+      key.innerHTML = art(text);
+      key.title = names.get(text);
+      key.setAttribute("aria-label", names.get(text));
       key.tabIndex = i === 0 ? 0 : -1;
       return key;
     });
@@ -86,13 +86,12 @@
     const root = picker();
     const query = root.querySelector(".picker-search").value || searchEmptiedByPick;
     const searching = words(query).length > 0;
-    root.querySelector("[data-tone]").textContent = "✋" + tone;
     root.querySelector(".picker-tabs").replaceChildren(
       ...[RECENT, ...groups.map((g) => g.name)].map((name) => {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.tab = name;
-        button.textContent = TAB_ICONS[name] ?? name;
+        button.innerHTML = art(TAB_ICONS[name]);
         button.title = name;
         button.setAttribute("aria-label", name);
         button.setAttribute("aria-pressed", String(!searching && name === tab));
@@ -101,11 +100,11 @@
     );
 
     if (searching) {
-      showEmojis(search(query).map(withTone), "No emoji found. Try another word.");
+      showEmojis(search(query).map((e) => e.text), "No emoji found. Try another word.");
     } else if (tab === RECENT) {
       showEmojis(recents(), "Emojis you send show up here.");
     } else {
-      showEmojis(groups.find((g) => g.name === tab).emoji.map(withTone));
+      showEmojis(groups.find((g) => g.name === tab).emoji.map((e) => e.text));
     }
   }
 
@@ -191,7 +190,7 @@
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.(".picker button");
     if (!button) return;
-    const { emoji, edit, tab: newTab, tone: toneButton } = button.dataset;
+    const { emoji, edit, tab: newTab } = button.dataset;
     if (emoji) {
       send(emoji);
     } else if (edit) {
@@ -202,10 +201,6 @@
       picker().querySelector(".picker-search").value = "";
       draw();
       picker().querySelector('[aria-pressed="true"]').focus();
-    } else if (toneButton !== undefined) {
-      tone = TONES[(TONES.indexOf(tone) + 1) % TONES.length];
-      saved.set("emojix-tone", tone);
-      draw();
     }
   });
 

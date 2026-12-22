@@ -95,30 +95,6 @@ func TestTurnHint(t *testing.T) {
 		}
 	})
 
-	t.Run("one country flag at a time, also when sent together", func(t *testing.T) {
-		repo, turnID := setup(t)
-		if err := repo.SetTurnWord(ctx, turnID, "w1"); err != nil {
-			t.Fatal(err)
-		}
-		var wg sync.WaitGroup
-		for range 5 {
-			wg.Go(func() {
-				if _, err := repo.AppendTurnHint(ctx, turnID, "🇹🇴", 20); err != nil {
-					t.Error(err)
-				}
-			})
-		}
-		wg.Wait()
-		if got := board(t, repo); got != "🇹🇴 " {
-			t.Errorf("board = %q, want one flag", got)
-		}
-		for _, e := range []string{"🏴‍☠️", "🏁", flag, "🔫"} {
-			if ok, err := repo.AppendTurnHint(ctx, turnID, e, 20); err != nil || !ok {
-				t.Errorf("%s next to a country flag: %v, %v", e, ok, err)
-			}
-		}
-	})
-
 	t.Run("an ended turn cannot be edited", func(t *testing.T) {
 		repo, turnID := setup(t)
 		if err := errors.Join(repo.SetTurnWord(ctx, turnID, "w1"), repo.EndTurn(ctx, turnID)); err != nil {

@@ -8,37 +8,29 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
+
+	drawing "emojix/emoji"
 )
 
 const (
 	unicodeVersion = "17.0.0"
 	cldrRelease    = "release-49"
 	output         = "emoji.json"
+	sprite         = "../static/asset/emojis.svg"
 
-	emojiList        = "https://www.unicode.org/Public/" + unicodeVersion + "/emoji/emoji-test.txt"
-	cldr             = "https://raw.githubusercontent.com/unicode-org/cldr/" + cldrRelease + "/common"
-	keywords         = cldr + "/annotations/en.xml"
-	derivedKeywords  = cldr + "/annotationsDerived/en.xml"
-	newestOnOldPhone = 15.0
+	emojiList       = "https://www.unicode.org/Public/" + unicodeVersion + "/emoji/emoji-test.txt"
+	cldr            = "https://raw.githubusercontent.com/unicode-org/cldr/" + cldrRelease + "/common"
+	keywords        = cldr + "/annotations/en.xml"
+	derivedKeywords = cldr + "/annotationsDerived/en.xml"
 )
 
-const (
-	variationSelector = "\uFE0F"
-	lightTone         = '\U0001F3FB'
-	darkTone          = '\U0001F3FF'
-	tonePlaceholder   = "~"
-)
-
-var (
-	subgroupsThatSpellLetters = []string{"keycap", "alphanum"}
-	emojiThatSpellLetters     = []string{"©️", "®️", "™️", "🔙", "🔚", "🔛", "🔜", "🔝", "🏧", "🚾"}
-)
+const variationSelector = "\uFE0F"
 
 type emoji []string
 
@@ -47,12 +39,15 @@ type group struct {
 	Emoji []emoji `json:"emoji"`
 }
 
-var emojiLine = regexp.MustCompile(`^[0-9A-F ]+; fully-qualified +# (\S+) E([0-9.]+) (.+)$`)
+var (
+	emojiLine  = regexp.MustCompile(`^[0-9A-F ]+; fully-qualified +# (\S+) E[0-9.]+ (.+)$`)
+	symbolLine = regexp.MustCompile(`<symbol id="([^"]+)"`)
+)
 
 func main() {
 	log.SetFlags(0)
 	if _, err := os.Stat("emoji.go"); len(os.Args) > 1 || err != nil {
-		log.Fatalf("usage: go generate ./emoji\n\nwrites emoji/%s from Unicode %s (%s) and CLDR %s (%s, %s)",
+		log.Fatalf("usage: go generate ./emoji\n\nwrites emoji/%s, the emojis drawn in static/asset/emojis.svg, from Unicode %s (%s) and CLDR %s (%s, %s)",
 			output, unicodeVersion, emojiList, cldrRelease, keywords, derivedKeywords)
 	}
 	if err := generate(); err != nil {
@@ -71,7 +66,11 @@ func generate() error {
 	if err != nil {
 		return err
 	}
-	groups, err := readEmoji(list, words)
+	drawn, err := readSprite()
+	if err != nil {
+		return err
+	}
+	groups, err := readEmoji(list, words, drawn)
 	if err != nil {
 		return err
 	}
@@ -128,10 +127,21 @@ func readKeywords(url string, into map[string]string) error {
 	return nil
 }
 
-func readEmoji(list []byte, keywords map[string]string) ([]group, error) {
+func readSprite() (map[string]bool, error) {
+	svg, err := os.ReadFile(sprite)
+	if err != nil {
+		return nil, err
+	}
+	drawn := map[string]bool{}
+	for _, m := range symbolLine.FindAllSubmatch(svg, -1) {
+		drawn[string(m[1])] = true
+	}
+	return drawn, nil
+}
+
+func readEmoji(list []byte, keywords map[string]string, drawn map[string]bool) ([]group, error) {
 	groups := []group{}
-	subgroup := ""
-	toneTemplates := map[string]string{}
+	missing := maps.Clone(drawn)
 	lines := bufio.NewScanner(bytes.NewReader(list))
 	for lines.Scan() {
 		line := lines.Text()
@@ -139,28 +149,16 @@ func readEmoji(list []byte, keywords map[string]string) ([]group, error) {
 			groups = append(groups, group{Name: name})
 			continue
 		}
-		if name, ok := strings.CutPrefix(line, "# subgroup: "); ok {
-			subgroup = name
-			continue
-		}
 		m := emojiLine.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		text, name := m[1], m[3]
-		version, err := strconv.ParseFloat(m[2], 64)
-		if err != nil {
-			return nil, err
-		}
-		if version > newestOnOldPhone || slices.Contains(subgroupsThatSpellLetters, subgroup) || slices.Contains(emojiThatSpellLetters, text) {
+		text, name := m[1], m[2]
+		id := drawing.SymbolID(text)
+		if !drawn[id] {
 			continue
 		}
-		if strings.ContainsFunc(text, isTone) {
-			if template, ok := oneToneTemplate(text); ok {
-				toneTemplates[withoutVariation(strings.ReplaceAll(template, tonePlaceholder, ""))] = template
-			}
-			continue
-		}
+		delete(missing, id)
 		last := &groups[len(groups)-1]
 		last.Emoji = append(last.Emoji, emoji{text, name, extraWords(name, keywords[withoutVariation(text)])})
 	}
@@ -168,23 +166,11 @@ func readEmoji(list []byte, keywords map[string]string) ([]group, error) {
 		return nil, err
 	}
 
-	groups = slices.DeleteFunc(groups, func(g group) bool { return len(g.Emoji) == 0 })
-	for _, g := range groups {
-		for i, e := range g.Emoji {
-			if template, ok := toneTemplates[withoutVariation(e[0])]; ok {
-				g.Emoji[i] = append(e, template)
-			}
-		}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("%s has symbols that are no emoji of Unicode %s: %v", sprite, unicodeVersion, slices.Sorted(maps.Keys(missing)))
 	}
-	return groups, nil
+	return slices.DeleteFunc(groups, func(g group) bool { return len(g.Emoji) == 0 }), nil
 }
-
-func oneToneTemplate(toned string) (template string, ok bool) {
-	template = strings.ReplaceAll(toned, string(lightTone), tonePlaceholder)
-	return template, !strings.ContainsFunc(template, isTone)
-}
-
-func isTone(r rune) bool { return r >= lightTone && r <= darkTone }
 
 func withoutVariation(s string) string { return strings.ReplaceAll(s, variationSelector, "") }
 
