@@ -137,6 +137,18 @@ html:has(.home) {
   margin-top: 0.7rem;
 }
 
+.lobby .install {
+  width: 100%;
+  min-height: 2.7rem;
+  border-radius: 1rem;
+  background: var(--sky);
+  color: var(--ink);
+}
+
+.install-on-iphone {
+  text-align: center;
+}
+
 .game-options-change {
   font-weight: 500;
   text-decoration: underline;

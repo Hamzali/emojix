@@ -1,12 +1,21 @@
+{{ define "title" }}Emojix: tell a word with emojis, a party game for friends{{ end }}
+
+{{ define "theme" }}#ff9fd6{{ end }}
+
+{{ define "meta" }}
+    <link rel="canonical" href="{{ .Origin }}/" />
+    {{ template "social" .Origin }}
+{{ end }}
+
 {{ define "styles" }}
-  <link rel="stylesheet" href="/static/style/index.css" />
-  <link rel="stylesheet" href="/static/style/profile.css" />
+  <link rel="stylesheet" href="{{ static "style/index.css" }}" />
+  <link rel="stylesheet" href="{{ static "style/profile.css" }}" />
 {{ end }}
 
 {{ define "base" }}
   <div class="home">
     <header class="header">
-      <h1><img class="logo" src="/static/asset/logo.svg" width="560" height="196" alt="Emojix" /></h1>
+      <h1><img class="logo" src="{{ static "asset/logo.svg" }}" width="560" height="196" alt="Emojix" /></h1>
       <p class="tagline">Pick a word. Tell it with emojis. Guess together.</p>
     </header>
 
@@ -61,6 +70,8 @@
             <summary>Change name or avatar</summary>
             {{ template "profile-form" .Profile }}
           </details>
+          <button type="button" class="btn-secondary install" hidden>Install the app</button>
+          <p class="field-help install-on-iphone" hidden>Play from your Home Screen: tap Share, then Add to Home Screen.</p>
         </div>
       </div>
     </main>

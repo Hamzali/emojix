@@ -1,13 +1,16 @@
 {{ define "base" }}
   <div class="page-center">
-    <svg class="scene" data-scene="{{ if .Full }}full{{ else }}lost{{ end }}" viewBox="0 0 260 220" aria-hidden="true"></svg>
+    <svg class="scene" data-scene="{{ if .Full }}full{{ else if .Offline }}lonely{{ else }}lost{{ end }}" viewBox="0 0 260 220" aria-hidden="true"></svg>
     {{ if .Message }}
       <h1>{{ .Message }}</h1>
     {{ else }}
       <h1>Something broke</h1>
       <p class="muted">We hit an unexpected error. Head home and try again.</p>
     {{ end }}
-    {{ if .TryAgain }}
+    {{ if .Offline }}
+      <p class="muted">Check your internet. We keep trying and take you back by ourselves.</p>
+      <button type="button" class="btn btn-primary" data-offline onclick="location.reload()">Try again</button>
+    {{ else if .TryAgain }}
       <a class="btn btn-primary" href="{{ .TryAgain }}">Try again</a>
     {{ else }}
       <a class="btn btn-primary" href="/">Back home</a>

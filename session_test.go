@@ -54,8 +54,8 @@ func TestSessionCookie(t *testing.T) {
 func TestNoSession_ComesBackExceptToAPost(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	for _, tc := range []struct{ method, path, want string }{
-		{"GET", "/game/g1/join", "/init?from=%2Fgame%2Fg1%2Fjoin"},
-		{"POST", "/game/new", "/init?from=%2F"},
+		{"GET", "/game/g1/join", "/init?cookies&from=%2Fgame%2Fg1%2Fjoin"},
+		{"POST", "/game/new", "/init?cookies&from=%2F"},
 	} {
 		if code, loc, _ := w.browserWithoutSession().do(tc.method, tc.path, nil); code != http.StatusFound || loc != tc.want {
 			t.Errorf("%s %s = %d to %q, want %q", tc.method, tc.path, code, loc, tc.want)
@@ -291,7 +291,9 @@ func TestNoCookies_NoEndlessPlayers(t *testing.T) {
 		}
 		return nil
 	}}
-	resp, err := client.Get(w.ts.URL + "/")
+	game := w.player().newGame()
+	before := queryInt(t, w.db, `SELECT COUNT(*) FROM users`)
+	resp, err := client.Get(w.ts.URL + game)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +302,7 @@ func TestNoCookies_NoEndlessPlayers(t *testing.T) {
 	if !strings.Contains(string(page), "needs cookies") {
 		t.Errorf("status %d, page %.200s", resp.StatusCode, page)
 	}
-	if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != 0 {
+	if n := queryInt(t, w.db, `SELECT COUNT(*) FROM users`); n != before {
 		t.Errorf("%d players stored for a browser that keeps none", n)
 	}
 }

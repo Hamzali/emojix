@@ -26,9 +26,12 @@ func getStatic(t *testing.T, path string, header http.Header) *httptest.Response
 
 func TestStatic_servedFromBinary(t *testing.T) {
 	for path, contentType := range map[string]string{
-		"/static/style/base.css":                  "text/css",
-		"/static/site.webmanifest":                "application/manifest+json",
-		"/static/asset/favicon/favicon-32x32.png": "image/png",
+		"/static/style/base.css": "text/css",
+		"/site.webmanifest":      "application/manifest+json",
+		"/favicon.ico":           "image/x-icon",
+		"/icon.svg":              "image/svg+xml",
+		"/apple-touch-icon.png":  "image/png",
+		"/robots.txt":            "text/plain",
 	} {
 		w := getStatic(t, path, nil)
 		if w.Code != http.StatusOK || w.Body.Len() == 0 {
@@ -54,7 +57,7 @@ func TestStatic_vendoredScriptsAreUnmodified(t *testing.T) {
 }
 
 func TestPages_loadEverythingFromThisServer(t *testing.T) {
-	sources := regexp.MustCompile(`(?:\ssrc|<link[^>]*\shref)="([^"{]*)"|url\(([^)]*)\)`)
+	sources := regexp.MustCompile(`(?:\ssrc|<link[^>]*\shref)="(?:{{ static ")?([^"{]*)"|url\(([^)]*)\)`)
 	files, err := filepath.Glob("template/*.gohtml")
 	if err != nil {
 		t.Fatal(err)
@@ -70,11 +73,15 @@ func TestPages_loadEverythingFromThisServer(t *testing.T) {
 	for file, text := range texts {
 		for _, m := range sources.FindAllStringSubmatch(string(text), -1) {
 			ref := strings.Trim(m[1]+m[2], `"'`)
-			if !strings.HasPrefix(ref, "/static/") {
-				if strings.Contains(ref, "//") {
-					t.Errorf("%s loads %s from another server: the page waits for it, and the player's address goes there", file, ref)
-				}
+			if strings.Contains(ref, "//") {
+				t.Errorf("%s loads %s from another server: the page waits for it, and the player's address goes there", file, ref)
 				continue
+			}
+			if ref == "" {
+				continue
+			}
+			if !strings.HasPrefix(ref, "/") {
+				ref = asset(strings.TrimPrefix(ref, "../"))
 			}
 			found++
 			if w := getStatic(t, ref, nil); w.Code != http.StatusOK || w.Header().Get("Content-Type") == "application/octet-stream" {
@@ -99,14 +106,15 @@ func TestStatic_revalidatesSoUpdatesShowAtOnce(t *testing.T) {
 	}
 }
 
-func TestStatic_spritesAreKeptUntilItChanges(t *testing.T) {
-	for _, sprite := range []string{spriteURL, mascotsURL} {
-		if got := getStatic(t, sprite, nil); got.Code != http.StatusOK || !strings.Contains(got.Header().Get("Cache-Control"), "immutable") {
-			t.Errorf("%s: status %d, Cache-Control %q", sprite, got.Code, got.Header().Get("Cache-Control"))
+func TestStatic_filesOfThisVersionAreKept(t *testing.T) {
+	for _, file := range []string{spriteURL, asset("style/game.css")} {
+		if got := getStatic(t, file, nil); got.Code != http.StatusOK || !strings.Contains(got.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: status %d, Cache-Control %q", file, got.Code, got.Header().Get("Cache-Control"))
 		}
 	}
-	if got := getStatic(t, "/static/asset/emojis.svg?v=old", nil).Header().Get("Cache-Control"); got != "no-cache" {
-		t.Errorf("another version: Cache-Control %q", got)
+	old := getStatic(t, "/static/0123456789abcdef/style/game.css", nil)
+	if got := old.Header().Get("Cache-Control"); old.Code != http.StatusOK || got != "no-cache" {
+		t.Errorf("a page from before the update: status %d, Cache-Control %q", old.Code, got)
 	}
 }
 

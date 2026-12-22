@@ -18,6 +18,7 @@ type IndexPageViewParam struct {
 	MaxOwnText  int
 	MaxOwnWords int
 	Profile     ProfileViewParam
+	Origin      string
 }
 
 type lobbyForm struct {
@@ -43,5 +44,6 @@ func (e *webServer) renderLobby(w http.ResponseWriter, r *http.Request, session 
 		MaxOwnText:  maxOwnTextInUTF16,
 		MaxOwnWords: usecase.MaxOwnWords,
 		Profile:     newProfileViewParam(session.Nickname, session.Avatar),
+		Origin:      siteOrigin(r),
 	})
 }

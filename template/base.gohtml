@@ -1,46 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <title>{{ block "title" . }}Emojix{{ end }}</title>
-
     <meta charset="utf-8" />
-    <meta content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" name="viewport" />
+    <title>{{ block "title" . }}Emojix{{ end }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="description" content="A free party game for 2 to 10 friends. One player tells a secret word with emojis only, everyone else races to guess it. Nothing to install, no account." />
+    <meta name="theme-color" content="{{ block "theme" . }}#8fd3ff{{ end }}" />
+    {{ block "meta" . }}<meta name="robots" content="noindex" />{{ end }}
 
-    <meta name="author" content="Hamza A. Tas" />
-    <meta
-      name="description"
-      content="A multiplayer emoji based charades game"
-    />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Emojix" />
 
-    <link
-      rel="apple-touch-icon"
-      sizes="180x180"
-      href="/static/asset/favicon/apple-touch-icon.png"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="32x32"
-      href="/static/asset/favicon/favicon-32x32.png"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="16x16"
-      href="/static/asset/favicon/favicon-16x16.png"
-    />
-    <meta name="theme-color" content="#8fd3ff" />
-    <link rel="manifest" href="/static/site.webmanifest" />
-
-    <script src="/static/script/motion.js"></script>
-    <script src="/static/script/htmx-2.0.8.min.js"></script>
-    <script src="/static/script/htmx-ext-sse-2.2.4.min.js"></script>
-
-    <link rel="stylesheet" href="/static/style/fonts.css" />
-    <link rel="stylesheet" href="/static/style/reset.css" />
-    <link rel="stylesheet" href="/static/style/base.css" />
-    <script type="module" src="/static/script/lettering.js"></script>
-    <script type="module" src="/static/script/mascot/scenes.js"></script>
+    <link rel="preload" href="{{ static "font/baloo2/latin.woff2" }}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{{ static "style/fonts.css" }}" />
+    <link rel="stylesheet" href="{{ static "style/reset.css" }}" />
+    <link rel="stylesheet" href="{{ static "style/base.css" }}" />
+    <script src="{{ static "script/motion.js" }}"></script>
+    <meta name="htmx-config" content='{"timeout":10000}' />
+    <script defer src="{{ static "script/htmx-2.0.8.min.js" }}"></script>
+    <script defer src="{{ static "script/htmx-ext-sse-2.2.4.min.js" }}"></script>
+    {{ range mascotScripts }}<link rel="modulepreload" href="{{ . }}" />
+    {{ end }}<script type="module" src="{{ static "script/lettering.js" }}"></script>
+    <script type="module" src="{{ static "script/mascot/scenes.js" }}"></script>
+    <script defer src="{{ static "script/app.js" }}"></script>
     {{ block "styles" . }}{{ end }}
   </head>
   <body hx-ext="sse">

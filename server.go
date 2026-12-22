@@ -41,7 +41,7 @@ func NewWebServer(emojixUsecase usecase.EmojixUsecase, view *htmlView, opts ...O
 
 func (e *webServer) mux() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /static/", serveStatic)
 	mux.HandleFunc("GET /healthz", e.Healthz)
 	mux.HandleFunc("POST /game/new", e.NewGame)
 	mux.HandleFunc("GET /game/{id}/join", e.orLinkPreview(e.JoinGame))
@@ -64,7 +64,8 @@ func (e *webServer) mux() *http.ServeMux {
 	mux.HandleFunc("GET /init", e.InitSession)
 	mux.HandleFunc("POST /profile", e.UpdateProfile)
 	e.adminRoutes(mux)
-	mux.HandleFunc("GET /", e.orLinkPreview(e.Index))
+	mux.HandleFunc("GET /{$}", e.Index)
+	e.webRoutes(mux)
 	return mux
 }
 
@@ -88,6 +89,7 @@ type failure struct {
 	Message  string
 	TryAgain string
 	Full     bool
+	Offline  bool
 }
 
 const userIdCookieKey = "userid"
@@ -111,7 +113,7 @@ func (e *webServer) getSession(w http.ResponseWriter, r *http.Request) (Session,
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		returnTo = r.URL.RequestURI()
 	}
-	http.Redirect(w, r, "/init?from="+url.QueryEscape(returnTo), http.StatusFound)
+	e.checkCookies(w, r, returnTo)
 	return Session{}, err
 }
 
@@ -147,19 +149,30 @@ func (e *webServer) InitSession(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		e.setCookie(w, cookieCheckKey, "1", time.Minute)
-		http.Redirect(w, r, "/init?"+cookieCheckKey+"&from="+url.QueryEscape(from), http.StatusFound)
+		e.checkCookies(w, r, from)
 		return
 	}
 
+	if _, err := e.newSession(w, r); err != nil {
+		return
+	}
+	e.setCookie(w, cookieCheckKey, "", -time.Second)
+	http.Redirect(w, r, from, http.StatusFound)
+}
+
+func (e *webServer) checkCookies(w http.ResponseWriter, r *http.Request, from string) {
+	e.setCookie(w, cookieCheckKey, "1", time.Minute)
+	http.Redirect(w, r, "/init?"+cookieCheckKey+"&from="+url.QueryEscape(from), http.StatusFound)
+}
+
+func (e *webServer) newSession(w http.ResponseWriter, r *http.Request) (Session, error) {
 	user, err := e.emojixUsecase.InitUser(r.Context())
 	if err != nil {
 		e.handleError(w, err, "failed to init user")
-		return
+		return Session{}, err
 	}
 	e.setCookie(w, userIdCookieKey, user.ID, 365*24*time.Hour)
-	e.setCookie(w, cookieCheckKey, "", -time.Second)
-	http.Redirect(w, r, from, http.StatusFound)
+	return Session{UserID: user.ID, Nickname: user.Nickname, Avatar: user.Avatar}, nil
 }
 
 func (e *webServer) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
@@ -171,9 +184,20 @@ func (e *webServer) setCookie(w http.ResponseWriter, name, value string, maxAge 
 }
 
 func (e *webServer) Index(w http.ResponseWriter, r *http.Request) {
-	session, err := e.getSession(w, r)
-	if err != nil {
-		return
+	session := Session{Nickname: "Player", Avatar: usecase.Avatars[0].ID}
+	if _, err := r.Cookie(userIdCookieKey); err == nil || !isBot(r) {
+		user, err := e.cookieUser(r)
+		switch {
+		case errors.Is(err, usecase.ErrUserNotFound):
+			if session, err = e.newSession(w, r); err != nil {
+				return
+			}
+		case err != nil:
+			e.handleError(w, err, "failed to get user")
+			return
+		default:
+			session = Session{UserID: user.ID, Nickname: user.Nickname, Avatar: user.Avatar}
+		}
 	}
 	e.renderLobby(w, r, session, http.StatusOK, lobbyForm{})
 }

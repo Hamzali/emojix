@@ -29,6 +29,7 @@ Browser tests need Node and, once, `npm ci && npx playwright install chromium` i
 | To | Run |
 |---|---|
 | Play by hand in several browsers | `e2e/play.sh start 3`, then `e2e/play.sh stop` (needs `npm i -g @playwright/cli`) |
+| Score the pages with Lighthouse, on a phone and a desktop | `npm run lighthouse` in `e2e/` |
 | Photograph every screen into `e2e/.tmp/gallery` | `GALLERY=1 npx playwright test gallery` in `e2e/` |
 | Let bots play whole games and check the rules | `go run ./cmd/playbots -help` |
 | See where players got stuck | `go run ./cmd/emojix stats -db FILE -turns` |
