@@ -103,50 +103,19 @@ func TestUserProfile(t *testing.T) {
 		}
 		return u
 	}
-	created := save("Çağrı", "🦊")
+	created := save("Çağrı", "limon")
 	time.Sleep(time.Millisecond)
-	updated := save("Işık", "🐸")
+	updated := save("Işık", "boncuk")
 	if !updated.CreatedAt.Equal(created.CreatedAt) || !updated.UpdatedAt.After(created.UpdatedAt) {
 		t.Errorf("created %v, updated %v; before the change %v, %v", updated.CreatedAt, updated.UpdatedAt, created.CreatedAt, created.UpdatedAt)
 	}
 
 	exec(t, db, "INSERT INTO users (id, nickname, created_at, updated_at) VALUES ('old', 'SillyCat', 1, 1)")
-	if u, err := repo.FindByID(ctx, "old"); err != nil || u.Avatar != "🙂" {
-		t.Errorf("user from before avatars has %q, %v; want 🙂", u.Avatar, err)
+	if u, err := repo.FindByID(ctx, "old"); err != nil || u.Avatar != "jole" {
+		t.Errorf("user from before avatars has %q, %v; want jole", u.Avatar, err)
 	}
 	if _, err := repo.FindByID(ctx, "nobody"); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown user: %v", err)
-	}
-}
-
-func TestFreeAvatarIsOnlyForThoseWhoNeverSavedAProfile(t *testing.T) {
-	db := newTestDB(t)
-	users, games, ctx := NewUserRepository(db), NewGameRepository(db), t.Context()
-	avatarAfter := func(avatar string) string {
-		t.Helper()
-		if err := games.SetFreeAvatar(ctx, "u1", avatar); err != nil {
-			t.Fatal(err)
-		}
-		u, err := users.FindByID(ctx, "u1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return u.Avatar
-	}
-	if err := users.CreateOrUpdate(ctx, "u1", UserCreateOrUpdateParams{Nickname: "RandomName", Avatar: "🦊"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, free := range []string{"🐸", "🐼"} {
-		if got := avatarAfter(free); got != free {
-			t.Errorf("avatar = %s, want %s", got, free)
-		}
-	}
-	time.Sleep(time.Millisecond)
-	if err := users.CreateOrUpdate(ctx, "u1", UserCreateOrUpdateParams{Nickname: "Ada", Avatar: "🦁"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := avatarAfter("🐸"); got != "🦁" {
-		t.Errorf("the chosen avatar was replaced with %s", got)
 	}
 }
 
@@ -168,8 +137,8 @@ func TestPlayers(t *testing.T) {
 		t.Fatalf("players = %+v, %v", players, err)
 	}
 	for i, want := range []model.Player{
-		{ID: "u2", Nickname: "Bo", Avatar: "🙂", State: model.ActivePlayerState},
-		{ID: "u1", Nickname: "Ada", Avatar: "🙂", State: model.InactivePlayerState, RoundsMissed: 2},
+		{ID: "u2", Nickname: "Bo", Avatar: "jole", State: model.ActivePlayerState},
+		{ID: "u1", Nickname: "Ada", Avatar: "jole", State: model.InactivePlayerState, RoundsMissed: 2},
 	} {
 		if players[i].JoinedAt.Before(start) {
 			t.Errorf("%s joined at %v", want.ID, players[i].JoinedAt)

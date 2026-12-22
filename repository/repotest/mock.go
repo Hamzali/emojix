@@ -104,7 +104,7 @@ func (m *MockGameRepository) CutTurn(ctx context.Context, turnID, reason string,
 	return false, nil
 }
 
-func (m *MockGameRepository) SetFreeAvatar(ctx context.Context, userID, avatar string) error {
+func (m *MockGameRepository) SetAvatar(ctx context.Context, userID, avatar string) error {
 	return nil
 }
 

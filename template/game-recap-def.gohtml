@@ -1,4 +1,4 @@
-{{ define "who" }}<span class="avatar" aria-hidden="true">{{ .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
+{{ define "who" }}<span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
 
 {{ define "recap" }}
   <div id="recap" class="recap" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select="#recap" hx-swap="outerHTML"{{ with .Recap.TurnID }} data-story="{{ . }}"{{ end }}>

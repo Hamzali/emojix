@@ -4,7 +4,7 @@
     {{ range . }}
       <li class="player{{ if .Me }} is-me{{ end }}{{ if .GuessedWord }} is-guessed{{ end }}{{ if .IsTeller }} is-teller{{ end }}">
         <span class="player-name">
-          <span class="avatar" aria-hidden="true">{{ .Avatar }}</span>
+          <span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>
           {{ if .Me }}
             <strong class="player-nick"><bdi>{{ .Nickname }}</bdi></strong>
           {{ else }}

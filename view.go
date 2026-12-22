@@ -17,6 +17,7 @@ import (
 var templateFS embed.FS
 
 var templateFuncs = template.FuncMap{
+	"avatar":    avatarHTML,
 	"emoji":     emojiHTML,
 	"spriteURL": func() string { return spriteURL },
 }
@@ -32,6 +33,13 @@ func emojiHTML(text string) template.HTML {
 
 type htmlView struct {
 	index, game, failure, admin, preview *template.Template
+}
+
+func avatarHTML(id string) template.HTML {
+	if !usecase.IsAvatar(id) {
+		return ""
+	}
+	return template.HTML(`<svg class="mascot" aria-hidden="true"><use href="` + mascotsURL + `#` + id + `"/></svg>`)
 }
 
 func NewHTMLView() *htmlView {
@@ -83,7 +91,7 @@ type GamePageViewParam struct {
 	Invite       Invite
 	Joined       bool
 	NextIsMe     bool
-	Headline     string
+	Headline     Headline
 	Profile      ProfileViewParam
 }
 

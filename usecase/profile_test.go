@@ -24,7 +24,7 @@ func (f profileFixture) update(t *testing.T, name, avatar string) (saved *reposi
 	t.Helper()
 	mur := &repotest.MockUserRepository{
 		FindByIDMock: func(_ context.Context, id string) (model.User, error) {
-			return model.User{ID: id, Nickname: "Old", Avatar: "🙂"}, nil
+			return model.User{ID: id, Nickname: "Old", Avatar: "jole"}, nil
 		},
 		CreateOrUpdateMock: func(_ context.Context, _ string, p repository.UserCreateOrUpdateParams) error {
 			saved = &p
@@ -49,11 +49,11 @@ func TestUpdateProfile(t *testing.T) {
 	noTurn := profileFixture{turnErr: sql.ErrNoRows}
 
 	t.Run("saves the cleaned name and tells every game", func(t *testing.T) {
-		saved, published, err := noTurn.update(t, " Ada   L ", "🦊")
+		saved, published, err := noTurn.update(t, " Ada   L ", "limon")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if saved == nil || saved.Nickname != "Ada L" || saved.Avatar != "🦊" {
+		if saved == nil || saved.Nickname != "Ada L" || saved.Avatar != "limon" {
 			t.Errorf("saved %+v", saved)
 		}
 		if got := len(published); got != 1 {
@@ -65,7 +65,7 @@ func TestUpdateProfile(t *testing.T) {
 	})
 
 	t.Run("no change saves and publishes nothing", func(t *testing.T) {
-		saved, published, err := noTurn.update(t, " Old ", "🙂")
+		saved, published, err := noTurn.update(t, " Old ", "jole")
 		if err != nil || saved != nil {
 			t.Errorf("saved %+v, err %v", saved, err)
 		}
@@ -79,7 +79,7 @@ func TestUpdateProfile(t *testing.T) {
 			name, avatar string
 			want         error
 		}{
-			{"", "🦊", usecase.ErrNicknameEmpty},
+			{"", "limon", usecase.ErrNicknameEmpty},
 			{"Ada", "💩", usecase.ErrInvalidAvatar},
 			{"Ada", "", usecase.ErrInvalidAvatar},
 			{"Ada", "<script>", usecase.ErrInvalidAvatar},
@@ -106,7 +106,7 @@ func TestUpdateProfile(t *testing.T) {
 			"time is up":         {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now.Add(-turn - time.Second)}, nil},
 			"everyone solved it": {model.GameTurn{TellerID: "u1", WordID: "w", StartedAt: now, EndedAt: now}, nil},
 		} {
-			saved, _, err := profileFixture{turn: tc.turn}.update(t, "Ada", "🦊")
+			saved, _, err := profileFixture{turn: tc.turn}.update(t, "Ada", "limon")
 			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
 				t.Errorf("%s: err = %v, want %v; saved %+v", name, err, tc.want, saved)
 			}
@@ -136,7 +136,7 @@ func TestUpdateProfile(t *testing.T) {
 			"free":               {room("Ada", active, active), "Eve", nil},
 			"only avatar, dupes": {room("Old", active, active), "Old", nil},
 		} {
-			saved, _, err := tc.fixture.update(t, tc.pick, "🦊")
+			saved, _, err := tc.fixture.update(t, tc.pick, "limon")
 			if !errors.Is(err, tc.want) || (saved != nil) != (tc.want == nil) {
 				t.Errorf("%s: err = %v, want %v; saved %+v", name, err, tc.want, saved)
 			}
@@ -147,10 +147,10 @@ func TestUpdateProfile(t *testing.T) {
 func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	at := func(n int64) time.Time { return time.UnixMicro(n) }
 	players := []model.Player{
-		{ID: "p3", Nickname: "ada", Avatar: "🐸", State: model.ActivePlayerState, JoinedAt: at(3)},
-		{ID: "p1", Nickname: "Ada", Avatar: "🦊", State: model.ActivePlayerState, JoinedAt: at(1)},
-		{ID: "p2", Nickname: "ADA", Avatar: "🐱", State: model.ActivePlayerState, JoinedAt: at(2)},
-		{ID: "p4", Nickname: "Ada", Avatar: "🐶", State: model.InactivePlayerState, JoinedAt: at(4)},
+		{ID: "p3", Nickname: "ada", Avatar: "boncuk", State: model.ActivePlayerState, JoinedAt: at(3)},
+		{ID: "p1", Nickname: "Ada", Avatar: "limon", State: model.ActivePlayerState, JoinedAt: at(1)},
+		{ID: "p2", Nickname: "ADA", Avatar: "tost", State: model.ActivePlayerState, JoinedAt: at(2)},
+		{ID: "p4", Nickname: "Ada", Avatar: "komur", State: model.InactivePlayerState, JoinedAt: at(4)},
 	}
 	want := map[string]string{"p1": "Ada", "p2": "ADA (2)", "p3": "ada (3)", "p4": "Ada (4)"}
 	mgr := &repotest.MockGameRepository{
@@ -194,10 +194,10 @@ func TestDuplicateNamesAreDistinguishable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gs.TellerNickname != "ada (3)" || gs.TellerAvatar != "🐸" {
+	if gs.TellerNickname != "ada (3)" || gs.TellerAvatar != "boncuk" {
 		t.Errorf("teller = %q %q", gs.TellerNickname, gs.TellerAvatar)
 	}
-	if m := gs.Messages[0]; m.Nickname != "Ada (4)" || m.Avatar != "🐶" {
+	if m := gs.Messages[0]; m.Nickname != "Ada (4)" || m.Avatar != "komur" {
 		t.Errorf("message from a player who left = %+v", m)
 	}
 	if m := gs.Messages[1]; m.Content != "ADA (2) got it!" || !m.IsSystem {

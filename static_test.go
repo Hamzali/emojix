@@ -99,9 +99,11 @@ func TestStatic_revalidatesSoUpdatesShowAtOnce(t *testing.T) {
 	}
 }
 
-func TestStatic_spriteIsKeptUntilItChanges(t *testing.T) {
-	if got := getStatic(t, spriteURL, nil); got.Code != http.StatusOK || !strings.Contains(got.Header().Get("Cache-Control"), "immutable") {
-		t.Errorf("%s: status %d, Cache-Control %q", spriteURL, got.Code, got.Header().Get("Cache-Control"))
+func TestStatic_spritesAreKeptUntilItChanges(t *testing.T) {
+	for _, sprite := range []string{spriteURL, mascotsURL} {
+		if got := getStatic(t, sprite, nil); got.Code != http.StatusOK || !strings.Contains(got.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: status %d, Cache-Control %q", sprite, got.Code, got.Header().Get("Cache-Control"))
+		}
 	}
 	if got := getStatic(t, "/static/asset/emojis.svg?v=old", nil).Header().Get("Cache-Control"); got != "no-cache" {
 		t.Errorf("another version: Cache-Control %q", got)

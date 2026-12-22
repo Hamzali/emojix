@@ -8,7 +8,6 @@ import (
 	"emojix/service/servicetest"
 	"emojix/usecase"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -114,7 +113,7 @@ func TestInitUser_VariedValidDefaults(t *testing.T) {
 		if clean, err := usecase.CleanNickname(u.Nickname); err != nil || clean != u.Nickname {
 			t.Fatalf("default nickname %q breaks our own rules: %v", u.Nickname, err)
 		}
-		if !slices.ContainsFunc(usecase.Avatars, func(a usecase.Avatar) bool { return a.Emoji == u.Avatar }) {
+		if !usecase.IsAvatar(u.Avatar) {
 			t.Fatalf("default avatar %q is not in the curated set", u.Avatar)
 		}
 		if saved.Nickname != u.Nickname || saved.Avatar != u.Avatar {

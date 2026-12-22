@@ -118,6 +118,7 @@ type emojixUsecase struct {
 	clock             service.Clock
 	timings           Timings
 	startMu           sync.Mutex
+	avatarMu          sync.Mutex
 	seats             seatWatcher
 	actionLimiter     rateLimiter
 	newGameLimiter    rateLimiter

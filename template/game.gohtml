@@ -116,7 +116,7 @@
                 hx-trigger="sse:profile"
                 hx-select=".pick-wait-teller"
                 hx-swap="outerHTML"
-              >Waiting for <span class="avatar" aria-hidden="true">{{ .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>…</p>
+              >Waiting for <span class="avatar" data-mascot="{{ .TellerAvatar }}" aria-hidden="true">{{ avatar .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>…</p>
             {{ else }}
               <p class="pick-wait">Waiting for the teller to pick a word</p>
             {{ end }}

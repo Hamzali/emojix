@@ -1,4 +1,4 @@
-{{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ emoji .Emoji }}</span><span class="avatar">{{ .Avatar }}</span></span>{{ end }}
+{{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ emoji .Emoji }}</span><span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span></span>{{ end }}
 
 {{ define "reaction-bar" }}{{ with .StoryToReactTo }}
   <div class="reaction-box">

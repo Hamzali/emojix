@@ -144,7 +144,7 @@ func TestSkipTurn(t *testing.T) {
 					t.Errorf("a skip changed the score of %s to %d", e.Nickname, e.Score)
 				}
 			}
-			if err := g.uc.UpdateProfile(context.Background(), teller, "Grandma", "🦊"); err != nil {
+			if err := g.rename(context.Background(), teller, "Grandma"); err != nil {
 				t.Errorf("rename between turns: %v", err)
 			}
 			g.pass(usecase.DefaultTimings.Gap)

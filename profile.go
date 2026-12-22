@@ -8,13 +8,14 @@ import (
 )
 
 type ProfileViewParam struct {
-	Nickname  string
-	Avatar    string
-	Avatars   []usecase.Avatar
-	MaxLength int
-	Error     string
-	Saved     bool
-	Pending   bool
+	Nickname    string
+	Avatar      string
+	Avatars     []usecase.Avatar
+	MaxLength   int
+	Error       string
+	AvatarError string
+	Saved       bool
+	Pending     bool
 }
 
 func newProfileViewParam(nickname, avatar string) ProfileViewParam {
@@ -53,7 +54,11 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		param := newProfileViewParam(nickname, avatar)
-		param.Error = msg
+		if errors.Is(err, usecase.ErrAvatarTaken) || errors.Is(err, usecase.ErrInvalidAvatar) {
+			param.Avatar, param.AvatarError = session.Avatar, msg
+		} else {
+			param.Error = msg
+		}
 		e.renderFragment(w, status, "profile-form", param)
 		return
 	}

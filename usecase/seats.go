@@ -32,6 +32,17 @@ func (w *seatWatcher) presence(s seat) *seatPresence {
 	return w.seats[s]
 }
 
+func (w *seatWatcher) gamesOf(userID string) (gameIDs []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for s := range w.seats {
+		if s.userID == userID {
+			gameIDs = append(gameIDs, s.gameID)
+		}
+	}
+	return gameIDs
+}
+
 func (e *emojixUsecase) streamOpened(s seat) {
 	e.seats.mu.Lock()
 	defer e.seats.mu.Unlock()

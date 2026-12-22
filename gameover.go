@@ -3,29 +3,33 @@ package emojix
 import (
 	"emojix/model"
 	"net/http"
-	"strings"
 	"unicode/utf8"
 )
 
-func headline(standings []model.Standing) string {
+type Headline struct {
+	Winners []model.Standing
+	Says    string
+}
+
+func headline(standings []model.Standing) Headline {
 	const lettersOnOneLineOfASmallPhone = 14
-	var winners []string
+	var winners []model.Standing
 	long := false
 	for _, s := range standings {
 		if s.Winner {
-			winners = append(winners, strings.TrimPrefix(s.Avatar+"\u00a0"+s.Nickname, "\u00a0"))
+			winners = append(winners, s)
 			long = long || utf8.RuneCountInString(s.Nickname) > lettersOnOneLineOfASmallPhone
 		}
 	}
 	switch {
 	case len(winners) == 0:
-		return "Nobody scored"
+		return Headline{Says: "Nobody scored"}
 	case len(winners) == 1:
-		return winners[0] + " wins!"
+		return Headline{winners, " wins!"}
 	case len(winners) == 2 && !long:
-		return winners[0] + " and " + winners[1] + " tie!"
+		return Headline{winners, " tie!"}
 	default:
-		return "It's a tie!"
+		return Headline{Says: "It's a tie!"}
 	}
 }
 

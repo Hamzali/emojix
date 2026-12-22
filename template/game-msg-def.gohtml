@@ -3,7 +3,7 @@
     {{ if .IsSystem }}
       {{ .Content }}
     {{ else }}
-      <span class="msg-name"><span class="avatar" aria-hidden="true">{{ .Avatar }}</span> <bdi>{{ .Nickname }}</bdi></span>
+      <span class="msg-name"><span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span> <bdi>{{ .Nickname }}</bdi></span>
       {{ if .IsClose }}<em class="msg-close">so close</em>{{ end }}
       {{ if .Me }}
         <strong>{{ .Content }}</strong>

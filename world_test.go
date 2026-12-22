@@ -236,6 +236,10 @@ func turnOnPage(t *testing.T, page string) string {
 	return turn
 }
 
+func mascot(id string) string {
+	return `<span class="avatar" data-mascot="` + id + `" aria-hidden="true"><svg class="mascot" aria-hidden="true"><use href="` + mascotsURL + `#` + id + `"/></svg></span>`
+}
+
 func wantOnPage(t *testing.T, when, page string, want ...string) {
 	t.Helper()
 	page = strings.Join(strings.Fields(page), " ")

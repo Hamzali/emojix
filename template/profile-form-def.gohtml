@@ -6,7 +6,7 @@
     hx-post="/profile"
     hx-swap="outerHTML"
     oninput="this.querySelector('.profile-pending')?.remove()"
-    hx-on::load="this.querySelector('[role=status], [role=alert]')?.scrollIntoView({ block: 'nearest' })"
+    hx-on::load="if (this.querySelector('[role=alert]') && this.closest('dialog:not([open])')) this.closest('dialog').showModal(); this.querySelector('[role=status], [role=alert]')?.scrollIntoView({ block: 'nearest' })"
     hx-on::before-swap="if (event.detail.xhr.status >= 400 && event.detail.xhr.status < 500) event.detail.shouldSwap = true"
   >
     <div class="field">
@@ -39,19 +39,20 @@
     </div>
     <fieldset class="avatar-picker">
       <legend>Avatar</legend>
+      {{ if .AvatarError }}<p class="profile-error" id="profile-error" role="alert">{{ .AvatarError }}</p>{{ end }}
       <div class="avatar-grid">
         {{ range .Avatars }}
-          <label class="avatar-option" title="{{ .Label }}">
+          <label class="avatar-option" title="{{ .Name }}">
             <input
               type="radio"
-              id="avatar-{{ .Label }}"
+              id="avatar-{{ .ID }}"
               name="avatar"
-              value="{{ .Emoji }}"
-              aria-label="{{ .Label }}"
+              value="{{ .ID }}"
+              aria-label="{{ .Name }}"
               required
-              {{ if eq .Emoji $.Avatar }}checked{{ end }}
+              {{ if eq .ID $.Avatar }}checked{{ end }}
             />
-            <span aria-hidden="true">{{ .Emoji }}</span>
+            {{ avatar .ID }}
           </label>
         {{ end }}
       </div>

@@ -7,36 +7,18 @@ import (
 	"emojix/repository"
 	"errors"
 	"fmt"
-	mathRand "math/rand"
 	"slices"
 )
 
 var (
-	ErrInvalidAvatar = errors.New("avatar is not in the set")
 	ErrProfileLocked = errors.New("profile cannot change during a turn")
 	ErrNicknameTaken = errors.New("nickname is used in a game of the player")
 )
 
-type Avatar struct {
-	Emoji string
-	Label string
-}
-
-var Avatars = []Avatar{
-	{"🙂", "Smile"}, {"😎", "Sunglasses"}, {"🤓", "Nerd"}, {"🥳", "Party"},
-	{"🤠", "Cowboy"}, {"😜", "Wink"}, {"🤖", "Robot"}, {"👻", "Ghost"},
-	{"👽", "Alien"}, {"🤡", "Clown"}, {"🐱", "Cat"}, {"🐶", "Dog"},
-	{"🦊", "Fox"}, {"🐻", "Bear"}, {"🐼", "Panda"}, {"🐨", "Koala"},
-	{"🐯", "Tiger"}, {"🦁", "Lion"}, {"🐸", "Frog"}, {"🐵", "Monkey"},
-	{"🐧", "Penguin"}, {"🦉", "Owl"}, {"🦄", "Unicorn"}, {"🐙", "Octopus"},
-}
-
-func randomAvatar() string {
-	return Avatars[mathRand.Intn(len(Avatars))].Emoji
-}
-
 func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
 	ctx = context.WithoutCancel(ctx)
+	e.avatarMu.Lock()
+	defer e.avatarMu.Unlock()
 	if err := e.actionLimiter.allow(userID, e.clock.Now()); err != nil {
 		return err
 	}
@@ -44,7 +26,7 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(Avatars, func(a Avatar) bool { return a.Emoji == avatar }) {
+	if !IsAvatar(avatar) {
 		return ErrInvalidAvatar
 	}
 
@@ -54,6 +36,16 @@ func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, ava
 	}
 	if user.Nickname == nickname && user.Avatar == avatar {
 		return nil
+	}
+
+	if avatar != user.Avatar {
+		taken, err := e.avatarsAround(ctx, e.gameRepo, userID)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(taken, avatar) {
+			return ErrAvatarTaken
+		}
 	}
 
 	gameIDs, err := e.userRepo.GameIDs(ctx, userID)

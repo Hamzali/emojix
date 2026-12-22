@@ -48,6 +48,7 @@ var userErrors = []struct {
 	{usecase.ErrNicknameNumbered, http.StatusUnprocessableEntity, "A number in brackets at the end is for repeated names. Leave it out."},
 	{usecase.ErrNicknameReserved, http.StatusUnprocessableEntity, "“Got it” is reserved for correct guesses. Pick another nickname."},
 	{usecase.ErrInvalidAvatar, http.StatusUnprocessableEntity, "Pick one of the avatars."},
+	{usecase.ErrAvatarTaken, http.StatusConflict, "Somebody in your game already has that mascot. Pick another one."},
 	{usecase.ErrNicknameTaken, http.StatusConflict, "Someone in your game already uses that name."},
 	{usecase.ErrSpoiler, http.StatusUnprocessableEntity, "Not sent: it gives the answer away."},
 }

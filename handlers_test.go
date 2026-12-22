@@ -193,19 +193,17 @@ func TestHeadline(t *testing.T) {
 		want    string
 	}{
 		{nil, "Nobody scored"},
-		{[]string{"Ann"}, "Ann wins!"},
-		{[]string{"Ann", "Bob"}, "Ann and Bob tie!"},
-		{[]string{"Ann", "Bob", "Cat"}, "It's a tie!"},
-		{[]string{"Ann", "Bartholomew Smith"}, "It's a tie!"},
+		{[]string{"Ann"}, "<bdi>Ann</bdi> wins!"},
+		{[]string{"Ann", "Bob"}, "<bdi>Bob</bdi> tie!"},
+		{[]string{"Ann", "Bob", "Cat"}, "It&#39;s a tie!"},
+		{[]string{"Ann", "Bartholomew Smith"}, "It&#39;s a tie!"},
 	} {
 		standings := []model.Standing{}
 		for _, name := range tc.winners {
 			standings = append(standings, model.Standing{LeaderboardEntry: model.LeaderboardEntry{Nickname: name}, Winner: true})
 		}
 		standings = append(standings, model.Standing{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Loser"}})
-		if got := headline(standings); got != tc.want {
-			t.Errorf("headline = %q, want %q", got, tc.want)
-		}
+		wantOnPage(t, tc.want, pageFor(t, model.GameState{Finished: true, Standings: standings}), tc.want+"</h1>")
 	}
 }
 

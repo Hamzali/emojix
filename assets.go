@@ -19,8 +19,11 @@ var databaseFS embed.FS
 
 var (
 	staticETags = etagsOfStaticFiles()
-	spriteURL   = "/static/asset/emojis.svg?v=" + strings.Trim(staticETags["/static/asset/emojis.svg"], `"`)
+	spriteURL   = versioned("/static/asset/emojis.svg")
+	mascotsURL  = versioned("/static/asset/mascots.svg")
 )
+
+func versioned(name string) string { return name + "?v=" + strings.Trim(staticETags[name], `"`) }
 
 func DatabaseFS() fs.FS {
 	sub, err := fs.Sub(databaseFS, "database")
@@ -65,7 +68,7 @@ func staticHandler() http.Handler {
 		}
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "no-cache")
-		if r.URL.RequestURI() == spriteURL {
+		if uri := r.URL.RequestURI(); uri == spriteURL || uri == mascotsURL {
 			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
 		}
 		http.ServeFileFS(w, r, staticFS, name[1:])
