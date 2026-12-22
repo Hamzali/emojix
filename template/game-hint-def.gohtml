@@ -5,7 +5,7 @@
     </ol>
   {{ else if .CanSkip }}
     <div class="idle-note"{{ if not .IdleAt.IsZero }} data-warn="{{ .IdleWarnAt.UnixMilli }}" data-end="{{ .IdleAt.UnixMilli }}"{{ end }}>
-      <p class="hint-empty idle-tip">{{ if .AutoPicked }}We picked this word for you. {{ end }}Tap an emoji to start</p>
+      <p class="hint-empty idle-tip">{{ if .AutoPicked }}We picked this word for you. {{ end }}Add an emoji to start</p>
       {{ if not .IdleAt.IsZero }}
       <p class="hint-empty idle-warning" hidden>
         No emoji yet! Your turn ends <span class="sr-only">soon</span><span aria-hidden="true">in <span class="idle-left"></span> s</span>
@@ -14,10 +14,10 @@
       {{ template "skip-turn" . }}
     </div>
   {{ else if .IsTeller }}
-    <p class="hint-empty">Tap an emoji to start</p>
+    <p class="hint-empty">Add an emoji to start</p>
   {{ else }}
     <p class="hint-empty">
-      {{ if .TellerNickname }}<span class="avatar" data-mascot="{{ .TellerAvatar }}" aria-hidden="true">{{ avatar .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
+      {{ if .TellerNickname }}<bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
       is thinking of a hint…
     </p>
   {{ end }}

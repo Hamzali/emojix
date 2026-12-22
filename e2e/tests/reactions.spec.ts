@@ -14,6 +14,7 @@ import {
   smallPhone,
   startButton,
   startGame,
+  stayOnTheRecap,
   stayOnThisScreen,
   test,
   wordOptions,
@@ -21,15 +22,6 @@ import {
 
 const bar = (page: Page) => page.getByRole('group', { name: 'React to the story' });
 const flying = (page: Page) => page.locator('.reactions .reaction');
-
-async function stayOnTheRecap(pages: Page[]): Promise<void> {
-  await Promise.all(
-    pages.map(async (page) => {
-      await expect(page.locator('.is-between')).toBeVisible();
-      await stayOnThisScreen(page);
-    }),
-  );
-}
 
 async function countReactions(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {
@@ -64,14 +56,13 @@ test('reactions fly on the screens of those who know the word, then for all', as
   for (const page of [teller, solver]) await expect(flying(page)).toHaveCount(0);
   expect(await seenByGuesser()).toBe(0);
 
-  await guess(guesser, word);
-  await stayOnTheRecap([teller, solver, guesser]);
+  await stayOnTheRecap([teller, solver, guesser], () => guess(guesser, word));
   await bar(guesser).getByRole('button', { name: 'Love it' }).click();
   await Promise.all([teller, solver, guesser].map((page) => expect(flying(page)).toContainText('❤️')));
 });
 
 test('many reactions stay few on the screen, and none moves with reduced motion', async ({ newPlayer }) => {
-  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: { ...smallPhone, reducedMotion: 'reduce' } }));
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: smallPhone }));
   await guess(guessers[0], await pickWord(teller, guessers));
   await bar(teller).getByRole('button', { name: 'Party' }).click();
   await expect(flying(guessers[0])).toBeVisible();
@@ -103,9 +94,9 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
   const { teller, guessers } = await findTeller(pages);
   const word = await pickWord(teller, guessers);
   for (const hint of ['pizza', 'rocket', 'robot']) await sendHint(teller, hint);
-  for (const page of guessers) await guess(page, word);
-
-  await stayOnTheRecap([teller, guessers[0]]);
+  await stayOnTheRecap([teller, guessers[0]], async () => {
+    for (const page of guessers) await guess(page, word);
+  });
   await bar(teller).getByRole('button', { name: 'Well told' }).click();
   await expect(flying(guessers[0])).toContainText('👏');
   await guessers[0].waitForTimeout(500);
@@ -294,7 +285,7 @@ for (const count of [3, 8]) {
       for (const size of [...laptops, smallPhone.viewport]) {
         await reader.setViewportSize(size);
         const name = `${board}-${size.width}x${size.height}`;
-        const parts = ['.word .letter', '.word-meta', '.hint-board', '.turn-timer-row', '#say-input', '.say-form button'];
+        const parts = ['.word .letter', '.word-meta', '.hint-board', '.turn-timer-text', '#say-input', '.say-form button'];
         const hidden = await reader.evaluate((parts) => {
           const seen = (el: Element) => {
             const { left, right, top, bottom } = el.getBoundingClientRect();

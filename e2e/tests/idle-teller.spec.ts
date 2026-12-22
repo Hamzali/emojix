@@ -8,6 +8,7 @@ import {
   hostGame,
   joinByLink,
   messages,
+  openEmojis,
   pickWord,
   say,
   sendHint,
@@ -85,7 +86,7 @@ test('who scanned the code first reads that they are in', async ({ newPlayer, ba
   await joinByLink(friend, host.url());
 
   await expect(friend.getByText("You're in!")).toBeInViewport({ ratio: 1 });
-  await expect(gathered(friend).filter({ hasText: '(you)' })).toBeInViewport({ ratio: 1 });
+  await expect(friend.locator('.seat-name.is-me')).toBeInViewport({ ratio: 1 });
   await expect(host.getByText("You're in!")).toHaveCount(0);
   const top = async (text: string) => (await friend.getByText(text).boundingBox())!.y;
   expect(await top("You're in!")).toBeLessThan(await top('Others can scan this to join'));
@@ -105,7 +106,7 @@ for (const [name, hours] of [['ahead', 1], ['behind', -1]] as const) {
     expect(await seconds()).toBeGreaterThan(0);
 
     await wordOptions(teller).first().click();
-    await expect(teller.getByText('Tap an emoji to start')).toBeVisible();
+    await expect(teller.getByText('Add an emoji to start')).toBeVisible();
     await teller.waitForTimeout(600);
     await expect(teller.getByText('No emoji yet!')).toBeHidden();
     await expect(teller.getByText('No emoji yet!')).toBeVisible();
@@ -129,11 +130,11 @@ test('a lost redraw after the right guess is made up for', async ({ newPlayer })
 test('the warning and the skip button go away once somebody knows the word', async ({ newPlayer }) => {
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 3));
   await wordOptions(teller).first().click();
-  await expect(teller.getByText('Tap an emoji to start')).toBeVisible();
+  await expect(teller.getByText('Add an emoji to start')).toBeVisible();
   await expect(teller.getByRole('button', { name: 'Skip my turn' })).toBeVisible();
   await guess(guessers[0], await shownWord(teller));
   await expect(teller.getByRole('button', { name: 'Skip my turn' })).toHaveCount(0);
-  await expect(teller.getByText('Tap an emoji to start')).toBeVisible();
+  await expect(teller.getByText('Add an emoji to start')).toBeVisible();
 });
 
 test('redraws lost one after the other are made up for with one request at a time', async ({ newPlayer }) => {
@@ -171,6 +172,7 @@ test('the picker opens on the recent emojis only once there are some to choose f
       localStorage.setItem('emojix-recent', JSON.stringify(groups[3].emoji.slice(0, n).map((e: string[]) => e[0])));
     }, used);
     await teller.reload();
+    await openEmojis(teller);
     await expect(openTab).toHaveAccessibleName(tab);
   }
 });

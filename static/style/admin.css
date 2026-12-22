@@ -62,18 +62,15 @@
   text-decoration: line-through;
 }
 
-.admin-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 .admin-items .admin-row {
   flex-wrap: nowrap;
 }
 
 .admin-items .admin-row input:not([type="hidden"]) {
   min-width: 0;
+}
+
+.admin .btn-secondary {
+  background: var(--mist);
+  color: var(--ink);
 }

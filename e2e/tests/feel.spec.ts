@@ -14,6 +14,7 @@ import {
   standings,
   startButton,
   startGame,
+  stayOnTheRecap,
   test,
   wordOptions,
 } from './helpers';
@@ -61,7 +62,7 @@ test('the end of a turn shows the word, its emojis and who got it', async ({ new
   const [guesser] = guessers;
   const word = await pickWord(teller, guessers);
   await sendHint(teller, 'pizza');
-  await guess(guesser, word);
+  await stayOnTheRecap([teller, guesser], () => guess(guesser, word));
 
   for (const page of [teller, guesser]) {
     const recap = page.locator('#recap');
@@ -131,7 +132,7 @@ test('mute is remembered', async ({ newPlayer }) => {
 });
 
 test('a game without sound support plays on, and celebrates without motion', async ({ newPlayer }) => {
-  const pages = await startGame(newPlayer, 2, { device: { reducedMotion: 'reduce' } });
+  const pages = await startGame(newPlayer, 2);
   for (const page of pages) await page.addInitScript(() => Object.assign(window, { AudioContext: undefined }));
   const errors: Error[] = [];
   for (const page of pages) {
@@ -187,6 +188,7 @@ test('after a pick the search is empty, and its results stay until something is 
   await search.press('Enter');
   await expect(hints(teller)).toHaveText(['🤖', '🤖', '🍕']);
   await expect(search).toHaveValue('');
+  await search.blur();
   await teller.getByRole('button', { name: 'Smileys & Emotion' }).click();
   await expect(grid.getByRole('button', { name: 'slightly smiling face', exact: true })).toBeVisible();
 });
@@ -214,7 +216,7 @@ test('the widest names stay inside their cards on every screen of a small phone'
       [...document.querySelectorAll<HTMLElement>('.stage, .rail, .chat')].flatMap((card) => {
         const { left, right } = card.getBoundingClientRect();
         return [...card.querySelectorAll<HTMLElement>('*')]
-          .filter((el) => el.checkVisibility() && !el.closest('.confetti, .sr-only, .my-turn') && !el.matches('bdi'))
+          .filter((el) => el.checkVisibility() && !el.closest('.confetti, .sr-only, .my-turn, .scene') && !el.matches('bdi'))
           .filter((el) => el.getBoundingClientRect().right > right + 1 || el.getBoundingClientRect().left < left - 1)
           .map((el) => `${el.tagName}.${el.className}`);
       }),

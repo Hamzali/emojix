@@ -98,7 +98,7 @@ func TestFinalScreen(t *testing.T) {
 		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Avatar: "limon", Me: true, Score: 35}, Rank: 1, Winner: true},
 		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Bob", Score: 25}, Rank: 2},
 	}}
-	wantOnPage(t, "player", pageFor(t, final), mascot("limon")+"&nbsp;<bdi>Ann</bdi> wins!", "Bob", "35", "25", "Play again", "sse-connect", "!Round ")
+	wantOnPage(t, "player", pageFor(t, final), "<bdi>Ann</bdi> wins!", mascot("limon"), "Bob", "35", "25", "Play again", "sse-connect", "!Round ")
 
 	watching := final
 	watching.Spectator = true

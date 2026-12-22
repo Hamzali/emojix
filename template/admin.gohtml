@@ -40,7 +40,7 @@
 
 {{ define "lists" }}
   <form method="post" action="/admin/lists" class="admin-row">
-    <label for="new-title" class="admin-sr">New list</label>
+    <label for="new-title" class="sr-only">New list</label>
     <input id="new-title" name="title" placeholder="New list name" required />
     <button type="submit">Add list</button>
   </form>
@@ -57,7 +57,7 @@
 {{ define "list" }}
   <a href="/admin">All lists</a>
   <form method="post" action="/admin/lists/{{ .List.ID }}" class="admin-row">
-    <label for="title" class="admin-sr">Name</label>
+    <label for="title" class="sr-only">Name</label>
     <input id="title" name="title" value="{{ .List.Title }}" required />
     <button type="submit">Rename</button>
   </form>

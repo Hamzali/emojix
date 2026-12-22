@@ -225,7 +225,7 @@ test('quick lines all arrive in order while answers are slow', async ({ newPlaye
   answer();
 
   for (const page of [fast, teller, other]) {
-    await expect(messages(page).getByRole('paragraph')).toHaveText([/that was a nice one/, /yay/, /got it/, /nonsense/]);
+    await expect(messages(page).getByRole('paragraph')).toHaveText([/nonsense/, /got it/, /yay/, /that was a nice one/]);
   }
   await expect(guessInput(fast)).toBeHidden();
   await expect(chatInput(fast)).toHaveValue('still typing');
@@ -261,7 +261,7 @@ for (const late of ['board', 'line'] as const) {
     await expect(guessInput(slow)).toBeVisible();
     await expect(messages(other)).toContainText('wait for me');
     await guess(slow, 'nonsense');
-    await expect(messages(slow).getByRole('paragraph')).toHaveText([/nonsense/, /wait for me/]);
+    await expect(messages(slow).getByRole('paragraph')).toHaveText([/wait for me/, /nonsense/]);
   });
 }
 

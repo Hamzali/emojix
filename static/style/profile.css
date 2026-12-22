@@ -1,149 +1,90 @@
-.avatar {
-  flex-shrink: 0;
-  font-size: 1.15em;
-  line-height: 1;
-}
-
-.mascot {
-  display: inline-block;
-  width: 1.5em;
-  height: 1.5em;
-  margin-block: -0.25em;
-  vertical-align: -0.2em;
-}
-
-.player-nick {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.15;
-}
-
 .profile-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  display: grid;
+  gap: 0.8rem;
 }
 
 .profile-form .field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.profile-form input[type="text"] {
-  width: 100%;
-}
-
-.profile-form button {
-  background: var(--bg-surface);
+  display: grid;
+  gap: 0.3rem;
 }
 
 .profile-help {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: 0.85rem;
+  color: var(--ink-soft);
 }
 
 .avatar-picker {
-  position: relative;
   min-width: 0;
-  margin: 0;
   padding: 0;
   border: 0;
-}
-
-.avatar-picker legend {
-  padding: 0;
-  margin-bottom: 0.35rem;
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
 }
 
 .avatar-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.35rem;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  padding: 0.5rem;
+  border-radius: var(--round);
+  background: var(--sky);
 }
 
 .avatar-option {
+  position: relative;
   display: grid;
   place-items: center;
-  min-height: 3.75rem;
-  font-size: 2.1rem;
-  line-height: 1;
-  background: var(--bg-surface);
-  border: 2px solid var(--stroke-black);
-  border-radius: var(--radius-sm);
+  min-height: 4rem;
+  border-radius: 1rem;
+  font-size: 2.2rem;
   cursor: pointer;
+  transition: scale 300ms var(--spring);
+}
+
+.avatar-option .mascot {
+  width: 1.6em;
+  height: 1.6em;
 }
 
 .avatar-option input {
   position: absolute;
+  inset: 0;
   opacity: 0;
-  pointer-events: none;
-}
-
-.avatar-option:hover {
-  background: color-mix(in srgb, var(--ui-yellow) 40%, var(--bg-surface));
-}
-
-.avatar-option:has(:checked) {
-  background: var(--ui-yellow);
-  box-shadow: var(--shadow-hard-sm);
-}
-
-.avatar-option:has(:focus-visible) {
-  outline: 3px solid var(--stroke-black);
-  outline-offset: 2px;
-}
-
-.profile-error,
-.profile-pending,
-.profile-saved {
-  margin: 0;
-  font-size: 0.85rem;
-  font-weight: 800;
-  line-height: 1.3;
-}
-
-.profile-error {
-  color: var(--text-error);
-}
-
-.profile-pending,
-.profile-saved {
-  color: #2f6b32;
-}
-
-.profile-details summary {
-  padding: 0.35rem 0;
-  font-weight: 700;
   cursor: pointer;
 }
 
-.profile-details summary:focus-visible {
-  outline: 3px solid var(--stroke-black);
-  outline-offset: 3px;
+.avatar-option:has(:checked) {
+  background: var(--paper);
+  scale: 1.06;
 }
 
-.profile-details[open] summary {
-  margin-bottom: 0.5rem;
+.avatar-option:has(:focus-visible) {
+  outline: 0.2rem solid var(--ink);
+}
+
+.avatar-option:has(:disabled) {
+  opacity: 0.35;
+}
+
+.profile-error {
+  font-weight: 700;
+  color: var(--wrong);
+}
+
+.profile-pending,
+.profile-saved {
+  font-weight: 700;
+  color: var(--right);
 }
 
 .profile-dialog {
-  width: min(24rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  width: min(26rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
   margin: auto;
-  padding: 0;
   overflow: auto;
-  color: var(--text-primary);
 }
 
 .profile-dialog::backdrop {
-  background: rgb(26 26 27 / 55%);
+  background: rgb(20 17 15 / 55%);
 }
 
 .profile-dialog .bar {
@@ -153,14 +94,12 @@
 }
 
 .profile-dialog h2 {
-  margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.3rem;
 }
 
 .profile-dialog .bar button {
-  padding: 0.25rem 0.6rem;
-  background: var(--bg-surface);
-  box-shadow: none;
+  width: 2.7rem;
+  padding: 0;
 }
 
 .profile-dialog .profile-saved {

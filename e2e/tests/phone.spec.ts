@@ -7,6 +7,7 @@ import {
   hostGame,
   joinByLink,
   messages,
+  openEmojis,
   phone,
   pickWord,
   say,
@@ -68,11 +69,15 @@ test('the teller starts without lines from before the turn', async ({ newPlayer 
   await expect(messages(teller).getByRole('paragraph')).toHaveText([/nonsense/]);
 });
 
+const withTheKeyboardOpen = 360;
+
 test('the teller sees the guesses next to the picker', async ({ newPlayer }) => {
   const device = { ...phone, viewport: { width: 390, height: 664 } };
   const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device }));
   await pickWord(teller, guessers);
+  await openEmojis(teller);
   const search = teller.getByRole('searchbox', { name: 'Search emojis' });
+  await teller.locator('.picker').evaluate((el) => Promise.all(el.getAnimations().map((slide) => slide.finished)));
   const before = await search.boundingBox();
 
   await guess(guessers[0], 'nonsense');
@@ -81,8 +86,8 @@ test('the teller sees the guesses next to the picker', async ({ newPlayer }) => 
   await expect(line).toBeInViewport({ ratio: 0.95 });
   expect(await search.boundingBox()).toEqual(before);
   await search.focus();
+  await teller.setViewportSize({ width: 390, height: withTheKeyboardOpen });
   await expect(line).toBeInViewport({ ratio: 0.95 });
-  expect((await line.boundingBox())!.y).toBeLessThan(664 / 2);
   await expect(teller.getByRole('group', { name: 'Emojis' }).getByRole('button').first()).toBeInViewport({ ratio: 0.95 });
 });
 

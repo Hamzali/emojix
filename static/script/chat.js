@@ -8,6 +8,60 @@
     if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) target.remove();
   });
 
+  const NEAR_THE_END = 40;
+  let followsAlong = true;
+  let lastTop = 0;
+  let unread = 0;
+  const list = () => document.getElementById("messages");
+  const isAtTheEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_THE_END;
+
+  function showUnread() {
+    const button = document.querySelector(".unread");
+    if (!button) return;
+    button.hidden = unread === 0;
+    button.textContent = `${unread} new`;
+  }
+
+  function goToTheEnd() {
+    const box = list();
+    if (box) box.scrollTop = box.scrollHeight;
+    followsAlong = true;
+    unread = 0;
+    showUnread();
+  }
+
+  document.addEventListener(
+    "scroll",
+    ({ target }) => {
+      if (target.id !== "messages") return;
+      const wentUp = target.scrollTop < lastTop;
+      lastTop = target.scrollTop;
+      if (isAtTheEnd(target)) followsAlong = true;
+      else if (wentUp) followsAlong = false;
+      if (followsAlong) unread = 0;
+      showUnread();
+    },
+    true,
+  );
+  document.addEventListener("click", ({ target }) => {
+    if (target.closest(".unread")) goToTheEnd();
+  });
+
+  const whenResized = new ResizeObserver(() => followsAlong && goToTheEnd());
+  document.addEventListener("htmx:load", ({ target }) => {
+    if (!target.isConnected) return;
+    if (target.matches?.(".msg")) {
+      target.classList.add("is-new");
+      if (followsAlong || target.matches(".is-me")) return goToTheEnd();
+      unread++;
+      showUnread();
+    } else if (list() && target.contains(list())) {
+      whenResized.disconnect();
+      whenResized.observe(list());
+      goToTheEnd();
+    }
+  });
+
   document.addEventListener("htmx:beforeRequest", (event) => {
     if (!isSayForm(event)) hideNote(event.target);
   });
@@ -21,7 +75,7 @@
   );
   document.addEventListener("notaguess", ({ target }) => {
     const { words } = target.dataset;
-    showNote(target, `Posted as chat. The answer has ${words} word${words === "1" ? "" : "s"}.`, 4000, "is-info");
+    showNote(target, `Posted as chat. The answer has ${words} word${words === "1" ? "" : "s"}.`, 4000);
   });
 
   function turnGuessedIn(form, text) {
@@ -116,7 +170,7 @@
       const accepted = xhr.status >= 200 && xhr.status < 300;
       const shownOnTheOldBoard = !event.target.isConnected;
       if (!accepted) giveBack(line);
-      else if (shownOnTheOldBoard) htmx.swap("#messages", xhr.responseText, { swapStyle: "afterbegin" });
+      else if (shownOnTheOldBoard) htmx.swap("#messages", xhr.responseText, { swapStyle: "beforeend" });
       sendNext();
     });
   });

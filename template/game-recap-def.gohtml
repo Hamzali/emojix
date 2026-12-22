@@ -1,26 +1,27 @@
-{{ define "who" }}<span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>&nbsp;<bdi>{{ .Nickname }}</bdi>{{ end }}
+{{ define "who" }}<span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span> <bdi>{{ .Nickname }}</bdi>{{ end }}
 
 {{ define "recap" }}
   <div id="recap" class="recap" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select="#recap" hx-swap="outerHTML"{{ with .Recap.TurnID }} data-story="{{ . }}"{{ end }}>
     {{ with .Recap }}{{ if .Word }}
       <div class="recap-story">
       <p class="recap-label">The word was</p>
-      <h1 class="recap-word">{{ .Word }}</h1>
-      {{ if .Hints }}
-        <ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ emoji . }}</li>{{ end }}</ol>
-      {{ end }}
+      <h1 class="recap-word" data-lettering>{{ .Word }}</h1>
+      <div class="recap-scene">
+        {{ if .Hints }}<ol class="hint-list" aria-label="Emojis">{{ range .Hints }}<li>{{ emoji . }}</li>{{ end }}</ol>{{ end }}
+        <svg class="scene" data-scene="recap" viewBox="0 0 420 178" aria-hidden="true"></svg>
+      </div>
       {{ template "reactions" }}
       </div>
       {{ if and .Teller.ID (not $.EndReason) }}
         <p class="recap-teller">told by {{ template "who" .Teller }}{{ if .TellerPoints }}, <span class="nowrap">+5 for each right guess</span>{{ end }}</p>
       {{ end }}
       {{ if not (or .Solvers $.EndReason) }}
-        <p class="recap-nobody">Nobody got it. That was a tough one! {{ emoji "🤔" }}</p>
+        <p class="recap-nobody">Nobody got it. That was a tough one!</p>
       {{ end }}
       <ol class="recap-players{{ if gt (len $.Leaderboard) 6 }} is-long{{ end }}" aria-label="Points">
         {{ range $.RecapRows }}
-          <li class="recap-player{{ if .Me }} is-me{{ end }}">
-            <span class="recap-name">{{ if .Leader }}<span role="img" aria-label="Leads">{{ emoji "👑" }}</span>&nbsp;{{ end }}{{ template "who" . }}</span>
+          <li class="recap-player{{ if .Me }} is-me{{ end }}" data-mood="{{ if .Solved }}solved{{ else if .PointsForTelling }}told{{ else }}missed{{ end }}">
+            <span class="recap-name">{{ if .Leader }}<span role="img" aria-label="Leads">{{ emoji "👑" }}</span> {{ end }}{{ template "who" . }}</span>
             <span class="turn-points">{{ with .Solved }}+{{ .Points }}{{ with .Extra }} <span class="recap-first">first +{{ . }}</span>{{ end }}{{ else }}{{ with .PointsForTelling }}+{{ . }}{{ end }}{{ end }}</span>
             <strong class="recap-total">{{ .Score }}</strong>
           </li>
@@ -29,6 +30,7 @@
     {{ else if and $.TellerNickname (not $.EndReason) }}
       <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
     {{ end }}{{ end }}
+    {{ if not .Recap.Word }}<svg class="scene" data-scene="lonely" viewBox="0 0 260 220" aria-hidden="true" style="max-width: 15rem"></svg>{{ end }}
     {{ if .RecapStays }}
     {{ else if .NextIsMe }}
       <p class="next-up is-me">You're next!</p>
@@ -58,7 +60,7 @@
         <li class="award">
           <span class="award-icon" aria-hidden="true">{{ emoji .Icon }}</span>
           <span class="award-title">{{ .Title }}</span>
-          <strong class="award-winners">{{ range $i, $p := .Winners }}{{ if $i }} &amp; {{ end }}{{ template "who" $p }}{{ end }}</strong>
+          <strong>{{ range $i, $p := .Winners }}{{ if $i }} &amp; {{ end }}{{ template "who" $p }}{{ end }}</strong>
           <span class="award-detail">{{ .Detail }}{{ with .Hints }} {{ range . }}{{ emoji . }}{{ end }}{{ end }}</span>
         </li>
       {{ end }}
@@ -78,4 +80,6 @@
   {{ end }}
 {{ end }}
 
-{{ define "mute" }}<button type="button" class="btn btn-ghost mute" data-mute aria-pressed="true" aria-label="Sounds" title="Sounds"><span class="mute-on">{{ emoji "🎵" }}</span><span class="mute-off">{{ emoji "🚫" }}</span></button>{{ end }}
+{{ define "mute" }}<button type="button" class="btn btn-ghost mute" data-mute aria-pressed="true" aria-label="Sounds">Sound <span class="mute-on">on</span><span class="mute-off">off</span></button>{{ end }}
+
+{{ define "calm" }}<button type="button" class="btn btn-ghost" data-calm aria-pressed="true" aria-label="Motion">Motion <span class="calm-off">on</span><span class="calm-on">off</span></button>{{ end }}
