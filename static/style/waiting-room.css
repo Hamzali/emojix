@@ -1,42 +1,96 @@
-.waiting-room {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2) var(--space-4);
-  width: 100%;
+html:has(.is-waiting) {
+  --page: var(--yolk);
 }
 
-.invite,
-.gather,
-#gathered {
+@media (width < 64rem) {
+  .is-waiting .rail {
+    position: absolute;
+  }
+}
+
+.is-waiting .stage {
+  padding: 0;
+  gap: 0;
+}
+
+.waiting-room {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
-}
-
-.invite {
-  flex: 0 1 16rem;
-  max-width: 100%;
+  gap: 0.7rem;
+  padding-bottom: var(--space-2);
 }
 
 .gather {
-  flex: 1 1 15rem;
-  max-width: 26rem;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: center;
+}
+
+.joined {
+  font-size: 1.1rem;
+  font-weight: 700;
 }
 
 #gathered {
-  width: 100%;
+  display: contents;
+}
+
+.gather-title {
+  order: -1;
+  margin-top: 0.2rem;
+}
+
+.gathering {
+  order: -1;
+  align-self: stretch;
+  background: radial-gradient(ellipse 70% 60% at 50% 100%, #a9deff 99%, transparent) var(--sky);
+}
+
+.gathering {
+  padding-top: 1.6rem;
+}
+
+.gathering .scene {
+  max-width: 44rem;
+  margin-inline: auto;
+  pointer-events: auto;
+}
+
+.seat-name {
+  font-size: 19px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.seat-name.is-me {
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#start-game {
+  min-width: 15rem;
+}
+
+.invite {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  padding-inline: var(--space-2);
+  text-align: center;
+  font-weight: 600;
 }
 
 .qr {
-  display: block;
-  width: min(100%, 13rem);
+  width: min(44vw, 26dvh, 11rem);
   height: auto;
-  border: 3px solid var(--stroke-black);
-  border-radius: var(--radius-sm);
+  border-radius: 1rem;
 }
 
 .invite-link {
@@ -44,119 +98,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8rem;
-}
-
-.invite-link:hover {
-  color: var(--ui-blue);
-}
-
-.joined {
-  margin: 0;
-  font-family: "Fredoka", system-ui, sans-serif;
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--ui-green);
-}
-
-.gather-title {
-  margin: 0;
-  font-size: 1.4rem;
-  line-height: 1.2;
-  text-transform: none;
-}
-
-.gather-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.35rem;
-  max-width: 100%;
-}
-
-.gather-player {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.25rem 0.55rem;
-  border: 2px solid var(--stroke-black);
-  border-radius: 999px;
-  background: var(--bg-window);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.gather-player.is-me {
-  background: color-mix(in srgb, var(--ui-orange) 22%, var(--bg-window));
-}
-
-.gather-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#gathered form {
-  margin: 0;
-}
-
-#start-game {
-  min-width: 11rem;
-  min-height: 2.6rem;
-  font-size: 1.1rem;
-}
-
-#start-note {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
 .how-to {
-  margin: 0;
-  padding: 0.6rem 0 0 1.1rem;
-  border-top: 2px solid color-mix(in srgb, var(--stroke-black) 18%, transparent);
-  font-size: 0.85rem;
-  line-height: 1.4;
+  max-width: 34rem;
+  padding: 0.9rem 1rem 0.9rem 2.2rem;
+  margin-inline: var(--space-2);
+  border-radius: var(--round);
+  background: #ffffffb3;
+  text-align: start;
 }
 
-@media screen and (width < 40rem) {
+.how-to li + li {
+  margin-top: 0.2rem;
+}
+
+@media (width >= 64rem) {
   .waiting-room {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    gap: var(--space-2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    align-items: start;
+    gap: var(--space-3);
   }
 
-  .invite,
-  .gather {
-    flex: none;
-    width: 100%;
+  .invite {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    padding: var(--space-2) 0;
+  }
+
+  .gathering {
+    border-radius: 2rem;
   }
 
   .qr {
-    width: min(62vw, 12rem);
-  }
-}
-
-@media screen and (width >= 64rem) {
-  .root.is-waiting {
-    grid-template-columns: minmax(0, 52rem);
-    grid-template-rows: auto 1fr;
-    justify-content: center;
-  }
-
-  .is-waiting .board {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .is-waiting .stage {
-    flex: 1;
-    max-height: none;
+    width: 14rem;
   }
 }

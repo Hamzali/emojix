@@ -1,83 +1,99 @@
-.root {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  grid-template-columns: minmax(0, 1fr);
+html:has(.home) {
+  --page: var(--pink);
 }
 
-.header {
+.home {
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  padding: var(--space-3) var(--space-2) var(--space-2);
-  text-align: center;
+  overflow-x: clip;
 }
 
-.brand-marks {
-  margin: 0;
-  font-size: 1.5rem;
-  letter-spacing: 0.35rem;
-  line-height: 1;
+.header {
+  width: min(100%, 26rem);
+  padding: clamp(0.8rem, 3.5vh, 2.4rem) 1.8rem 0;
+  text-align: center;
 }
 
 .brand-title {
   margin: 0;
-  font-size: clamp(2.75rem, 10vw, 4rem);
-  text-shadow: 3px 3px 0 color-mix(in srgb, var(--color-shadow) 28%, transparent);
+}
+
+.logo {
+  width: 100%;
+  height: auto;
 }
 
 .tagline {
-  margin: 0;
-  max-width: 22ch;
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--stroke-black);
-  line-height: 1.3;
+  margin-top: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.show {
+  flex: 1 0 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 11rem;
+  margin-top: 0.6rem;
+  background: linear-gradient(var(--sky), var(--sky)) bottom / 100% calc(100% - 2.5rem) no-repeat;
+}
+
+.show .scene {
+  width: min(100%, 40rem);
 }
 
 .content {
+  align-self: stretch;
   display: flex;
-  align-items: flex-start;
   justify-content: center;
-  padding: 0 var(--space-2) var(--space-3);
+  padding: 0 var(--space-2) var(--space-2);
+  background: linear-gradient(var(--sky) 4rem, transparent 4rem);
 }
 
 .lobby {
-  width: min(100%, 24rem);
+  width: min(100%, 26rem);
 }
 
 .lobby .bar {
-  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  line-height: 1.15;
+}
+
+.lobby .bar .avatar {
+  font-size: 1.9rem;
+}
+
+.lobby .bar em {
+  display: block;
+  font-style: normal;
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
 .lobby .window-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  display: grid;
+  gap: 0.7rem;
 }
 
 .lobby-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  display: grid;
+  gap: 0.7rem;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.field select,
-.field input {
+.lobby-form .btn-primary {
   width: 100%;
 }
 
-.field select {
-  cursor: pointer;
+.field {
+  display: grid;
+  gap: 0.3rem;
 }
 
 .field[hidden] {
@@ -85,105 +101,69 @@
 }
 
 .field textarea {
-  width: 100%;
   resize: vertical;
 }
 
 .field-help {
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
 }
 
 .field-error {
-  font-size: 0.85rem;
-  font-weight: 800;
-  line-height: 1.3;
-  color: var(--text-error);
+  font-weight: 700;
+  color: var(--wrong);
 }
 
-.game-options summary {
+.lobby details > summary {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--space-1);
-  padding: 0.35rem 0;
-  font-size: 0.85rem;
+  min-height: 2.7rem;
+  padding: 0.3rem 1rem;
+  border-radius: 1rem;
+  background: #f1eeec;
   font-weight: 700;
+  list-style: none;
   cursor: pointer;
 }
 
-.game-options summary:focus-visible {
-  outline: 3px solid var(--stroke-black);
-  outline-offset: 3px;
+.lobby details > summary::-webkit-details-marker {
+  display: none;
 }
 
-.game-options-change {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+.lobby details[open] > :last-child {
+  margin-top: 0.7rem;
 }
 
 .game-options .field {
-  margin-top: 0.5rem;
+  margin-top: 0.7rem;
 }
 
-.btn-primary {
-  width: 100%;
-}
-
-.btn-primary {
-  background-color: var(--ui-orange);
+.game-options-change {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .footer {
+  align-self: stretch;
+  padding: 0 var(--space-2) var(--space-2);
   text-align: center;
-  padding: var(--space-2);
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--stroke-black);
+  font-size: 0.85rem;
 }
 
-.footer a {
-  color: inherit;
-  text-decoration-thickness: 0.12em;
-}
-
-.footer a:hover {
-  color: var(--bg-surface);
-}
-
-@media screen and (height < 45rem) {
-  .brand-marks {
-    display: none;
+@media (height < 44rem) {
+  .show {
+    min-height: 8.5rem;
   }
 
-  .lobby .window-content {
-    gap: 0.75rem;
-  }
-}
-
-@media screen and (width >= 48rem) {
   .header {
-    padding-top: var(--space-4);
-    gap: 0.5rem;
-  }
-
-  .brand-marks {
-    font-size: 1.75rem;
+    padding-inline: 3.6rem;
   }
 
   .tagline {
-    max-width: none;
     font-size: 1rem;
-  }
-
-  .content {
-    align-items: center;
-    padding-bottom: var(--space-4);
-  }
-
-  .lobby .window-content {
-    padding: var(--space-3);
-    gap: var(--space-3);
   }
 }

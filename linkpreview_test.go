@@ -47,7 +47,7 @@ func TestOpeningAGameLink_SeatsPeopleButNotPreviewFetchers(t *testing.T) {
 	} {
 		for _, path := range []string{game, game + "/join", "/"} {
 			page, cookies, newPlayers := open(path, agent)
-			wantOnPage(t, path+" for "+agent, page, `<meta property="og:title"`, `<meta property="og:description"`)
+			wantOnPage(t, path+" for "+agent, page, `<meta property="og:title"`, `<meta property="og:description"`, `content="`+w.ts.URL+`/static/asset/og.png"`)
 			if cookies != 0 || newPlayers != 0 {
 				t.Errorf("%s for %s: %d cookies, %d new rows, want none", path, agent, cookies, newPlayers)
 			}

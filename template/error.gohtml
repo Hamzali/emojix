@@ -1,5 +1,6 @@
 {{ define "base" }}
   <div class="page-center">
+    <svg class="scene" data-scene="lost" viewBox="0 0 260 220" aria-hidden="true"></svg>
     {{ if .Message }}
       <h1>{{ .Message }}</h1>
     {{ else }}
@@ -7,9 +8,9 @@
       <p class="muted">We hit an unexpected error. Head home and try again.</p>
     {{ end }}
     {{ if .TryAgain }}
-      <a class="btn" href="{{ .TryAgain }}">Try again</a>
+      <a class="btn btn-primary" href="{{ .TryAgain }}">Try again</a>
     {{ else }}
-      <a class="btn" href="/">Back home</a>
+      <a class="btn btn-primary" href="/">Back home</a>
     {{ end }}
   </div>
 {{ end }}

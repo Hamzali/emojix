@@ -8,6 +8,55 @@
     if (id && document.querySelectorAll(`.msg[data-id="${id}"]`).length > 1) target.remove();
   });
 
+  const NEAR_THE_END = 40;
+  let followsAlong = true;
+  let unread = 0;
+  const list = () => document.getElementById("messages");
+  const isAtTheEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_THE_END;
+
+  function showUnread() {
+    const button = document.querySelector(".unread");
+    if (!button) return;
+    button.hidden = unread === 0;
+    button.textContent = `${unread} new`;
+  }
+
+  function goToTheEnd() {
+    const box = list();
+    if (box) box.scrollTop = box.scrollHeight;
+    followsAlong = true;
+    unread = 0;
+    showUnread();
+  }
+
+  document.addEventListener(
+    "scroll",
+    ({ target }) => {
+      if (target.id !== "messages") return;
+      followsAlong = isAtTheEnd(target);
+      if (followsAlong) unread = 0;
+      showUnread();
+    },
+    true,
+  );
+  document.addEventListener("click", ({ target }) => {
+    if (target.closest(".unread")) goToTheEnd();
+  });
+
+  const whenResized = new ResizeObserver(() => followsAlong && goToTheEnd());
+  document.addEventListener("htmx:load", ({ target }) => {
+    if (target.matches?.(".msg")) {
+      target.classList.add("is-new");
+      if (followsAlong || target.matches(".is-me")) return goToTheEnd();
+      unread++;
+      showUnread();
+    } else if (list() && target.contains(list())) {
+      whenResized.disconnect();
+      whenResized.observe(list());
+      goToTheEnd();
+    }
+  });
+
   document.addEventListener("htmx:beforeRequest", (event) => {
     if (!isSayForm(event)) hideNote(event.target);
   });
@@ -116,7 +165,7 @@
       const accepted = xhr.status >= 200 && xhr.status < 300;
       const shownOnTheOldBoard = !event.target.isConnected;
       if (!accepted) giveBack(line);
-      else if (shownOnTheOldBoard) htmx.swap("#messages", xhr.responseText, { swapStyle: "afterbegin" });
+      else if (shownOnTheOldBoard) htmx.swap("#messages", xhr.responseText, { swapStyle: "beforeend" });
       sendNext();
     });
   });

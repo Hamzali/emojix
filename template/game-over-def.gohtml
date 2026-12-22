@@ -1,6 +1,7 @@
 {{ define "game-over" }}
   <div id="final" hx-get="/game/{{ .GameID }}" hx-trigger="sse:profile" hx-select="#final" hx-swap="outerHTML">
-    <h1 class="final-title">{{ range $i, $w := .Headline.Winners }}{{ if $i }} and {{ end }}{{ template "who" $w }}{{ end }}{{ .Headline.Says }}</h1>
+    <div class="winners"><svg class="scene" data-scene="final" viewBox="0 0 600 400" aria-hidden="true"></svg></div>
+    <h1 class="final-title">{{ range $i, $w := .Headline.Winners }}{{ if $i }} and {{ end }}<bdi>{{ $w.Nickname }}</bdi>{{ end }}{{ .Headline.Says }}</h1>
     <div class="final-actions">
       {{ if .NextGameID }}
         <a class="btn btn-primary" href="/game/{{ .NextGameID }}">Join the new game</a>
@@ -19,6 +20,7 @@
           Edit me
         </button>
         {{ template "mute" }}
+        {{ template "calm" }}
       {{ end }}
       <a class="btn btn-ghost" href="/">Home</a>
     </div>

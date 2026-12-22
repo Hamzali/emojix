@@ -1,6 +1,13 @@
 {{ define "waiting-room" }}
   <div class="waiting-room">
-    {{ if .Joined }}{{ template "gather" . }}{{ template "invite" . }}{{ else }}{{ template "invite" . }}{{ template "gather" . }}{{ end }}
+    {{ template "gather" . }}
+    {{ template "invite" . }}
+    <ul class="how-to">
+      <li>One player gets a secret word and tells it with emojis only.</li>
+      <li>Everyone else types guesses. The faster, the more points, and 3 extra for the first.</li>
+      <li>The teller earns points for everyone who gets it.</li>
+      <li>Everyone tells {{ .Rounds }} word{{ if ne .Rounds 1 }}s{{ end }}, then the game ends.</li>
+    </ul>
   </div>
 {{ end }}
 
@@ -11,7 +18,7 @@
           <p class="pick-prompt">Others can scan this to join</p>
           <svg class="qr" viewBox="0 0 {{ .Size }} {{ .Size }}" role="img" aria-label="QR code that opens this game" shape-rendering="crispEdges">
             <rect width="100%" height="100%" fill="#fff" />
-            <path fill="#000" d="{{ .SVGPath }}" />
+            <path fill="#14110f" d="{{ .SVGPath }}" />
           </svg>
         {{ end }}{{ end }}
         <a class="invite-link" href="{{ .Invite.URL }}">{{ .Invite.URL }}</a>
@@ -26,6 +33,7 @@
 
 {{ define "gather" }}
     <section class="gather">
+      <div class="gathering"><svg class="scene" data-scene="lobby" viewBox="0 90 600 280" aria-hidden="true"></svg></div>
       {{ if .Joined }}<p class="joined">You're in!</p>{{ end }}
       <div
         id="gathered"
@@ -41,7 +49,7 @@
         <p class="pick-wait" id="start-note">
           {{ if .CanStart }}Everyone here? Any of you can start.{{ else }}You need at least one more player to start.{{ end }}
         </p>
-        <ul class="gather-list">
+        <ul class="gather-list sr-only">
           {{ range .Leaderboard }}
             <li class="gather-player{{ if .Me }} is-me{{ end }}">
               <span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>
@@ -50,12 +58,5 @@
           {{ end }}
         </ul>
       </div>
-
-      <ul class="how-to">
-        <li>One player gets a secret word and tells it with emojis only.</li>
-        <li>Everyone else types guesses. The faster, the more points, and 3 extra for the first.</li>
-        <li>The teller earns points for everyone who gets it.</li>
-        <li>Everyone tells {{ .Rounds }} word{{ if ne .Rounds 1 }}s{{ end }}, then the game ends.</li>
-      </ul>
     </section>
 {{ end }}

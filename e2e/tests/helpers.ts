@@ -105,6 +105,15 @@ export async function stayOnThisScreen(page: Page): Promise<void> {
   await page.locator('.root > .redraw').evaluate((el) => el.remove());
 }
 
+export async function stayOnTheRecap(pages: Page[]): Promise<void> {
+  await Promise.all(
+    pages.map(async (page) => {
+      await expect(page.locator('.is-between')).toBeVisible();
+      await stayOnThisScreen(page);
+    }),
+  );
+}
+
 export async function guess(page: Page, text: string): Promise<void> {
   await guessInput(page).fill(text);
   await page.getByRole('button', { name: 'Guess' }).click();
@@ -115,14 +124,26 @@ export async function say(page: Page, text: string): Promise<void> {
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 
+export async function openEmojis(teller: Page): Promise<void> {
+  const add = teller.getByRole('button', { name: 'Add an emoji' });
+  if (await add.isVisible()) await add.click();
+}
+
 export async function sendHint(teller: Page, name: string): Promise<void> {
+  await openEmojis(teller);
   await teller.getByRole('searchbox', { name: 'Search emojis' }).fill(name);
   await teller.getByRole('group', { name: 'Emojis' }).getByRole('button', { name, exact: true }).click();
 }
 
 export const hints = (page: Page): Locator => page.getByRole('status', { name: 'Emoji hints' }).getByRole('listitem');
 
+export async function openMenu(page: Page): Promise<void> {
+  const menu = page.getByRole('button', { name: 'Menu' });
+  if (await menu.isVisible()) await menu.click();
+}
+
 export async function rename(page: Page, name: string): Promise<void> {
+  await openMenu(page);
   await page.getByRole('button', { name: 'Edit me' }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Nickname').fill(name);
@@ -132,9 +153,9 @@ export async function rename(page: Page, name: string): Promise<void> {
 }
 
 export async function shownWord(page: Page): Promise<string> {
-  const letters = await page
-    .getByLabel('Word', { exact: true })
-    .locator('.letter')
+  const word = page.getByLabel('Word', { exact: true });
+  const letters = await word
+    .locator('.letter, .sr-only')
     .evaluateAll((els) => els.map((e) => (e.classList.contains('is-space') ? ' ' : e.textContent)));
   return letters.join('');
 }

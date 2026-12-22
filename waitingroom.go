@@ -28,17 +28,21 @@ func newInvite(r *http.Request, gameID string) Invite {
 	if onlyThisComputer(r.Host) {
 		return Invite{}
 	}
-	scheme := "http"
-	playersProto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
-	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(playersProto), "https") {
-		scheme = "https"
-	}
-	link := scheme + "://" + r.Host + gameURL(gameID)
+	link := siteOrigin(r) + gameURL(gameID)
 	code, err := newQRCode(link)
 	if err != nil {
 		log.Printf("no QR code: %v", err)
 	}
 	return Invite{URL: link, QR: code}
+}
+
+func siteOrigin(r *http.Request) string {
+	scheme := "http"
+	playersProto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(playersProto), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }
 
 func onlyThisComputer(host string) bool {

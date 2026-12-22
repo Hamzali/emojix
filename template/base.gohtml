@@ -4,7 +4,7 @@
     <title>{{ block "title" . }}Emojix{{ end }}</title>
 
     <meta charset="utf-8" />
-    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" name="viewport" />
 
     <meta name="author" content="Hamza A. Tas" />
     <meta
@@ -29,14 +29,18 @@
       sizes="16x16"
       href="/static/asset/favicon/favicon-16x16.png"
     />
+    <meta name="theme-color" content="#8fd3ff" />
     <link rel="manifest" href="/static/site.webmanifest" />
 
+    <script src="/static/script/motion.js"></script>
     <script src="/static/script/htmx-2.0.8.min.js"></script>
     <script src="/static/script/htmx-ext-sse-2.2.4.min.js"></script>
 
     <link rel="stylesheet" href="/static/style/fonts.css" />
     <link rel="stylesheet" href="/static/style/reset.css" />
     <link rel="stylesheet" href="/static/style/base.css" />
+    <script type="module" src="/static/script/lettering.js"></script>
+    <script type="module" src="/static/script/mascot/scenes.js"></script>
     {{ block "styles" . }}{{ end }}
   </head>
   <body hx-ext="sse">

@@ -4,12 +4,13 @@
 {{ end }}
 
 {{ define "base" }}
-  <div class="root">
+  <div class="home">
     <header class="header">
-      <p class="brand-marks" aria-hidden="true">🎭 🎯 💬</p>
-      <h1 class="brand-title">Emojix</h1>
+      <h1 class="brand-title"><img class="logo" src="/static/asset/logo.svg" width="560" height="196" alt="Emojix" /></h1>
       <p class="tagline">Pick a word. Tell it with emojis. Guess together.</p>
     </header>
+
+    <div class="show"><svg class="scene" data-scene="home" data-sprite="{{ spriteURL }}" viewBox="0 0 640 300" aria-hidden="true"></svg></div>
 
     <main class="content">
       <div class="window lobby">
@@ -20,7 +21,7 @@
           hx-select=".bar"
           hx-swap="outerHTML"
         >
-          Welcome, <span class="avatar" data-mascot="{{ .Profile.Avatar }}" aria-hidden="true">{{ avatar .Profile.Avatar }}</span> <em><bdi>{{ .Profile.Nickname }}</bdi></em>
+          <span class="avatar" data-mascot="{{ .Profile.Avatar }}" aria-hidden="true">{{ avatar .Profile.Avatar }}</span> <span>Welcome, <em><bdi>{{ .Profile.Nickname }}</bdi></em></span>
         </div>
 
         <div class="window-content">

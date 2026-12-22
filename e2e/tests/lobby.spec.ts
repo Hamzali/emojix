@@ -6,6 +6,7 @@ import {
   hostGame,
   joinByLink,
   openGameOptions,
+  openMenu,
   pickWord,
   smallPhone,
   startButton,
@@ -73,7 +74,8 @@ test('a family plays with its own words, after fixing the list', async ({ newPla
   await joinByLink(friend, host.url());
   await startButton(host).click();
   const { teller, guessers } = await findTeller([host, friend]);
-  expect(words).toEqual(expect.arrayContaining(await wordOptions(teller).allInnerTexts()));
+  const offered = (await wordOptions(teller).allInnerTexts()).map((text) => text.trim());
+  expect(words).toEqual(expect.arrayContaining(offered));
   const word = await pickWord(teller, guessers);
   await guess(guessers[0], word.toLowerCase());
   await expect(guessers[0].getByRole('heading', { name: word, exact: true })).toBeVisible();
@@ -111,6 +113,7 @@ test('everybody is another mascot, chosen by keyboard', async ({ newPlayer }) =>
   const [hosts, friends] = [await mascotOf(0), await mascotOf(1)];
   expect(friends).not.toBe(hosts);
 
+  await openMenu(friend);
   await friend.getByRole('button', { name: 'Edit me' }).click();
   const editor = friend.getByRole('dialog');
   const mascots = editor.getByRole('radio');
@@ -129,7 +132,7 @@ test('everybody is another mascot, chosen by keyboard', async ({ newPlayer }) =>
   const chosen = await editor.locator('input[name="avatar"]:checked').getAttribute('value');
   await friend.keyboard.press('Enter');
   await expect(editor).toBeHidden();
-  await expect(gathered(host).locator(`.avatar[data-mascot="${chosen}"]`)).toBeVisible();
+  await expect(gathered(host).locator(`.avatar[data-mascot="${chosen}"]`)).toHaveCount(1);
 });
 
 test('who loses a mascot promised during the turn is told, with the new name kept', async ({ newPlayer }) => {
@@ -140,6 +143,7 @@ test('who loses a mascot promised during the turn is told, with the new name kep
   const taken = await guesser.locator('.player .avatar').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.mascot));
   const own = await guesser.locator('.player.is-me .avatar').getAttribute('data-mascot');
   const wanted = ['jole', 'limon', 'boncuk'].find((id) => !taken.includes(id))!;
+  await openMenu(guesser);
   await guesser.getByRole('button', { name: 'Edit me' }).click();
   const editor = guesser.getByRole('dialog');
   await editor.locator(`input[value="${wanted}"]`).focus();

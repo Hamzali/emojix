@@ -3,13 +3,8 @@
     {{ if .IsSystem }}
       {{ .Content }}
     {{ else }}
-      <span class="msg-name"><span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span> <bdi>{{ .Nickname }}</bdi></span>
-      {{ if .IsClose }}<em class="msg-close">so close</em>{{ end }}
-      {{ if .Me }}
-        <strong>{{ .Content }}</strong>
-      {{ else }}
-        <span>{{ .Content }}</span>
-      {{ end }}
+      <span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>
+      <span class="msg-bubble"><bdi class="msg-name">{{ .Nickname }}</bdi> {{ .Content }}{{ if .IsClose }} <em class="msg-close">so close</em>{{ end }}</span>
     {{ end }}
   </p>
 {{ end }}

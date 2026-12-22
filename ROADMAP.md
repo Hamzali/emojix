@@ -3,7 +3,6 @@
 ## Next
 
 - Play with the family on real phones, then let `emojix stats` decide what comes next
-- Something to look at during the very first pick
 - More rows of emojis for a teller on a small laptop
 - Keep the reason for a refused line until it is edited
 - Installable as an app

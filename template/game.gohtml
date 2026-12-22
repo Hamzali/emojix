@@ -1,15 +1,15 @@
-{{ define "title" }}{{ if .MyPick }}👉 Your turn! · {{ end }}Emojix{{ end }}
+{{ define "title" }}{{ if .MyPick }}Your turn! · {{ end }}Emojix{{ end }}
 
 {{ define "styles" }}
   <link rel="stylesheet" href="/static/style/game.css" />
   <script src="/static/script/game.js"></script>
+  <script defer src="/static/script/keyboard.js"></script>
   <script defer src="/static/script/chat.js"></script>
   <script defer src="/static/script/emoji-picker.js"></script>
   <link rel="stylesheet" href="/static/style/feel.css" />
   <script defer src="/static/script/feel.js"></script>
   <link rel="stylesheet" href="/static/style/profile.css" />
   <link rel="stylesheet" href="/static/style/waiting-room.css" />
-  <link rel="stylesheet" href="/static/style/idle-teller.css" />
   <script defer src="/static/script/idle-teller.js"></script>
   <script defer src="/static/script/phone-sleep.js"></script>
 {{ end }}
@@ -19,34 +19,36 @@
   {{ $playing := and .TurnID (not .AwaitingPick) (not .TurnEnded) }}
   {{ $guessing := and $playing (not .IsTeller) (not .Solved) }}
 
-  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if or .TurnEnded .RecapStays }} is-between{{ end }}"
+  <div class="root{{ if .Finished }} is-over{{ end }}{{ if $telling }} is-telling{{ end }}{{ if $playing }} is-playing{{ end }}{{ if .WaitingRoom }} is-waiting{{ end }}{{ if .MyPick }} is-my-turn{{ end }}{{ if or .TurnEnded .RecapStays }} is-between{{ end }}"
     {{ with .Moment }}data-moment="{{ . }}" data-moment-id="{{ $.MomentID }}"{{ end }}
     {{ if or $guessing .MyPick }}data-hurry{{ end }} data-turn="{{ .TurnID }}"{{ if not .Finished }} data-now="{{ .Now.UnixMilli }}"{{ if .TurnID }} data-playing{{ end }}{{ end }}
     {{ if not .Spectator }}sse-connect="/game/{{ .GameID }}/sse?v={{ .Version }}&n={{ .NamesVersion }}&h={{ .HintsVersion }}&after={{ .LastMessageID }}"{{ end }}>
+    {{ if and .TurnID (not .TurnEnded) (not .RecapStays) }}
+      <svg class="water" aria-hidden="true" {{ if not .MyPick }} data-mascot="{{ .TellerAvatar }}"{{ end }}{{ if .AwaitingPick }} data-close-up{{ end }} data-start="{{ .TurnStartedAt.UnixMilli }}" data-duration="{{ .TurnDuration.Milliseconds }}"></svg>
+    {{ end }}
     {{ if not .Finished }}
     <aside class="rail">
-      <div class="actions">
-        <a class="btn btn-ghost" href="/">Home</a>
+      <button type="button" class="menu-button" popovertarget="menu" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+      </button>
+      <div id="menu" class="menu" popover>
+        <a class="btn" href="/">Home</a>
+        <button type="button" class="btn btn-copy" data-copy-path="/game/{{ .GameID }}">Copy link</button>
         <button
           type="button"
-          class="btn btn-copy"
-          data-copy-path="/game/{{ .GameID }}"
-        >
-          Copy link
-        </button>
-        <button
-          type="button"
-          class="btn btn-ghost"
+          class="btn"
           aria-haspopup="dialog"
           onclick="document.getElementById('profile-dialog').showModal()"
         >
           Edit me
         </button>
         {{ template "mute" }}
+        {{ template "calm" }}
       </div>
       {{ if not .WaitingRoom }}
       <section
         class="players"
+        aria-label="Players"
         hx-get="/game/{{ .GameID }}/leaderboard"
         hx-trigger="sse:left,sse:join,sse:guessed,sse:profile"
       >
@@ -58,15 +60,23 @@
 
     <div class="board">
       <section class="stage">
-        {{ if and .Round (not .Finished) }}
-          <p class="round-progress">Round {{ .Round }} of {{ .Rounds }}</p>
+        {{ if and .Round (not .Finished) (not .TurnEnded) (not .RecapStays) }}
+        <div class="stage-top">
+          {{ if $telling }}
+            <div class="secret" role="group" aria-label="Word"><h1 data-lettering>{{ .Word }}</h1></div>
+          {{ else }}
+            <p class="round-progress">Round {{ .Round }} of {{ .Rounds }}</p>
+          {{ end }}
+          {{ if .TurnID }}{{ template "turn-timer" . }}{{ end }}
+        </div>
         {{ end }}
         {{ if .Finished }}
           {{ template "game-over" . }}
         {{ else if .WaitingRoom }}
           {{ template "waiting-room" . }}
         {{ else if .WaitingForPlayers }}
-          <p class="pick-wait">Waiting for players…</p>
+          <svg class="scene" data-scene="lonely" viewBox="0 0 260 220" aria-hidden="true" style="max-width: 15rem"></svg>
+          <h1>Waiting for players…</h1>
           <p class="pick-wait">
             {{ if not .LeftPlayers }}
               Share the link so a friend can join
@@ -85,7 +95,6 @@
           {{ template "reaction-bar" . }}
         {{ else if .AwaitingPick }}
           {{ if .MyPick }}<h1 class="my-turn">Your turn!</h1>{{ end }}
-          {{ template "turn-timer" . }}
           {{ if .IsTeller }}
             <p class="pick-prompt">Pick a word to tell</p>
             <div class="word-options">
@@ -100,7 +109,7 @@
                 >
                   <input type="hidden" name="word-id" value="{{ .ID }}" />
                   <button type="submit" class="word-option">
-                    <span class="word-option-text">{{ .Word }}</span>
+                    <span class="word-option-text" data-lettering>{{ .Word }}</span>
                   </button>
                   <span class="guess-flash" aria-live="polite" hidden></span>
                 </form>
@@ -116,7 +125,7 @@
                 hx-trigger="sse:profile"
                 hx-select=".pick-wait-teller"
                 hx-swap="outerHTML"
-              >Waiting for <span class="avatar" data-mascot="{{ .TellerAvatar }}" aria-hidden="true">{{ avatar .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>…</p>
+              >Waiting for <bdi>{{ .TellerNickname }}</bdi>…</p>
             {{ else }}
               <p class="pick-wait">Waiting for the teller to pick a word</p>
             {{ end }}
@@ -132,8 +141,7 @@
             {{ template "hint-board" . }}
           </div>
 
-          {{ template "turn-timer" . }}
-
+          {{ if not .IsTeller }}
           <div
             class="word-display{{ if $guessing }} is-guessing{{ end }}"
             {{ if $guessing }}
@@ -148,6 +156,7 @@
             <p class="word-meta">{{ .LetterCount }} letter{{ if ne .LetterCount 1 }}s{{ end }} · {{ .WordCount }} word{{ if ne .WordCount 1 }}s{{ end }}</p>
           {{ end }}
 
+          {{ end }}
           {{ if .Solved }}
             <p class="guessed-note">You got it!{{ with .MyTurnPoints }} <span class="turn-points">+{{ . }}</span>{{ end }}</p>
             {{ template "reaction-bar" . }}
@@ -158,26 +167,25 @@
 
       {{ if not .WaitingRoom }}
       <section class="chat">
+        <div
+          id="messages"
+          class="messages"
+          tabindex="0"
+          role="log"
+          aria-label="Messages"
+          sse-swap="msg"
+          hx-swap="beforeend"
+        >
+          {{ range .Messages }}
+            {{ template "game-msg" . }}
+          {{ end }}
+        </div>
+        <div class="composer">
+        <button type="button" class="unread" hidden></button>
         {{ if $telling }}
-          <div class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint" data-sprite="{{ spriteURL }}">
-            <div class="picker-bar">
-              <input
-                type="search"
-                id="picker-search"
-                class="picker-search"
-                placeholder="Search"
-                aria-label="Search emojis"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                enterkeyhint="send"
-              />
-              <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
-              <button type="button" class="btn-ghost" data-edit="/clear" aria-label="Clear the board">Clear</button>
-            </div>
-            <div class="picker-tabs" role="group" aria-label="Emoji categories"></div>
-            <div class="picker-grid" role="group" aria-label="Emojis"></div>
-            <p class="picker-status" role="status"></p>
+          <div class="adding">
+            <button type="button" class="add-emoji" aria-expanded="false" aria-controls="picker">Add an emoji</button>
+            <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
           </div>
         {{ end }}
         {{ if not (or .IsTeller .Spectator) }}
@@ -185,7 +193,7 @@
             class="say-form"
             hx-post="/game/{{ .GameID }}/{{ if $guessing }}guess{{ else }}message{{ end }}"
             hx-target="#messages"
-            hx-swap="afterbegin"
+            hx-swap="beforeend"
             hx-trigger="send"
             data-placeholder="{{ if $guessing }}Type your guess{{ else }}Say something{{ end }}"
             data-turn="{{ if $playing }}{{ .TurnID }}{{ end }}"
@@ -208,16 +216,32 @@
             <span class="guess-flash" aria-live="polite" hidden></span>
           </form>
         {{ end }}
-        <div
-          id="messages"
-          class="messages"
-          sse-swap="msg"
-          hx-swap="afterbegin"
-        >
-          {{ range .NewestFirst }}
-            {{ template "game-msg" . }}
-          {{ end }}
         </div>
+        {{ if $telling }}
+          <div id="picker" class="picker" data-turn="{{ .TurnID }}" data-hint-url="/game/{{ .GameID }}/hint" data-sprite="{{ spriteURL }}">
+            <div class="picker-bar">
+              <input
+                type="search"
+                id="picker-search"
+                class="picker-search"
+                placeholder="Search"
+                aria-label="Search emojis"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="send"
+              />
+              <button type="button" class="btn-ghost" data-edit="/undo" aria-label="Undo last emoji">Undo</button>
+              <button type="button" class="btn-ghost" data-edit="/clear" aria-label="Clear the board">Clear</button>
+              <button type="button" class="picker-close" aria-label="Close the emojis">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+            </div>
+            <div class="picker-tabs" role="group" aria-label="Emoji categories"></div>
+            <div class="picker-grid" role="group" aria-label="Emojis"></div>
+            <p class="picker-status" role="status"></p>
+          </div>
+        {{ end }}
       </section>
       {{ end }}
     </div>
@@ -254,7 +278,6 @@
 {{ end }}
 
 {{ define "turn-timer" }}
-  <div class="turn-timer-row">
     <div
       class="turn-timer"
       role="progressbar"
@@ -269,5 +292,5 @@
       ></div>
     </div>
     <span class="turn-timer-text" aria-hidden="true"></span>
-  </div>
+    <span class="turn-timer-spoken sr-only" role="status"></span>
 {{ end }}

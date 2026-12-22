@@ -138,10 +138,24 @@
     return found.length ? found : bestMatches(terms.map(singular));
   }
 
+  let isOpen = false;
+  function open(wanted) {
+    isOpen = wanted;
+    picker().classList.toggle("is-open", isOpen);
+    picker().closest(".root").classList.toggle("is-adding", isOpen);
+    document.querySelector(".add-emoji").setAttribute("aria-expanded", String(isOpen));
+  }
+
+  function close() {
+    open(false);
+    document.querySelector(".add-emoji").focus({ preventScroll: true });
+  }
+
   async function setup() {
     const isSameTurn = before.turn === picker().dataset.turn;
     const kept = isSameTurn ? before : {};
     if (!isSameTurn) searchEmptiedByPick = "";
+    open(isSameTurn && isOpen);
     if (kept.query) picker().querySelector(".picker-search").value = kept.query;
     try {
       await load();
@@ -194,10 +208,15 @@
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.(".picker button");
+    if (isOpen && picker() && event.target.closest?.(".messages")) return close();
+    const button = event.target.closest?.(".picker button, .adding button");
     if (!button) return;
     const { emoji, edit, tab: newTab } = button.dataset;
-    if (emoji) {
+    if (button.matches(".add-emoji")) {
+      open(true);
+    } else if (button.matches(".picker-close")) {
+      close();
+    } else if (emoji) {
       send(emoji);
     } else if (edit) {
       post(edit);
@@ -224,6 +243,7 @@
   document.addEventListener("keydown", (event) => {
     const grid = picker()?.querySelector(".picker-grid");
     if (!grid || event.isComposing) return;
+    if (event.key === "Escape" && isOpen) return close();
 
     if (event.target.matches(".picker-search")) {
       const first = grid.querySelector("button");

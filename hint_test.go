@@ -28,7 +28,7 @@ func TestHintBoard_OnlyTheTellerEditsIt(t *testing.T) {
 	wantOnPage(t, "choosing", teller.page(), "!🍎", "!🍌", "!🍒")
 	teller.pick(options(teller.page())[0])
 	wantOnPage(t, "empty board, guesser", guesser.page(), "<bdi>Ada</bdi> is thinking of a hint", `!class="picker"`)
-	wantOnPage(t, "empty board, teller", teller.page(), "Tap an emoji", `class="picker"`)
+	wantOnPage(t, "empty board, teller", teller.page(), "Add an emoji to start", `class="picker"`)
 
 	post("first", "/hint", "🔫", teller, 200, boardOf("🔫"))
 	post("second", "/hint", "🏴‍☠️", teller, 200, boardOf("🔫", "🏴‍☠️"))
@@ -41,7 +41,7 @@ func TestHintBoard_OnlyTheTellerEditsIt(t *testing.T) {
 	wantOnPage(t, "guesser's page", guesser.page(), boardOf("🔫", "🏴‍☠️"))
 
 	post("undo", "/hint/undo", "", teller, 200, boardOf("🔫"), "!🏴‍☠️")
-	post("clear", "/hint/clear", "", teller, 200, "Tap an emoji", "!<li>")
+	post("clear", "/hint/clear", "", teller, 200, "Add an emoji to start", "!<li>")
 	for range usecase.MaxHints {
 		post("fill", "/hint", "🔥", teller, 200, "<li>")
 	}

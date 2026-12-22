@@ -1,18 +1,3 @@
-const saved = {
-  get(key) {
-    try {
-      return JSON.parse(localStorage.getItem(key));
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {}
-  },
-};
-
 let serverClockAhead = 0;
 const serverNow = () => Date.now() + serverClockAhead;
 
@@ -23,25 +8,27 @@ function showGame(root) {
   runTimer(root);
 }
 
+const HURRY_SECONDS = 10;
+
 function runTimer(root) {
   const bar = root.querySelector(".turn-timer-bar");
   if (!bar) return;
   const track = root.querySelector(".turn-timer");
   const text = root.querySelector(".turn-timer-text");
+  const spoken = root.querySelector(".turn-timer-spoken");
   const start = Number(bar.dataset.start);
   const duration = Number(bar.dataset.duration);
 
   function update() {
     const left = Math.max(0, start + duration - serverNow());
-    const share = left / duration;
-    bar.style.width = `${share * 100}%`;
-    bar.style.backgroundColor = `var(--ui-${share > 0.5 ? "green" : share > 0.25 ? "yellow" : "red"})`;
     const seconds = Math.ceil(left / 1000);
     if (track.getAttribute("aria-valuenow") !== String(seconds)) {
       track.setAttribute("aria-valuenow", seconds);
       text.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      root.classList.toggle("is-hurrying", seconds > 0 && seconds <= HURRY_SECONDS);
+      if (spoken && seconds === HURRY_SECONDS) spoken.textContent = `${HURRY_SECONDS} seconds left`;
     }
-    if (left > 0 && root.isConnected) setTimeout(update, Math.min(250, duration / 200));
+    if (left > 0 && root.isConnected) setTimeout(update, 200);
   }
   update();
 }

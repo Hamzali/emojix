@@ -14,6 +14,7 @@ import {
   smallPhone,
   startButton,
   startGame,
+  stayOnTheRecap,
   stayOnThisScreen,
   test,
   wordOptions,
@@ -21,15 +22,6 @@ import {
 
 const bar = (page: Page) => page.getByRole('group', { name: 'React to the story' });
 const flying = (page: Page) => page.locator('.reactions .reaction');
-
-async function stayOnTheRecap(pages: Page[]): Promise<void> {
-  await Promise.all(
-    pages.map(async (page) => {
-      await expect(page.locator('.is-between')).toBeVisible();
-      await stayOnThisScreen(page);
-    }),
-  );
-}
 
 async function countReactions(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {
@@ -294,7 +286,7 @@ for (const count of [3, 8]) {
       for (const size of [...laptops, smallPhone.viewport]) {
         await reader.setViewportSize(size);
         const name = `${board}-${size.width}x${size.height}`;
-        const parts = ['.word .letter', '.word-meta', '.hint-board', '.turn-timer-row', '#say-input', '.say-form button'];
+        const parts = ['.word .letter', '.word-meta', '.hint-board', '.turn-timer-text', '#say-input', '.say-form button'];
         const hidden = await reader.evaluate((parts) => {
           const seen = (el: Element) => {
             const { left, right, top, bottom } = el.getBoundingClientRect();

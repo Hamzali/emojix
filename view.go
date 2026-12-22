@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 )
@@ -198,10 +197,4 @@ func (p GamePageViewParam) LastMessageID() string {
 		return ""
 	}
 	return p.Messages[len(p.Messages)-1].ID
-}
-
-func (p GamePageViewParam) NewestFirst() []model.GameStateMessage {
-	lines := slices.Clone(p.Messages)
-	slices.Reverse(lines)
-	return lines
 }
