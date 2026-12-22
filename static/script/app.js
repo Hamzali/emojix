@@ -13,8 +13,8 @@
       button.hidden = true;
       offer.prompt();
     });
-    const isIPhoneBrowser = navigator.standalone === false && navigator.maxTouchPoints > 1;
-    document.querySelector(".install-on-iphone").hidden = !isIPhoneBrowser;
+    const isSafariOnIPhone = navigator.standalone === false;
+    document.querySelector(".install-on-iphone").hidden = !isSafariOnIPhone;
   }
 
   if (document.querySelector("[data-offline]")) {

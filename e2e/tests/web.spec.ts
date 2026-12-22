@@ -27,3 +27,24 @@ test('the browser finds nothing that stops it from installing the app', async ({
   const { installabilityErrors } = await browser.send('Page.getInstallabilityErrors');
   expect(installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito')).toEqual([]);
 });
+
+test('each phone is offered only the way to install that it has', async ({ newPlayer }) => {
+  const player = await newPlayer();
+  await player.goto('/');
+  const button = player.getByRole('button', { name: 'Install the app' });
+  const hint = player.getByText('Add to Home Screen');
+  await expect(button).toBeHidden();
+  await expect(hint).toBeHidden();
+  await player.evaluate(() => {
+    const offer = Object.assign(new Event('beforeinstallprompt'), { prompt: () => (document.title = 'asked') });
+    dispatchEvent(offer);
+  });
+  await button.click();
+  await expect(player).toHaveTitle('asked');
+
+  const iPhone = await newPlayer();
+  await iPhone.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: false }));
+  await iPhone.goto('/');
+  await expect(iPhone.getByText('Add to Home Screen')).toBeVisible();
+  await expect(iPhone.getByRole('button', { name: 'Install the app' })).toBeHidden();
+});
