@@ -6,7 +6,7 @@
 {{ define "base" }}
   <div class="home">
     <header class="header">
-      <h1 class="brand-title"><img class="logo" src="/static/asset/logo.svg" width="560" height="196" alt="Emojix" /></h1>
+      <h1><img class="logo" src="/static/asset/logo.svg" width="560" height="196" alt="Emojix" /></h1>
       <p class="tagline">Pick a word. Tell it with emojis. Guess together.</p>
     </header>
 
@@ -27,7 +27,7 @@
         <div class="window-content">
           <form method="post" action="/game/new" class="lobby-form">
             <details class="game-options"{{ if .Form.Error }} open{{ end }}>
-              <summary><span class="game-options-chosen" id="list-chosen"></span> <span class="game-options-change">Change</span></summary>
+              <summary><span id="list-chosen"></span> <span class="game-options-change">Change</span></summary>
               <div class="field">
                 <label for="list-id">Words</label>
                 <select id="list-id" name="list-id" required>
@@ -57,7 +57,7 @@
             <button type="submit" class="btn-primary">New game</button>
           </form>
 
-          <details class="profile-details">
+          <details>
             <summary>Change name or avatar</summary>
             {{ template "profile-form" .Profile }}
           </details>

@@ -16,7 +16,7 @@
 
 {{ define "turn-cut" }}
   {{ if .EndReason }}
-    <p class="pick-prompt turn-cut">
+    <p class="pick-prompt">
       {{ if .IsTeller }}You{{ else if .TellerNickname }}<span class="avatar" data-mascot="{{ .TellerAvatar }}" aria-hidden="true">{{ avatar .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
       {{ if eq .EndReason "skipped" }}skipped this turn{{ else }}sent no emoji in time{{ end }}
     </p>

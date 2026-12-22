@@ -45,6 +45,7 @@
 
   const whenResized = new ResizeObserver(() => followsAlong && goToTheEnd());
   document.addEventListener("htmx:load", ({ target }) => {
+    if (!target.isConnected) return;
     if (target.matches?.(".msg")) {
       target.classList.add("is-new");
       if (followsAlong || target.matches(".is-me")) return goToTheEnd();
@@ -70,7 +71,7 @@
   );
   document.addEventListener("notaguess", ({ target }) => {
     const { words } = target.dataset;
-    showNote(target, `Posted as chat. The answer has ${words} word${words === "1" ? "" : "s"}.`, 4000, "is-info");
+    showNote(target, `Posted as chat. The answer has ${words} word${words === "1" ? "" : "s"}.`, 4000);
   });
 
   function turnGuessedIn(form, text) {

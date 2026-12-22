@@ -214,6 +214,7 @@
     const { emoji, edit, tab: newTab } = button.dataset;
     if (button.matches(".add-emoji")) {
       open(true);
+      picker().querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
     } else if (button.matches(".picker-close")) {
       close();
     } else if (emoji) {

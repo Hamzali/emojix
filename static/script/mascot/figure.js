@@ -22,7 +22,7 @@ const STANDING = {
   turn: 0,
 };
 
-export const FACES = {
+const FACES = {
   happy: { lid: 0, lowLid: 0.25, brow: 0, open: 0, mouth: 0.6, curve: 1, eyes: 1 },
   yell: { lid: 0, lowLid: 0, brow: 0, open: 1.05, mouth: 1, curve: 1, eyes: 1.12 },
   laugh: { lid: 0, brow: 0, open: 0.95, mouth: 0.9, curve: 1 },
@@ -41,7 +41,6 @@ const EYE_MARKS = {
   joy: { path: (eye) => (eye.iris ? "M-18 6Q0 -18 18 6" : `M${-eye.radius * 0.72} 6Q0 ${-eye.radius} ${eye.radius * 0.72} 6`) },
   shut: { path: ({ radius }) => `M${-radius * 0.72} -2Q0 ${radius * 0.7} ${radius * 0.72} -2` },
   tight: { path: ({ side }) => `M${side * 12} -9L${side * -12} 0L${side * 12} 9` },
-  dizzy: { path: () => "M0 0q4 -5 6 1t-8 7t-11 -9t12 -13t16 12t-14 17" },
   heart: { path: () => "M0 13C-20 -1 -13 -15 -5 -12Q-1 -11 0 -6Q1 -11 5 -12C13 -15 20 -1 0 13Z", fill: "#ff3d14" },
 };
 
@@ -57,8 +56,7 @@ const TWO_EYES = [
 let ids = 0;
 
 export class Mascot {
-  constructor(parent, name, { x = 0, y = 0, scale = 1, limbs = INK, shadow = true } = {}) {
-    this.name = name;
+  constructor(parent, name, { x = 0, y = 0, scale = 1, shadow = true } = {}) {
     this.look = CAST[name];
     this.homeX = x;
     this.homeY = y;
@@ -125,16 +123,16 @@ export class Mascot {
     ];
     this.rest();
     for (const key of Object.keys(this.springs)) this.springs[key].jumpTo(this.springs[key].target);
-    this.sketch(parent, limbs, shadow);
+    this.sketch(parent, shadow);
   }
 
-  sketch(parent, limbs, shadow) {
+  sketch(parent, shadow) {
     const { look } = this;
     this.root = svg("g", {}, parent);
     this.shadow = shadow && svg("ellipse", { fill: "#0000001c", ry: 6, cy: 1 }, this.root);
     if (look.spring) this.coil = svg("path", { ...LIMB, stroke: look.spring, "stroke-width": 11 }, this.root);
-    this.legs = svg("path", { ...LIMB, stroke: limbs, "stroke-width": 8 }, this.root);
-    this.shoes = [0, 1].map(() => svg("path", { ...LIMB, stroke: limbs, "stroke-width": 12, d: "M0 -1H8" }, this.root));
+    this.legs = svg("path", { ...LIMB, stroke: INK, "stroke-width": 8 }, this.root);
+    this.shoes = [0, 1].map(() => svg("path", { ...LIMB, stroke: INK, "stroke-width": 12, d: "M0 -1H8" }, this.root));
     if (look.leaf) {
       const leaf = { d: "M0 6Q-4 -16 20 -24Q30 -4 8 10Z", fill: "#00a651", stroke: "#00a651", "stroke-width": 3 };
       this.leaf = svg("path", { ...leaf, "stroke-linejoin": "round" }, this.root);
@@ -197,8 +195,8 @@ export class Mascot {
         path: svg("path", { ...LIMB, d: "M-10 2Q0 -4 10 2", stroke: look.brows, "stroke-width": 8 }, this.root),
       }));
     this.arms = [0, 1].map(() => ({
-      sleeve: svg("path", { ...LIMB, stroke: limbs, "stroke-width": 8 }, this.root),
-      palm: svg("path", { fill: limbs, stroke: limbs, "stroke-width": 6, "stroke-linecap": "round" }, this.root),
+      sleeve: svg("path", { ...LIMB, stroke: INK, "stroke-width": 8 }, this.root),
+      palm: svg("path", { fill: INK, stroke: INK, "stroke-width": 6, "stroke-linecap": "round" }, this.root),
     }));
   }
 
@@ -316,7 +314,7 @@ export class Mascot {
   }
 
   move(seconds) {
-    const { springs, look } = this;
+    const { springs } = this;
     const speedBefore = this.speedX;
     this.time += seconds;
     if (this.grounded) this.walk(seconds);
@@ -344,7 +342,7 @@ export class Mascot {
     }
 
     if (this.grounded && Math.abs(this.speedX) > 12) this.facing = Math.sign(this.speedX);
-    this.placeFeet(seconds, look);
+    this.placeFeet(seconds);
   }
 
   walk(seconds) {
@@ -387,7 +385,6 @@ export class Mascot {
     });
     for (const foot of this.feet) Object.assign(foot, { up: 0, stride: 0 });
     for (const petal of this.flutter) petal.velocity += between(-90, 140) * force;
-    if (force > 0.55) this.onLand?.(force);
   }
 
   placeFeet(seconds) {
@@ -600,8 +597,7 @@ export class Mascot {
     }
     if (this.eyesAs) {
       const beat = this.eyesAs === "heart" ? 1 + 0.12 * Math.sin(this.time * 9) : 1;
-      const spin = this.eyesAs === "dizzy" ? ` rotate(${round((this.time * 400) % 360)})` : "";
-      eye.mark.setAttribute("transform", `scale(${((beat * Math.min(27, radius)) / 18).toFixed(3)})${spin}`);
+      eye.mark.setAttribute("transform", `scale(${((beat * Math.min(27, radius)) / 18).toFixed(3)})`);
       return;
     }
 
@@ -672,7 +668,7 @@ export class Mascot {
     const dangling = !this.grounded || this.limp;
     let legs = "";
     this.feet.forEach((foot, i) => {
-      const [hipX, hipY] = on(foot.side * this.hip, this.name === "kopru" ? 2 : 8);
+      const [hipX, hipY] = on(foot.side * this.hip, this.look.hipHeight ?? 8);
       const footY = -foot.up - 3;
       const length = Math.hypot(foot.x - hipX, footY - hipY);
       const slack = Math.sqrt(Math.max(0, 33 * 33 - length * length)) * 0.62;

@@ -47,6 +47,7 @@ export class Water {
       this.floater.play(bob(this.floater, this));
     }
     this.place();
+    if (this.floater) this.floater.homeY = this.afloat;
     this.stage.each = (seconds) => this.step(seconds);
     const drawStage = this.stage.draw.bind(this.stage);
     this.stage.draw = () => {
@@ -99,6 +100,10 @@ export class Water {
     return this.level + lerp(this.heights[column], this.heights[column + 1], share - column);
   }
 
+  get afloat() {
+    return this.surfaceAt(this.floater.homeX) + 34 * this.floater.scale;
+  }
+
   splash(x, speed) {
     const middle = Math.round(clamp(x / this.width) * COLUMNS);
     for (let away = -2; away <= 2; away++) {
@@ -126,8 +131,7 @@ export class Water {
 
   carry(seconds) {
     const { floater } = this;
-    const afloat = this.surfaceAt(floater.homeX) + 34 * floater.scale;
-    floater.homeY += (afloat - floater.homeY) * Math.min(1, seconds * 9);
+    floater.homeY += (this.afloat - floater.homeY) * Math.min(1, seconds * 9);
     const slope = this.surfaceAt(floater.homeX + 16) - this.surfaceAt(floater.homeX - 16);
     floater.pose({ lean: clamp(slope * 0.9, -24, 24) });
   }
@@ -150,7 +154,7 @@ export class Water {
       this.stage.close();
     } else if (document.documentElement.classList.contains("is-calm")) {
       this.level = this.wanted;
-      if (this.floater) this.floater.homeY = this.surfaceAt(this.floater.homeX) + 34 * this.floater.scale;
+      if (this.floater) this.floater.homeY = this.afloat;
       this.stage.draw();
     }
   }

@@ -1,10 +1,13 @@
 .root {
+  --water: var(--blue);
+
   position: relative;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   overflow-x: clip;
+  transition: --taps-on-arrival 0s 500ms allow-discrete;
 }
 
 .rail,
@@ -66,21 +69,17 @@
   fill: color-mix(in srgb, var(--water) 62%, white);
 }
 
-.root {
-  --water: var(--blue);
-}
-
 .root:is(.is-telling, .is-my-turn) {
   --water: var(--tomato);
 }
 
 .menu {
-  margin: 0;
-  border: 0;
+  display: none;
 }
 
-.menu:popover-open {
+.menu.is-open {
   position: fixed;
+  z-index: 5;
   inset: 3.9rem auto auto 0.8rem;
   display: grid;
   gap: 0.4rem;
@@ -92,7 +91,7 @@
 }
 
 .menu .btn {
-  background: #f1eeec;
+  background: var(--field);
   color: var(--ink);
 }
 
@@ -293,7 +292,7 @@
   transform-origin: 50% 90%;
 }
 
-.hint-board .hint-list li:last-child,
+.hint-board li:last-child,
 .recap .hint-list li {
   animation: drop-in 0.75s ease-out backwards;
 }
@@ -404,7 +403,7 @@
 }
 
 .letter.is-blank {
-  background: #ffffffc2;
+  background: var(--veil);
 }
 
 .letter.is-space {
@@ -533,7 +532,7 @@
   align-self: flex-start;
   padding: 0.35rem 0.9rem;
   border-radius: 1.1rem;
-  background: #ffffffc2;
+  background: var(--veil);
   font-weight: 600;
 }
 
@@ -597,7 +596,7 @@
 .msg.is-system {
   padding: 0.25rem 0.9rem;
   border-radius: 1.1rem;
-  background: #ffffffc2;
+  background: var(--veil);
   font-weight: 600;
 }
 
@@ -822,10 +821,6 @@
   pointer-events: var(--taps-on-arrival);
 }
 
-.root {
-  transition: --taps-on-arrival 0s 500ms allow-discrete;
-}
-
 @starting-style {
   .root {
     --taps-on-arrival: none;
@@ -980,7 +975,8 @@
     display: none;
   }
 
-  .menu {
+  .menu,
+  .menu.is-open {
     position: static;
     display: flex;
     flex-wrap: wrap;
@@ -988,7 +984,7 @@
     padding: 0;
     width: auto;
     background: none;
-    overflow: visible;
+    box-shadow: none;
   }
 
   .menu .btn {
@@ -1004,7 +1000,7 @@
     flex-direction: column;
     padding: 0.5rem;
     border-radius: var(--round);
-    background: #ffffffc2;
+    background: var(--veil);
   }
 
   .player {

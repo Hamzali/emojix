@@ -59,7 +59,7 @@
         <li class="award">
           <span class="award-icon" aria-hidden="true">{{ emoji .Icon }}</span>
           <span class="award-title">{{ .Title }}</span>
-          <strong class="award-winners">{{ range $i, $p := .Winners }}{{ if $i }} &amp; {{ end }}{{ template "who" $p }}{{ end }}</strong>
+          <strong>{{ range $i, $p := .Winners }}{{ if $i }} &amp; {{ end }}{{ template "who" $p }}{{ end }}</strong>
           <span class="award-detail">{{ .Detail }}{{ with .Hints }} {{ range . }}{{ emoji . }}{{ end }}{{ end }}</span>
         </li>
       {{ end }}

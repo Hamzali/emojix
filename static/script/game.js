@@ -55,11 +55,24 @@ document.addEventListener("click", async (event) => {
     () => false,
   );
   button.textContent = copied ? "Copied" : "Copy failed";
-  button.classList.toggle("is-copied", copied);
-  setTimeout(() => {
-    button.textContent = "Copy link";
-    button.classList.remove("is-copied");
-  }, 1500);
+  setTimeout(() => (button.textContent = "Copy link"), 1500);
+});
+
+function openMenu(isOpen) {
+  document.querySelector(".menu")?.classList.toggle("is-open", isOpen);
+  document.querySelector(".menu-button")?.setAttribute("aria-expanded", String(isOpen));
+}
+
+document.addEventListener("click", ({ target }) => {
+  const isInside = target.closest(".menu");
+  const opensDialog = target.closest("[aria-haspopup=dialog]");
+  if (target.closest(".menu-button")) openMenu(!document.querySelector(".menu.is-open"));
+  else if (!isInside || opensDialog) openMenu(false);
+});
+document.addEventListener("keydown", ({ key }) => {
+  if (key !== "Escape" || !document.querySelector(".menu.is-open")) return;
+  openMenu(false);
+  document.querySelector(".menu-button").focus();
 });
 
 const UNREACHABLE = "Can't reach the server. Try again.";

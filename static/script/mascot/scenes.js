@@ -5,7 +5,7 @@ import { CHEERS, LAUGHS, LETDOWNS } from "./moves.js";
 import { between, clamp, pick, svg } from "./shapes.js";
 
 const NAMES = Object.keys(CAST);
-const shuffled = (list) => list.toSorted(() => Math.random() - 0.5);
+const shuffled = (list) => [...list].sort(() => Math.random() - 0.5);
 const mascotsIn = (selector) =>
   [...document.querySelectorAll(`${selector} [data-mascot]`)].map((avatar) => ({
     name: avatar.dataset.mascot,
@@ -223,7 +223,7 @@ function lobby(root) {
 }
 
 function recap(root) {
-  const players = mascotsIn(".recap-players").slice(0, 10);
+  const players = mascotsIn(".recap-players");
   const width = Math.max(420, players.length * 84);
   const stage = new Stage(root, { width, height: 178, settledAfter: 2 });
   const gap = width / players.length;
@@ -232,7 +232,7 @@ function recap(root) {
     mascot.x = (i < players.length / 2 ? -width : width) / mascot.scale / 2;
     mascot.walkTo(0, 620);
     const mood = row.dataset.mood;
-    const reaction = { solved: CHEERS, told: ["hearts", "bow", "cheer"], missed: LETDOWNS }[mood] ?? ["clap"];
+    const reaction = { solved: CHEERS, told: ["hearts", "bow", "cheer"], missed: LETDOWNS }[mood];
     mascot.show(mood === "missed" ? "sad" : "yell");
     stage.act(mascot, pick(reaction), 0.7 + i * 0.1);
   });
@@ -249,7 +249,7 @@ function recap(root) {
 }
 
 function final(root) {
-  const players = mascotsIn(".standings").slice(0, 10);
+  const players = mascotsIn(".standings");
   const winners = players.filter(({ row }) => row.classList.contains("is-winner")).slice(0, 3);
   const others = players.filter((player) => !winners.includes(player));
   const stage = new Stage(root, { width: 600, height: 400, settledAfter: 2.4 });
@@ -323,9 +323,10 @@ const SCENES = {
 
 let water;
 document.addEventListener("htmx:load", ({ target }) => {
+  if (!target.isConnected) return;
   for (const root of target.querySelectorAll("svg[data-scene]")) if (!root.stage) SCENES[root.dataset.scene](root);
   const surface = target.querySelector("svg.water");
   if (surface && !surface.stage) water = new Water(surface);
   if (target.matches(".msg, .hint-list")) water?.splash(between(0, water.width), -30);
-  if (target.closest("#gathered")) document.querySelector("svg[data-scene=lobby]")?.sync?.();
+  if (target.matches(".gather-list")) document.querySelector("svg[data-scene=lobby]")?.sync?.();
 });

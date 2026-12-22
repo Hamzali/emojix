@@ -53,7 +53,7 @@
           {{ range .Leaderboard }}
             <li class="gather-player{{ if .Me }} is-me{{ end }}">
               <span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>
-              <span class="gather-name"><bdi>{{ .Nickname }}</bdi>{{ if .Me }} (you){{ end }}</span>
+              <span><bdi>{{ .Nickname }}</bdi>{{ if .Me }} (you){{ end }}</span>
             </li>
           {{ end }}
         </ul>

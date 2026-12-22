@@ -166,6 +166,7 @@ export const CAST = {
     eyeHeight: 89,
     mouthHeight: 55,
     hip: 39,
+    hipHeight: 2,
     tempo: 0.88,
     speed: 0.9,
     bounce: 0.42,

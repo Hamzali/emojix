@@ -2,6 +2,8 @@
   --ink: #14110f;
   --ink-soft: #574f49;
   --paper: #fff;
+  --field: #f1eeec;
+  --veil: #ffffffc2;
   --sky: #8fd3ff;
   --mist: #c4e7ff;
   --pink: #ff9fd6;
@@ -9,7 +11,6 @@
   --tomato: #ff3d14;
   --blue: #2436ff;
   --green: #00a651;
-  --violet: #9b6bff;
   --wrong: #b3260a;
   --right: #00703a;
 
@@ -20,7 +21,6 @@
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
-  --space-4: 2.5rem;
 
   --spring: linear(0, 0.45 14%, 0.94 28%, 1.12 38%, 1.13 44%, 1.02 62%, 0.98 74%, 1);
 }
@@ -148,7 +148,7 @@ legend {
 }
 
 .window :is(input, select, textarea) {
-  background: #f1eeec;
+  background: var(--field);
 }
 
 .window-content {

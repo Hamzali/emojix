@@ -48,11 +48,8 @@ html:has(.is-waiting) {
 .gathering {
   order: -1;
   align-self: stretch;
-  background: radial-gradient(ellipse 70% 60% at 50% 100%, #a9deff 99%, transparent) var(--sky);
-}
-
-.gathering {
   padding-top: 1.6rem;
+  background: radial-gradient(ellipse 70% 60% at 50% 100%, #a9deff 99%, transparent) var(--sky);
 }
 
 .gathering .scene {

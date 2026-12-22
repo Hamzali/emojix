@@ -4,6 +4,8 @@ import { between, pick, round, svg } from "./shapes.js";
 
 const LONGEST_FRAME = 0.05;
 const MOST_BITS = 60;
+const CROWD = 5;
+const CROWD_FRAME_MS = 1000 / 30 - 4;
 
 const moving = new Set();
 const isCalm = () => document.documentElement.classList.contains("is-calm");
@@ -25,7 +27,10 @@ function run() {
   requestAnimationFrame(frame);
 }
 
+const isCrowded = () => [...moving].reduce((count, stage) => count + stage.cast.length, 0) > CROWD;
+
 function frame(now) {
+  if (isCrowded() && now - last < CROWD_FRAME_MS) return requestAnimationFrame(frame);
   const seconds = Math.min(LONGEST_FRAME, (now - last) / 1000);
   last = now;
   for (const stage of moving) {

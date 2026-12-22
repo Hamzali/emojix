@@ -3,6 +3,7 @@ import {
   findTeller,
   gathered,
   guess,
+  guessInput,
   hints,
   hostGame,
   joinByLink,
@@ -14,6 +15,7 @@ import {
   smallPhone,
   startGame,
   test,
+  wordOptions,
 } from './helpers';
 
 const drawing = (page: Page, selector: string) => page.locator(selector).evaluate((el) => el.innerHTML);
@@ -108,4 +110,43 @@ test('the water sinks with the time and carries the teller', async ({ newPlayer 
   const [level, floating] = [await surface(), await mascot()];
   await expect.poll(surface).toBeGreaterThan(level + 60);
   await expect.poll(mascot).toBeGreaterThan(floating + 40);
+});
+
+test('the phone keyboard takes the menu away only while it is open', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  await pickWord(teller, guessers);
+  const [guesser] = guessers;
+  const menu = guesser.getByRole('button', { name: 'Menu' });
+  await expect(guessInput(guesser)).toBeFocused();
+  await expect(menu).toBeVisible();
+
+  const { width, height } = guesser.viewportSize()!;
+  await guesser.setViewportSize({ width, height: 360 });
+  await expect(menu).toBeHidden();
+  await expect(guessInput(guesser)).toBeInViewport({ ratio: 1 });
+  await guesser.setViewportSize({ width, height });
+  await expect(menu).toBeVisible();
+});
+
+test('emojis arrive on the board in different ways', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 2, { device: phone }));
+  await pickWord(teller, guessers);
+  const arrivals = new Set<string>();
+  for (let i = 1; i <= 4; i++) {
+    await teller.request.post(`${teller.url()}/hint`, { form: { emoji: '🍕' } });
+    await expect(hints(guessers[0])).toHaveCount(i);
+    arrivals.add(await hints(guessers[0]).last().evaluate((el) => getComputedStyle(el).animationName));
+  }
+  expect(arrivals.size).toBe(4);
+});
+
+test('a word with a letter we do not draw stays readable', async ({ newPlayer }) => {
+  const words = ['Œuvre', 'Čokoláda', 'Ёлка', '猫', 'قطة', 'नमस्ते', 'Straße', 'Smörgås', 'Ñandú', 'Þór'];
+  const { teller } = await findTeller(await startGame(newPlayer, 2, { device: phone, words }));
+  for (const option of await wordOptions(teller).all()) {
+    const word = (await option.innerText()).trim();
+    expect(words).toContain(word);
+    await expect(option.getByText(word)).toBeInViewport({ ratio: 1 });
+    expect((await option.getByText(word).boundingBox())!.width).toBeGreaterThan(20);
+  }
 });

@@ -517,9 +517,7 @@ html:has(.is-between) {
   .is-between .messages {
     max-height: 11rem;
   }
-}
 
-@media (width < 64rem) {
   .root:is(.is-between, .is-my-turn) .players {
     display: none;
   }
@@ -558,7 +556,7 @@ html:has(.is-between) {
     max-height: 14dvh;
   }
 
-  .recap:has(.is-long) .scene {
+  .recap:has(.is-long) :is(.scene, .recap-scene:not(:has(.hint-list))) {
     display: none;
   }
 
@@ -575,10 +573,6 @@ html:has(.is-between) {
 
   .recap {
     gap: 0.25rem;
-  }
-
-  .recap-word {
-    font-size: min(2.3rem, calc(94cqw / var(--widest, 6)));
   }
 
   .recap-scene .hint-list {
