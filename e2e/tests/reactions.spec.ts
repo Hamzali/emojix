@@ -20,7 +20,7 @@ import {
   wordOptions,
 } from './helpers';
 
-const bar = (page: Page) => page.getByRole('group', { name: 'React to the story' });
+const bar = (page: Page) => page.getByRole('form', { name: 'React to the story' });
 const flying = (page: Page) => page.locator('.reactions .reaction');
 
 async function countReactions(page: Page): Promise<() => Promise<number>> {

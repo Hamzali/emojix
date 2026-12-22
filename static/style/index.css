@@ -26,6 +26,7 @@ html:has(.home) {
   font-size: 1.1rem;
   font-weight: 600;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .show {
@@ -172,20 +173,20 @@ html:has(.home) {
   }
 }
 
-@media (width >= 44rem) and (height < 52rem) {
+@media (width >= 64rem), (width >= 44rem) and (height < 52rem) {
   .home {
     display: grid;
     grid-template: auto 1fr auto / minmax(0, 1fr) minmax(20rem, 26rem);
     align-items: center;
     column-gap: var(--space-3);
-    padding-inline: var(--space-3);
+    padding-inline: max(var(--space-3), env(safe-area-inset-left), env(safe-area-inset-right), (100% - 72rem) / 2);
     background: linear-gradient(transparent 45%, var(--sky) 45%);
   }
 
   .header {
-    width: min(100%, 22rem);
+    width: min(100%, 27rem);
     margin-inline: auto;
-    padding: 0.8rem 0 0;
+    padding: clamp(0.8rem, 6vh, 5rem) 0 0;
   }
 
   .show {
@@ -194,6 +195,10 @@ html:has(.home) {
     min-height: 0;
     margin: 0;
     background: none;
+  }
+
+  .show .scene {
+    width: 100%;
   }
 
   .content {
@@ -208,9 +213,16 @@ html:has(.home) {
   }
 }
 
+@media (width >= 64rem) {
+  .tagline {
+    font-size: 1.35rem;
+  }
+}
+
 @media (width >= 44rem) and (height < 30rem) {
   .header {
     width: 13rem;
+    padding-top: 0.8rem;
   }
 
   .tagline {

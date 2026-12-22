@@ -211,7 +211,6 @@
 }
 
 .who-tells {
-  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -457,7 +456,7 @@
 }
 
 .pick-wait-teller {
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 6vw, 2.4rem);
   font-weight: 800;
 }
 
@@ -475,7 +474,7 @@
 }
 
 .word-options {
-  align-self: stretch;
+  width: min(100%, 38rem);
   display: grid;
   gap: 0.6rem;
 }
@@ -848,6 +847,12 @@
 }
 
 @media (width < 64rem) {
+  .root {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
+@media (width < 64rem) {
   .root:not(.is-between, .is-over) .chat {
     margin-top: auto;
   }
@@ -985,7 +990,42 @@
   }
 
   .is-my-turn .word-options {
+    width: 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (44rem <= width < 64rem) and (height < 30rem) {
+  .is-playing .board {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 21rem;
+  }
+
+  .is-playing .stage {
+    align-self: start;
+  }
+
+  .root.is-playing .chat {
+    margin-top: 0;
+  }
+
+  .is-playing .msg {
+    max-width: 100%;
+  }
+
+  .is-adding .picker {
+    height: 60%;
+    border-radius: 1.6rem 0 0;
+  }
+}
+
+@media (width < 23rem) {
+  .picker-bar button {
+    padding-inline: 0.6rem;
+  }
+
+  .picker-search {
+    padding-inline: 0.8rem 0.3rem;
   }
 }
 
@@ -1004,7 +1044,7 @@
     grid-template-columns: 16rem minmax(0, 1fr);
     height: 100dvh;
     gap: var(--space-2);
-    padding: var(--space-2);
+    padding: var(--space-2) max(var(--space-2), (100% - 96rem) / 2);
   }
 
   .rail {
@@ -1022,8 +1062,8 @@
   .menu,
   .menu.is-open {
     position: static;
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: grid;
     gap: 0.35rem;
     padding: 0;
     width: auto;
@@ -1032,8 +1072,12 @@
   }
 
   .menu .btn {
-    padding-inline: 0.9rem;
+    padding-inline: 0.5rem;
     background: var(--paper);
+  }
+
+  .menu .btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .players {
@@ -1051,6 +1095,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     justify-items: stretch;
     align-items: center;
+    column-gap: 0.5rem;
     padding: 0.15rem 0.6rem;
     font-size: 1rem;
   }
@@ -1116,6 +1161,15 @@
     font-size: 3.4rem;
   }
 
+  .stage-top,
+  .who-tells {
+    font-size: 1.35rem;
+  }
+
+  .stage :is(.hint-empty, .pick-prompt) {
+    font-size: 1.6rem;
+  }
+
   .secret h1 {
     font-size: min(2.4rem, calc(100cqw / var(--widest, 6)));
   }
@@ -1124,11 +1178,6 @@
     width: 2.5rem;
     height: 3.2rem;
     font-size: 2rem;
-  }
-
-  .word-options {
-    width: min(100%, 38rem);
-    align-self: center;
   }
 
   .adding {
@@ -1148,9 +1197,37 @@
   .picker-close {
     display: none;
   }
+
+  .picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(3.3rem, 1fr));
+    grid-auto-rows: 3.3rem;
+  }
+
+  .picker-grid button {
+    font-size: 2.3rem;
+  }
+
+  .picker-tabs button {
+    font-size: 1.4rem;
+  }
 }
 
-@media (width >= 64rem) and (height < 48rem) {
+@media (64rem <= width < 80rem) {
+  .root {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+
+  .root:not(.is-waiting, .is-over) .board,
+  .root.is-telling:not(.is-waiting) .board {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .turn-timer-text {
+    font-size: 2.6rem;
+  }
+}
+
+@media (width >= 64rem) and (height < 48rem), (64rem <= width < 80rem) {
   .hint-board {
     min-height: 9rem;
   }

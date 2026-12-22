@@ -18,9 +18,7 @@ const saved = {
   const isCalm = () => saved.get("emojix-calm") ?? system.matches;
 
   function show() {
-    const calm = isCalm();
-    document.documentElement.classList.toggle("is-calm", calm);
-    for (const button of document.querySelectorAll("[data-calm]")) button.setAttribute("aria-pressed", String(!calm));
+    document.documentElement.classList.toggle("is-calm", isCalm());
     document.dispatchEvent(new CustomEvent("calmchange"));
   }
 
@@ -28,9 +26,6 @@ const saved = {
     if (!target.closest("[data-calm]")) return;
     saved.set("emojix-calm", !isCalm());
     show();
-  });
-  document.addEventListener("htmx:load", ({ target }) => {
-    if (target.querySelector("[data-calm]")) show();
   });
   system.addEventListener("change", show);
   show();

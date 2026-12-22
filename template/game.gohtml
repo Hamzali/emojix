@@ -48,6 +48,7 @@
       {{ if not .WaitingRoom }}
       <section
         class="players"
+        tabindex="0"
         aria-label="Players"
         hx-get="/game/{{ .GameID }}/leaderboard"
         hx-trigger="sse:left,sse:join,sse:guessed,sse:profile"
@@ -65,7 +66,7 @@
           {{ if $telling }}
             <div class="secret" role="group" aria-label="Word"><h1 data-lettering>{{ .Word }}</h1></div>
           {{ else }}
-            <p class="round-progress">Round {{ .Round }} of {{ .Rounds }}{{ if and $playing .TellerNickname }}<bdi class="who-tells">{{ .TellerNickname }} tells</bdi>{{ end }}</p>
+            <div class="round-progress"><p>Round {{ .Round }} of {{ .Rounds }}</p>{{ if and $playing .TellerNickname }}<h1 class="who-tells"><bdi>{{ .TellerNickname }}</bdi> tells</h1>{{ end }}</div>
           {{ end }}
           {{ if .TurnID }}{{ template "turn-timer" . }}{{ end }}
         </div>
@@ -119,13 +120,13 @@
             {{ template "skip-turn" . }}
           {{ else }}
             {{ if .TellerNickname }}
-              <p
+              <h1
                 class="pick-wait pick-wait-teller"
                 hx-get="/game/{{ .GameID }}"
                 hx-trigger="sse:profile"
                 hx-select=".pick-wait-teller"
                 hx-swap="outerHTML"
-              >Waiting for <bdi>{{ .TellerNickname }}</bdi>…</p>
+              >Waiting for <bdi>{{ .TellerNickname }}</bdi>…</h1>
             {{ else }}
               <p class="pick-wait">Waiting for the teller to pick a word</p>
             {{ end }}
@@ -148,6 +149,7 @@
             hx-get="/game/{{ .GameID }}/word"
             hx-trigger="sse:letters"
             {{ end }}
+            role="group"
             aria-label="Word"
           >
             {{ template "game-word" .MaskedWord }}

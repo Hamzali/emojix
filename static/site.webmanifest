@@ -17,7 +17,7 @@
     { "src": "/static/asset/icon/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "screenshots": [
-    { "src": "/static/asset/screenshot/guess-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Guess the word from emojis" },
+    { "src": "/static/asset/screenshot/guess-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Tell your word with emojis" },
     { "src": "/static/asset/screenshot/friends-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Friends gather in the waiting room" },
     { "src": "/static/asset/screenshot/winner-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The winner gets a crown" },
     { "src": "/static/asset/screenshot/guess-laptop.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Guess the word from emojis" },

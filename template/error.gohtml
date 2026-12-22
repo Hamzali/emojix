@@ -1,5 +1,5 @@
 {{ define "base" }}
-  <div class="page-center">
+  <main class="page-center">
     <svg class="scene" data-scene="{{ if .Full }}full{{ else if .Offline }}lonely{{ else }}lost{{ end }}" viewBox="0 0 260 220" aria-hidden="true"></svg>
     {{ if .Message }}
       <h1>{{ .Message }}</h1>
@@ -15,5 +15,5 @@
     {{ else }}
       <a class="btn btn-primary" href="/">Back home</a>
     {{ end }}
-  </div>
+  </main>
 {{ end }}

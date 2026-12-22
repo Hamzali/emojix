@@ -40,6 +40,10 @@ html:has(.is-waiting) {
   display: contents;
 }
 
+#start-note {
+  padding-inline: var(--space-2);
+}
+
 .gather-title {
   order: -1;
   margin-top: 0.2rem;
@@ -115,9 +119,14 @@ html:has(.is-waiting) {
 @media (width >= 64rem) {
   .waiting-room {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 19rem;
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 19rem);
     align-items: start;
     gap: var(--space-3);
+    margin-block: auto;
+  }
+
+  .is-waiting .stage {
+    flex: 1;
   }
 
   .invite {
@@ -130,12 +139,14 @@ html:has(.is-waiting) {
     border-radius: 2rem;
   }
 
-  .qr {
-    width: 14rem;
+  .gathering .scene {
+    max-height: 46dvh;
   }
-}
 
-@media (width >= 64rem) {
+  .qr {
+    width: min(100%, 17rem);
+  }
+
   .how-to {
     justify-self: center;
   }

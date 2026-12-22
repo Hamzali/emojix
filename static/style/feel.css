@@ -401,18 +401,15 @@ html:has(.is-between) {
 }
 
 .final-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem;
+  width: min(100%, 20rem);
 }
 
-.final-actions form {
-  flex: 1 0 100%;
-}
-
-.final-actions .btn-primary {
-  min-width: 15rem;
+.final-actions :is(form, .btn-primary) {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .standing.is-winner {
@@ -488,11 +485,12 @@ html:has(.is-between) {
   gap: 0.25rem;
 }
 
-.gallery-turn .hint-list {
-  --size: 2.4rem;
+.gallery .gallery-turn .hint-list {
+  --size: 2.8rem;
+  font-size: calc(var(--size) / 1.25);
 }
 
-.gallery-turn .hint-list:has(li:nth-child(9)) {
+.gallery .gallery-turn .hint-list:has(li:nth-child(9)) {
   --size: 1.7rem;
 }
 
@@ -578,6 +576,14 @@ html:has(.is-between) {
   }
 }
 
+@media (width >= 80rem) and (height < 48rem) {
+  .reaction-box {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 0.8rem;
+  }
+}
+
 @media (width >= 64rem) and (height < 48rem) {
   .is-between .stage {
     gap: 0.3rem;
@@ -599,11 +605,11 @@ html:has(.is-between) {
   .recap-players.is-long .recap-player {
     min-height: 1.7rem;
   }
+}
 
+@media (width >= 80rem) {
   .reaction-box {
-    grid-auto-flow: column;
-    align-items: center;
-    gap: 0.8rem;
+    grid-template-columns: minmax(0, auto) auto;
   }
 }
 
@@ -616,13 +622,13 @@ html:has(.is-between) {
     overflow: hidden auto;
   }
 
-  .reaction-box {
-    grid-template-columns: minmax(0, auto) auto;
-  }
-
   .recap-scene {
     margin-inline: 0;
     border-radius: 2rem;
+  }
+
+  .recap-scene .scene {
+    width: 88%;
   }
 
   .recap-players.is-long {
@@ -630,6 +636,74 @@ html:has(.is-between) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 1.2rem;
+  }
+}
+
+@media (width >= 64rem) {
+  #final {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    align-items: center;
+    justify-items: center;
+    width: min(100%, 76rem);
+    margin-inline: auto;
+    column-gap: var(--space-3);
+  }
+
+  .winners {
+    justify-self: stretch;
+  }
+
+  .standings {
+    grid-area: 1 / 2 / span 3;
+    font-size: 1.15rem;
+  }
+
+  .is-over :is(.awards, .gallery-title, .gallery) {
+    grid-column: 1 / -1;
+  }
+
+  .is-between .stage {
+    justify-content: safe center;
+  }
+
+  .is-over .chat {
+    width: min(100%, 48rem);
+    margin-inline: auto;
+  }
+}
+
+@media (64rem <= width < 80rem) {
+  .recap-players.is-long {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recap:has(.is-long) .scene {
+    display: none;
+  }
+}
+
+@media (44rem <= width < 64rem) and (height < 30rem) {
+  .recap:has(.recap-story) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: min-content;
+    justify-items: center;
+    column-gap: var(--space-2);
+  }
+
+  .recap-story {
+    justify-self: stretch;
+    grid-row: 1 / span 5;
+  }
+
+  .recap-scene {
+    margin-inline: 0;
+    border-radius: 2rem;
+  }
+
+  .recap-scene .scene {
+    max-height: 30dvh;
   }
 }
 

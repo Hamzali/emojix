@@ -5,7 +5,7 @@
   {{ if .AskedOf }}
     <p class="reaction-ask" hx-get="/game/{{ $.GameID }}" hx-trigger="sse:profile" hx-select=".reaction-ask" hx-swap="outerHTML">Did you like <bdi>{{ .AskedOf }}</bdi>'s story?</p>
   {{ end }}
-  <form class="reaction-bar" role="group" aria-label="React to the story" hx-post="/game/{{ $.GameID }}/react" hx-swap="none">
+  <form class="reaction-bar" aria-label="React to the story" hx-post="/game/{{ $.GameID }}/react" hx-swap="none">
     <input type="hidden" name="turn-id" value="{{ .TurnID }}" />
     {{ range $.Reactions }}<button type="submit" name="emoji" value="{{ .Emoji }}" aria-label="{{ .Label }}" title="{{ .Label }}">{{ emoji .Emoji }}</button>{{ end }}
   </form>

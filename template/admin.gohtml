@@ -9,7 +9,7 @@
   <main class="content admin">
     <div class="window">
       <div class="bar admin-bar">
-        <span>{{ if .List.ID }}{{ .List.Title }}{{ else }}Word lists{{ end }}</span>
+        <h1>{{ if .List.ID }}{{ .List.Title }}{{ else }}Word lists{{ end }}</h1>
         {{ if .LoggedIn }}
           <form method="post" action="/admin/logout"><button type="submit" class="btn-secondary">Log out</button></form>
         {{ end }}
