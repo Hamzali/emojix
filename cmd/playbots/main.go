@@ -165,7 +165,7 @@ func fixedText() (string, error) {
 		text.Write(content)
 	}
 	for _, a := range usecase.Avatars {
-		text.WriteString(" " + a.Label)
+		text.WriteString(" " + a.Name)
 	}
 	for _, re := range usecase.Reactions {
 		text.WriteString(" " + re.Label)

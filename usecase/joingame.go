@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"emojix/model"
 	"errors"
-	mathRand "math/rand"
-	"slices"
 )
 
 const maxRoomCapacity = 10
@@ -68,8 +66,13 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	if err := gameRepo.SetRoundsMissed(ctx, gameID, userID, roundsMissed(userID, players, seated, turns)); err != nil {
 		return err
 	}
-	if avatar, ok := freeAvatar(user, players); ok {
-		if err := gameRepo.SetFreeAvatar(ctx, userID, avatar); err != nil {
+	elsewhere, err := e.avatarsAround(ctx, gameRepo, userID)
+	if err != nil {
+		return err
+	}
+	avatar := freeAvatar(user.Avatar, append(elsewhere, avatarsOfOthers(players, userID)...), avatarsOfOthers(seated, userID))
+	if avatar != user.Avatar {
+		if err := gameRepo.SetAvatar(ctx, userID, avatar); err != nil {
 			return err
 		}
 	}
@@ -77,6 +80,11 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 		return err
 	}
 
+	if avatar != user.Avatar {
+		for _, other := range e.seats.gamesOf(userID) {
+			e.gameNotifier.PubAll(other, ProfileChanged)
+		}
+	}
 	e.seatAbsent(seat{gameID, userID})
 
 	e.tryStartGame(gameID)
@@ -84,21 +92,4 @@ func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID stri
 	e.gameNotifier.Pub(gameID, userID, Joined)
 
 	return nil
-}
-
-func freeAvatar(user model.User, players []model.Player) (string, bool) {
-	taken := map[string]bool{}
-	for _, p := range players {
-		if p.ID != user.ID {
-			taken[p.Avatar] = true
-		}
-	}
-	if !taken[user.Avatar] {
-		return "", false
-	}
-	free := slices.DeleteFunc(slices.Clone(Avatars), func(a Avatar) bool { return taken[a.Emoji] })
-	if len(free) == 0 {
-		return "", false
-	}
-	return free[mathRand.Intn(len(free))].Emoji, true
 }

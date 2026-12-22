@@ -20,7 +20,7 @@
           hx-select=".bar"
           hx-swap="outerHTML"
         >
-          Welcome, <span class="avatar" aria-hidden="true">{{ .Profile.Avatar }}</span> <em><bdi>{{ .Profile.Nickname }}</bdi></em>
+          Welcome, <span class="avatar" data-mascot="{{ .Profile.Avatar }}" aria-hidden="true">{{ avatar .Profile.Avatar }}</span> <em><bdi>{{ .Profile.Nickname }}</bdi></em>
         </div>
 
         <div class="window-content">

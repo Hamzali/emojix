@@ -13,7 +13,7 @@ import (
 func TestHintBoard_OnlyTheTellerEditsIt(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	teller, guesser := w.player(), w.player()
-	teller.rename("Ada", "🦊")
+	teller.rename("Ada", "limon")
 	guesser.join(teller.newGame())
 	post := func(name, path, emoji string, p *rtPlayer, wantStatus int, want ...string) {
 		t.Helper()

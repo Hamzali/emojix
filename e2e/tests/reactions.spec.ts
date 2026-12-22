@@ -141,17 +141,17 @@ test('the story that others reacted to wins an award', async ({ newPlayer }) => 
   }
 
   const title = players[0].locator('.final-title');
-  for (const text of ['🐧\u00a0DancingNarwhal and 🐼\u00a0SnappyHedgehog tie!', '🐧\u00a0DancingNarwhal wins!']) {
-    const lines = await title.evaluate((el, text) => {
-      el.textContent = text;
-      return [...text.matchAll(/[A-Z]\w+/g)].map((name) => {
-        const range = document.createRange();
-        range.setStart(el.firstChild!, name.index);
-        range.setEnd(el.firstChild!, name.index + name[0].length);
-        return range.getClientRects().length;
+  for (const names of [['DancingNarwhal', 'SnappyHedgehog'], ['DancingNarwhal']]) {
+    const placed = await title.evaluate((el, names) => {
+      const winner = (name: string) => `<span class="avatar"><svg class="mascot"></svg></span>&nbsp;<bdi>${name}</bdi>`;
+      el.innerHTML = names.map(winner).join(' and ') + (names.length > 1 ? ' tie!' : ' wins!');
+      return [...el.querySelectorAll('bdi')].map((name) => {
+        const mascot = name.previousElementSibling!.getBoundingClientRect();
+        const lines = name.getClientRects();
+        return { lines: lines.length, mascotBeside: mascot.top < lines[0].bottom && mascot.bottom > lines[0].top };
       });
-    }, text);
-    expect(lines.every((n) => n === 1), text).toBe(true);
+    }, names);
+    expect(placed, names.join()).toEqual(names.map(() => ({ lines: 1, mascotBeside: true })));
   }
 });
 

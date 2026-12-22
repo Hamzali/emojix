@@ -63,8 +63,8 @@ func newEndingGame(t *testing.T, words, rounds int, players ...string) *endingGa
 	for i := range words {
 		g.exec("INSERT INTO words (id, list_id, word, hint) VALUES (?, 'l', ?, '🔥')", fmt.Sprint("w", i), fmt.Sprint("Word ", i))
 	}
-	for _, p := range append([]string{"stranger"}, players...) {
-		g.exec("INSERT INTO users (id, nickname, created_at, updated_at) VALUES (?, ?, 0, 1)", p, p)
+	for i, p := range slices.Concat(players, []string{"stranger"}) {
+		g.exec("INSERT INTO users (id, nickname, avatar, created_at, updated_at) VALUES (?, ?, ?, 0, 1)", p, p, usecase.Avatars[i].ID)
 	}
 	g.boot()
 	game, err := g.uc.InitGame(ctx, players[0], "l")
@@ -270,8 +270,8 @@ func TestGameEnds_AfterEveryoneToldAllRounds(t *testing.T) {
 		t.Helper()
 		s := g.state("bob")
 		want := []model.Standing{
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true, Score: 41}, Rank: 1, Winner: true},
-			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", Score: 28}, Rank: 2},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "bob", Nickname: "bob", Avatar: "limon", Me: true, Score: 41}, Rank: 1, Winner: true},
+			{LeaderboardEntry: model.LeaderboardEntry{PlayerID: "ann", Nickname: "ann", Avatar: "jole", Score: 28}, Rank: 2},
 		}
 		if !s.Finished || s.Spectator || fmt.Sprint(s.Standings) != fmt.Sprint(want) {
 			t.Errorf("%s: finished=%v spectator=%v standings=%+v, want %+v", when, s.Finished, s.Spectator, s.Standings, want)
@@ -568,9 +568,9 @@ func TestLeaderboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.LeaderboardEntry{
-		{PlayerID: "cat", Nickname: "cat", Avatar: "🙂", GuessedWord: true, Score: 18, TurnPoints: 18},
-		{PlayerID: "ann", Nickname: "ann", Avatar: "🙂", GuessedWord: true, IsTeller: true, Score: 5, TurnPoints: 5},
-		{PlayerID: "bob", Nickname: "bob", Avatar: "🙂", Me: true},
+		{PlayerID: "cat", Nickname: "cat", Avatar: "boncuk", GuessedWord: true, Score: 18, TurnPoints: 18},
+		{PlayerID: "ann", Nickname: "ann", Avatar: "jole", GuessedWord: true, IsTeller: true, Score: 5, TurnPoints: 5},
+		{PlayerID: "bob", Nickname: "bob", Avatar: "limon", Me: true},
 	}
 	if !slices.Equal(entries, want) {
 		t.Errorf("leaderboard = %+v, want %+v", entries, want)

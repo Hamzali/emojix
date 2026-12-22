@@ -82,6 +82,15 @@ func newWaitingGame(t *testing.T, players int) *seatGame {
 	return g
 }
 
+func (g *seatGame) rename(ctx context.Context, player, name string) error {
+	g.t.Helper()
+	u, err := g.uc.GetUser(context.Background(), player)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return g.uc.UpdateProfile(ctx, player, name, u.Avatar)
+}
+
 func (g *seatGame) open(player string) {
 	g.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -397,7 +406,7 @@ func TestAbortedRequestsStillTakeEffect(t *testing.T) {
 	if err := g.uc.JoinGame(aborted, g.id, u.ID); err != nil {
 		t.Errorf("join: %v", err)
 	}
-	if err := g.uc.UpdateProfile(aborted, u.ID, "Newcomer", "🦊"); err != nil {
+	if err := g.rename(aborted, u.ID, "Newcomer"); err != nil {
 		t.Errorf("profile: %v", err)
 	}
 	got := g.seen()

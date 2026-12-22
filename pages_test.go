@@ -95,14 +95,14 @@ func TestRecap(t *testing.T) {
 
 func TestFinalScreen(t *testing.T) {
 	final := model.GameState{GameID: "g1", Finished: true, Standings: []model.Standing{
-		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Avatar: "🦊", Me: true, Score: 35}, Rank: 1, Winner: true},
+		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Ann", Avatar: "limon", Me: true, Score: 35}, Rank: 1, Winner: true},
 		{LeaderboardEntry: model.LeaderboardEntry{Nickname: "Bob", Score: 25}, Rank: 2},
 	}}
-	wantOnPage(t, "player", pageFor(t, final), "🦊 Ann wins!", "Bob", "35", "25", "Play again", "sse-connect", "!Round ")
+	wantOnPage(t, "player", pageFor(t, final), mascot("limon")+"&nbsp;<bdi>Ann</bdi> wins!", "Bob", "35", "25", "Play again", "sse-connect", "!Round ")
 
 	watching := final
 	watching.Spectator = true
-	wantOnPage(t, "spectator, whose stream would be refused", pageFor(t, watching), "Ann wins!", "!Play again", "!sse-connect")
+	wantOnPage(t, "spectator, whose stream would be refused", pageFor(t, watching), "<bdi>Ann</bdi> wins!", "!Play again", "!sse-connect")
 
 	rematch := final
 	rematch.NextGameID = "g2"
@@ -153,7 +153,7 @@ func TestWaitingScreen_SaysWhoLeft(t *testing.T) {
 	for players, want := range map[int]string{2: "<bdi>Ann</bdi> left.", 3: "<bdi>Ann</bdi> and <bdi>Bob</bdi> left.", 4: "Everyone else left."} {
 		g := newSeatGame(t, players)
 		for i, name := range []string{"Ann", "Bob", "Cat"}[:players-1] {
-			if err := g.uc.UpdateProfile(context.Background(), g.players[i+1], name, "🦊"); err != nil {
+			if err := g.rename(context.Background(), g.players[i+1], name); err != nil {
 				t.Fatal(err)
 			}
 			g.close(g.players[i+1])
@@ -212,21 +212,21 @@ func TestFinishedGame_StaysFinishedForEveryPage(t *testing.T) {
 func TestFinalScreen_FollowsRenames(t *testing.T) {
 	w := newRtWorld(t, usecase.Timings{Turn: 300 * time.Millisecond, Pick: 300 * time.Millisecond, Gap: time.Millisecond, Rejoin: time.Minute, Rounds: 1})
 	ann, bob := w.player(), w.player()
-	ann.rename("Ada", "🦊")
-	bob.rename("Ada", "🐸")
+	ann.rename("Ada", "limon")
+	bob.rename("Ada", "boncuk")
 	bob.join(ann.newGame())
 	ann.connect(ann.page()).next("gameover")
 
 	page := ann.page()
-	wantOnPage(t, "final", page, "🦊</span> <bdi>Ada</bdi> (you)", "🐸</span> <bdi>Ada (2)</bdi>", "Edit me")
+	wantOnPage(t, "final", page, mascot("limon")+" <bdi>Ada</bdi> (you)", mascot("boncuk")+" <bdi>Ada (2)</bdi>", "Edit me")
 	live := ann.connect(page)
 
 	const pretendATurnStillRuns = "UPDATE game_turns SET ended_at = NULL, created_at = ?"
 	mustExec(t, w.db, pretendATurnStillRuns, time.Now().Add(time.Hour).UnixMicro())
-	ann.rename("Zoë", "🐼")
-	bob.rename("Zoë", "🐸")
+	ann.rename("Zoë", "tost")
+	bob.rename("Zoë", "boncuk")
 	live.next("profile")
-	wantOnPage(t, "renamed", ann.page(), "🐼</span> <bdi>Zoë</bdi> (you)", "<bdi>Zoë (2)</bdi>")
+	wantOnPage(t, "renamed", ann.page(), mascot("tost")+" <bdi>Zoë</bdi> (you)", "<bdi>Zoë (2)</bdi>")
 
 	missedTheRename := ann.connect(page)
 	missedTheRename.next("init")

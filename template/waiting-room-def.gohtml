@@ -44,7 +44,7 @@
         <ul class="gather-list">
           {{ range .Leaderboard }}
             <li class="gather-player{{ if .Me }} is-me{{ end }}">
-              <span class="avatar" aria-hidden="true">{{ .Avatar }}</span>
+              <span class="avatar" data-mascot="{{ .Avatar }}" aria-hidden="true">{{ avatar .Avatar }}</span>
               <span class="gather-name"><bdi>{{ .Nickname }}</bdi>{{ if .Me }} (you){{ end }}</span>
             </li>
           {{ end }}

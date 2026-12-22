@@ -17,7 +17,7 @@
     <p class="hint-empty">Tap an emoji to start</p>
   {{ else }}
     <p class="hint-empty">
-      {{ if .TellerNickname }}<span class="avatar" aria-hidden="true">{{ .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
+      {{ if .TellerNickname }}<span class="avatar" data-mascot="{{ .TellerAvatar }}" aria-hidden="true">{{ avatar .TellerAvatar }}</span> <bdi>{{ .TellerNickname }}</bdi>{{ else }}The teller{{ end }}
       is thinking of a hint…
     </p>
   {{ end }}

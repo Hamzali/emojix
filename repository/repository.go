@@ -33,7 +33,7 @@ type GameRepository interface {
 	AddPlayer(ctx context.Context, gameID string, userID string) error
 	SetPlayerState(ctx context.Context, gameID string, userID string, state model.PlayerState) error
 	GetPlayers(ctx context.Context, gameID string) ([]model.Player, error)
-	SetFreeAvatar(ctx context.Context, userID, avatar string) error
+	SetAvatar(ctx context.Context, userID, avatar string) error
 	SetRoundsMissed(ctx context.Context, gameID, userID string, rounds int) error
 
 	GetLatestTurn(ctx context.Context, gameID string) (model.GameTurn, error)

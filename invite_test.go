@@ -76,17 +76,17 @@ func TestQRCode_PathDrawsTheCode(t *testing.T) {
 func TestWaitingRoomPage(t *testing.T) {
 	page := func(host string, iAmFirst bool) string {
 		state := model.GameState{GameID: "g1", WaitingRoom: true, CanStart: true, Leaderboard: []model.LeaderboardEntry{
-			{Nickname: "Ann", Avatar: "🦊", Me: iAmFirst}, {Nickname: "Bob", Avatar: "🐸", Me: !iAmFirst},
+			{Nickname: "Ann", Avatar: "limon", Me: iAmFirst}, {Nickname: "Bob", Avatar: "boncuk", Me: !iAmFirst},
 		}}
 		return request(fakeUsecase{state: state}, "GET", "/game/g1", "", header{"Host": host}).Body.String()
 	}
 	const youAreIn, noChatThatCouldOnlyBeRefused = "You're in!", "!say-form"
-	wantOnPage(t, "who opened it", page("emojix.local", true), "Ann", "Bob", "🐸", `action="/game/g1/start"`,
+	wantOnPage(t, "who opened it", page("emojix.local", true), "Ann", "Bob", mascot("boncuk"), `action="/game/g1/start"`,
 		`<svg class="qr"`, "http://emojix.local/game/g1", "Copy link", "!"+youAreIn, noChatThatCouldOnlyBeRefused)
-	wantOnPage(t, "via localhost", page("localhost:9000", true), "!<svg", "network address")
+	wantOnPage(t, "via localhost", page("localhost:9000", true), `!<svg class="qr"`, "network address")
 
 	joined := page("emojix.local", false)
-	if in, code := strings.Index(joined, youAreIn), strings.Index(joined, "<svg"); in < 0 || code < in {
+	if in, code := strings.Index(joined, youAreIn), strings.Index(joined, `<svg class="qr"`); in < 0 || code < in {
 		t.Error("who joined must first read that they are in")
 	}
 }

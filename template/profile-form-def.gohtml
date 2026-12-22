@@ -39,19 +39,20 @@
     </div>
     <fieldset class="avatar-picker">
       <legend>Avatar</legend>
+      {{ if .AvatarError }}<p class="profile-error" id="profile-error" role="alert">{{ .AvatarError }}</p>{{ end }}
       <div class="avatar-grid">
         {{ range .Avatars }}
-          <label class="avatar-option" title="{{ .Label }}">
+          <label class="avatar-option" title="{{ .Name }}">
             <input
               type="radio"
-              id="avatar-{{ .Label }}"
+              id="avatar-{{ .ID }}"
               name="avatar"
-              value="{{ .Emoji }}"
-              aria-label="{{ .Label }}"
+              value="{{ .ID }}"
+              aria-label="{{ .Name }}"
               required
-              {{ if eq .Emoji $.Avatar }}checked{{ end }}
+              {{ if eq .ID $.Avatar }}checked{{ end }}
             />
-            <span aria-hidden="true">{{ .Emoji }}</span>
+            {{ avatar .ID }}
           </label>
         {{ end }}
       </div>

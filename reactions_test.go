@@ -55,7 +55,7 @@ func TestReactions_OnlyForThoseWhoKnowTheWord(t *testing.T) {
 		t.Errorf("an emoji that is not offered: %d", got)
 	}
 	solver.say("mark one")
-	if got := tellerSees.reactionsBefore("mark one"); len(got) != 1 || !strings.Contains(got[0], "🤯") || strings.Contains(got[0], solver.id) {
+	if got := tellerSees.reactionsBefore("mark one"); len(got) != 1 || !strings.Contains(got[0], "🤯") || !strings.Contains(got[0], `mascots.svg#`) || strings.Contains(got[0], solver.id) {
 		t.Errorf("the teller got %q", got)
 	}
 	if got := guesserSees.reactionsBefore("mark one"); len(got) != 0 {

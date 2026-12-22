@@ -3,6 +3,7 @@ import {
   findTeller,
   gathered,
   guess,
+  hostGame,
   joinByLink,
   openGameOptions,
   pickWord,
@@ -97,4 +98,33 @@ test('a Turkish game can be played without Turkish keys, and shows the word as i
   await expect.poll(async () => (await letters.allInnerTexts()).join('')).toBe(word.replace(/\s/g, ''));
   await guess(two, typed);
   await expect(two.getByRole('heading', { level: 1 })).toHaveText(word, { useInnerText: true });
+});
+
+test('everybody is another mascot, chosen by keyboard', async ({ newPlayer }) => {
+  const host = await newPlayer(smallPhone);
+  await hostGame(host);
+  const friend = await newPlayer(smallPhone);
+  await joinByLink(friend, host.url());
+  await expect(gathered(host)).toHaveCount(2);
+  const mascotOf = (row: number) => gathered(host).nth(row).locator('.avatar').getAttribute('data-mascot');
+  const [hosts, friends] = [await mascotOf(0), await mascotOf(1)];
+  expect(friends).not.toBe(hosts);
+
+  await friend.getByRole('button', { name: 'Edit me' }).click();
+  const editor = friend.getByRole('dialog');
+  const mascots = editor.getByRole('radio');
+  await expect(mascots).toHaveCount(12);
+  const taken = editor.locator(`input[value="${hosts}"]`);
+  await editor.locator('input[name="avatar"]:checked').focus();
+  for (let i = 0; i < 12 && !(await taken.isChecked()); i++) await friend.keyboard.press('ArrowRight');
+  await friend.keyboard.press('Enter');
+  await expect(editor.getByRole('alert')).toHaveText(/already has that mascot/);
+  await expect(editor.getByRole('alert')).toBeInViewport({ ratio: 1 });
+
+  await editor.locator('input[name="avatar"]:checked').focus();
+  await friend.keyboard.press('ArrowRight');
+  const chosen = await editor.locator('input[name="avatar"]:checked').getAttribute('value');
+  await friend.keyboard.press('Enter');
+  await expect(editor).toBeHidden();
+  await expect(gathered(host).locator(`.avatar[data-mascot="${chosen}"]`)).toBeVisible();
 });

@@ -19,9 +19,20 @@ type htmlView struct {
 	index, game, failure, admin *template.Template
 }
 
+var templateFuncs = template.FuncMap{
+	"avatar": drawAvatar,
+}
+
+func drawAvatar(id string) template.HTML {
+	if !usecase.IsAvatar(id) {
+		return ""
+	}
+	return template.HTML(`<svg class="mascot" aria-hidden="true"><use href="/static/asset/mascots.svg#` + id + `"/></svg>`)
+}
+
 func NewHTMLView() *htmlView {
 	page := func(files ...string) *template.Template {
-		return template.Must(template.ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
+		return template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
 	}
 	return &htmlView{
 		index:   page("template/index.gohtml", "template/profile-form-def.gohtml"),
@@ -67,7 +78,7 @@ type GamePageViewParam struct {
 	Invite       Invite
 	Joined       bool
 	NextIsMe     bool
-	Headline     string
+	Headline     Headline
 	Profile      ProfileViewParam
 }
 

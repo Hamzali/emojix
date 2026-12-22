@@ -461,7 +461,7 @@ func TestActionsFinishAfterDisconnect(t *testing.T) {
 		do   func() error
 	}{
 		{"new user", func() error { _, err := tb.uc.InitUser(gone); return err }},
-		{"profile", func() error { return tb.uc.UpdateProfile(gone, "eve", "Eve", "🦊") }},
+		{"profile", func() error { return tb.uc.UpdateProfile(gone, "eve", "Eve", "limon") }},
 		{"new game", func() error { _, err := tb.uc.InitGame(gone, "eve", "l"); return err }},
 		{"own words", func() error {
 			_, err := tb.uc.InitGameWithWords(gone, "eve", tenWords)

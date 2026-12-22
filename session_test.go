@@ -102,8 +102,8 @@ func TestStrangerIsLockedOut(t *testing.T) {
 func TestProfile(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	host, guest := w.player(), w.player()
-	host.rename("Işık, Çağrı", "🦊")
-	guest.rename("Işık, Çağrı", "🦊")
+	host.rename("Işık, Çağrı", "limon")
+	guest.rename("Işık, Çağrı", "tost")
 	if _, _, lobby := host.do("GET", "/", nil); !strings.Contains(lobby, "Işık, Çağrı") {
 		t.Error("lobby does not show the saved name")
 	}
@@ -117,16 +117,17 @@ func TestProfile(t *testing.T) {
 	if !strings.Contains(leaderboard(), "Işık, Çağrı (2)") {
 		t.Errorf("duplicate names look the same:\n%s", leaderboard())
 	}
-	guest.rename("Zoë, ok", "🐸")
+	guest.rename("Zoë, ok", "boncuk")
 	live.next("profile")
-	if lb := leaderboard(); !strings.Contains(lb, "Zoë, ok") || !strings.Contains(lb, "🐸") {
+	if lb := leaderboard(); !strings.Contains(lb, "Zoë, ok") || !strings.Contains(lb, mascot("boncuk")) {
 		t.Errorf("leaderboard is stale:\n%s", lb)
 	}
 
+	mascots := map[*rtPlayer]string{host: "limon", guest: "boncuk"}
 	save := func(p *rtPlayer, name string, pending string) (*http.Response, string) {
 		p.headers.Set("HX-Request", "true")
 		defer p.headers.Del("HX-Request")
-		return p.send("POST", "/profile", url.Values{"nickname": {name}, "avatar": {"🐸"}, "pending": {pending}})
+		return p.send("POST", "/profile", url.Values{"nickname": {name}, "avatar": {mascots[p]}, "pending": {pending}})
 	}
 	for name, want := range map[string]struct {
 		status int
@@ -143,6 +144,12 @@ func TestProfile(t *testing.T) {
 	if resp, form := save(guest, " Zoë ", ""); resp.StatusCode != 200 || resp.Header.Get("HX-Trigger") != "profilesaved" || !strings.Contains(form, `value="Zoë"`) {
 		t.Errorf("save = %d, HX-Trigger %q\n%s", resp.StatusCode, resp.Header.Get("HX-Trigger"), form)
 	}
+
+	mascots[guest] = "limon"
+	if resp, form := save(guest, "Zoë", ""); resp.StatusCode != 409 || !strings.Contains(form, "already has that mascot") {
+		t.Errorf("taking the mascot of the host = %d\n%s", resp.StatusCode, form)
+	}
+	mascots[guest] = "boncuk"
 
 	w.onlyWord("Apple")
 	host.do("POST", game+"/start", nil)
@@ -161,20 +168,20 @@ func TestProfile(t *testing.T) {
 	if _, line := guest.guess("apple"); !strings.Contains(line, "Zoë got it!") {
 		t.Errorf("own line = %s", line)
 	}
-	guest.rename("apple", "🐸")
+	guest.rename("apple", "boncuk")
 }
 
 func TestLiveLines_AreSignedWithTheRoomName(t *testing.T) {
 	w := newRtWorld(t, calmTimings)
 	w.onlyWord("Skyfall")
 	host, friend := w.player(), w.player()
-	host.rename("Ada", "🦊")
-	friend.rename("Ada", "🐸")
+	host.rename("Ada", "limon")
+	friend.rename("Ada", "boncuk")
 	friend.join(host.newGame())
 	host.pick(options(host.page())[0])
 	events := host.connect(host.page())
 	friend.say("hello")
-	if line := events.next("msg").data; !strings.Contains(line, "Ada (2)") || !strings.Contains(line, "🐸") {
+	if line := events.next("msg").data; !strings.Contains(line, "Ada (2)") || !strings.Contains(line, mascot("boncuk")) {
 		t.Errorf("chat line = %s", line)
 	}
 	friend.guess("Skyfall")
