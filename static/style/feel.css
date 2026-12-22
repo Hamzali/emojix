@@ -433,13 +433,15 @@ html:has(.is-between) {
   list-style: none;
   width: min(100%, 60rem);
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
 }
 
 .award,
 .gallery-turn {
+  flex: 0 1 19.5rem;
   min-width: 0;
   padding: 0.7rem 0.9rem;
   border-radius: var(--round);
@@ -552,12 +554,22 @@ html:has(.is-between) {
     padding-top: 0.5rem;
   }
 
-  .recap-scene .scene {
-    max-height: 14dvh;
+  .recap-label {
+    min-height: 2.6rem;
+    display: grid;
+    align-items: center;
   }
 
-  .recap:has(.is-long) :is(.scene, .recap-scene:not(:has(.hint-list))) {
-    display: none;
+  .turn-cut {
+    padding-inline: 3.4rem;
+  }
+
+  .turn-cut ~ .recap .recap-label {
+    min-height: 0;
+  }
+
+  .recap-scene .scene {
+    max-height: 14dvh;
   }
 
   .recap-players.is-long .recap-player {
@@ -616,7 +628,37 @@ html:has(.is-between) {
   .recap-players.is-long {
     width: min(100%, 44rem);
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 2rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.2rem;
+  }
+}
+
+@media (width < 64rem) and (height < 44rem) {
+  .recap:has(.is-long) :is(.scene, .recap-scene:not(:has(.hint-list))) {
+    display: none;
+  }
+}
+
+@media (width < 64rem) {
+  :is(.is-my-turn .word-option-text, .recap-word):has(.lettering:nth-of-type(4)) {
+    font-size: min(1.55rem, calc(94cqw / var(--widest, 6)));
+  }
+
+  .is-my-turn .messages {
+    max-height: 11rem;
+  }
+
+  .is-typing .letter {
+    width: 1.15rem;
+    height: 1.5rem;
+    font-size: 1.05rem;
+  }
+
+  .is-typing .word-display {
+    gap: 0.2rem 0.6rem;
+  }
+
+  .is-typing .reaction-ask {
+    display: none;
   }
 }

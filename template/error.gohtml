@@ -1,6 +1,6 @@
 {{ define "base" }}
   <div class="page-center">
-    <svg class="scene" data-scene="lost" viewBox="0 0 260 220" aria-hidden="true"></svg>
+    <svg class="scene" data-scene="{{ if .Full }}full{{ else }}lost{{ end }}" viewBox="0 0 260 220" aria-hidden="true"></svg>
     {{ if .Message }}
       <h1>{{ .Message }}</h1>
     {{ else }}

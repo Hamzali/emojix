@@ -10,6 +10,7 @@
 
   const NEAR_THE_END = 40;
   let followsAlong = true;
+  let lastTop = 0;
   let unread = 0;
   const list = () => document.getElementById("messages");
   const isAtTheEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_THE_END;
@@ -33,7 +34,10 @@
     "scroll",
     ({ target }) => {
       if (target.id !== "messages") return;
-      followsAlong = isAtTheEnd(target);
+      const wentUp = target.scrollTop < lastTop;
+      lastTop = target.scrollTop;
+      if (isAtTheEnd(target)) followsAlong = true;
+      else if (wentUp) followsAlong = false;
       if (followsAlong) unread = 0;
       showUnread();
     },

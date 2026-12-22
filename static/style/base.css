@@ -238,6 +238,10 @@ html:has(.page-center) {
   --page: var(--yolk);
 }
 
+html:has([data-scene="full"]) {
+  --page: var(--sky);
+}
+
 .is-calm *,
 .is-calm *::before,
 .is-calm *::after {

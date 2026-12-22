@@ -55,7 +55,9 @@ export class Water {
       this.draw();
     };
     this.stage.open();
-    new ResizeObserver(() => root.isConnected && this.fit()).observe(document.querySelector(".stage"));
+    const whenResized = new ResizeObserver(() => root.isConnected && this.fit());
+    whenResized.observe(document.querySelector(".stage"));
+    whenResized.observe(root);
     this.tick = setInterval(() => this.redrawWhenCalm(), 1000);
   }
 
@@ -81,8 +83,8 @@ export class Water {
     this.root.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     const board = document.querySelector(".stage").getBoundingClientRect();
     const top = this.root.getBoundingClientRect().top;
-    const roomToFloat = this.isWide || this.isCloseUp ? 150 : 6;
-    this.full = Math.min(this.height * 0.7, board.bottom - top + roomToFloat);
+    const roomToFloat = this.isWide || this.isCloseUp ? 175 : 40;
+    this.full = Math.min(this.height * (this.isWide ? 0.88 : 0.7), board.bottom - top + roomToFloat);
     this.place();
   }
 

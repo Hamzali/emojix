@@ -71,7 +71,7 @@ func (e *webServer) mux() *http.ServeMux {
 func (e *webServer) handleError(w http.ResponseWriter, err error, msg string) {
 	log.Printf("%s: %v", msg, err)
 	status, userMsg := userError(err)
-	e.renderPage(w, status, e.view.failure, failure{Message: userMsg})
+	e.renderPage(w, status, e.view.failure, failure{Message: userMsg, Full: errors.Is(err, usecase.ErrJoinGameRoomFull)})
 }
 
 func isHtmx(r *http.Request) bool { return r.Header.Get("HX-Request") != "" }
@@ -87,6 +87,7 @@ func (e *webServer) rejectForm(w http.ResponseWriter, r *http.Request, err error
 type failure struct {
 	Message  string
 	TryAgain string
+	Full     bool
 }
 
 const userIdCookieKey = "userid"

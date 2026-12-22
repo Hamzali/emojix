@@ -312,11 +312,60 @@ const alone = (name, moves) => (root) => {
   stage.open();
 };
 
+const PILE = [4, 3, 2, 1];
+const STEP = 62;
+const LEAPER = "zipzip";
+
+function full(root) {
+  const floor = 372;
+  const scale = 0.46;
+  const stage = new Stage(root, { width: 300, height: 380, settledAfter: 0.6 });
+  const names = shuffled(NAMES.filter((name) => name !== LEAPER));
+  PILE.forEach((count, row) => {
+    for (let i = 0; i < count; i++) {
+      const x = 150 + (i - (count - 1) / 2) * 70;
+      stage.add(names.pop(), { x, y: floor - row * STEP, scale, shadow: row === 0 });
+    }
+  });
+  const pile = [...stage.cast];
+  const top = floor - PILE.length * STEP;
+  const leaper = stage.add(LEAPER, { x: 150, y: top, scale, shadow: false });
+  stage.tell(
+    (function* () {
+      for (;;) {
+        leaper.stop();
+        Object.assign(leaper, { homeY: top, x: 0, speedX: 0, up: 420, speedUp: 0, grounded: false, kicks: 22 });
+        leaper.show("yell").hands(30, 50);
+        yield 0.75;
+        leaper.kicks = 0;
+        leaper.show("happy");
+        pile.forEach((mascot, i) => mascot.show(i % 2 ? "shock" : "grit").push({ height: -5, sway: between(-90, 90) }));
+        yield 0.5;
+        for (let i = 0; i < 4; i++) {
+          const side = i % 2 ? 1 : -1;
+          leaper.pose({ lean: side * 16 });
+          for (const mascot of pile) mascot.pose({ bend: side * 10 });
+          yield 0.26;
+        }
+        leaper.show("shock").hands(30, 50).jump(40, 260, 1);
+        Object.assign(leaper, { up: (floor - top) / scale, homeY: floor });
+        yield 1;
+        leaper.walkTo(700, 500);
+        for (const mascot of pile) mascot.rest();
+        pile.forEach((mascot, i) => stage.act(mascot, pick(["giggle", "bellyLaugh", "slap"]), i * 0.05));
+        yield 3;
+      }
+    })(),
+  );
+  stage.open();
+}
+
 const SCENES = {
   home,
   lobby,
   recap,
   final,
+  full,
   lost: alone("kopru", ["gasp", "lookAround", "scratch", "shrug"]),
   lonely: alone("pofuduk", ["lookAround", "sigh", "sniff", "doze", "cry", "flop", "tap"]),
 };

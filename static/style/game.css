@@ -204,7 +204,19 @@
 }
 
 .round-progress {
-  font-weight: 700;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: start;
+}
+
+.who-tells {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.15rem;
+  font-weight: 800;
 }
 
 .turn-timer {
@@ -246,11 +258,12 @@
   flex: 1;
   min-width: 0;
   text-align: start;
+  container-type: inline-size;
 }
 
 .secret h1 {
   text-align: start;
-  font-size: 1.35rem;
+  font-size: min(1.35rem, calc(100cqw / var(--widest, 6)));
 }
 
 .hint-board {
@@ -499,6 +512,10 @@
   overflow-wrap: anywhere;
 }
 
+:is(.word-option-text, .recap-word):not(.is-lettered) {
+  line-height: 1.45;
+}
+
 .messages {
   position: relative;
   flex: 1 1 auto;
@@ -622,7 +639,6 @@
   left: 50%;
   bottom: calc(100% + 0.5rem);
   translate: -50% 0;
-  min-height: 2.2rem;
 }
 
 .unread[hidden] {
@@ -662,7 +678,7 @@
   inset: auto 0 calc(100% + 0.5rem);
   width: fit-content;
   max-width: 100%;
-  margin-inline: auto;
+  margin-inline: auto 0;
   padding: 0.35rem 1.1rem;
   border-radius: 1.2rem;
   background: var(--ink);
@@ -740,7 +756,7 @@
 .picker-tabs button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 2.4rem;
+  min-height: 2.6rem;
   padding: 0;
   border-radius: 0.8rem;
   background: none;
@@ -749,7 +765,7 @@
 }
 
 .picker-tabs button[aria-pressed="true"] {
-  background: var(--yolk);
+  background: var(--paper);
 }
 
 .picker-grid {
@@ -926,6 +942,10 @@
     min-height: 4rem;
   }
 
+  .is-typing .stage:has(.guessed-note) .hint-board {
+    display: none;
+  }
+
   .is-typing .hint-list {
     font-size: calc(var(--size) / 1.8);
   }
@@ -942,6 +962,26 @@
 
   .word-meta {
     display: none;
+  }
+}
+
+@media (width < 64rem) and (height < 28rem) {
+  .picker {
+    height: 9.2rem;
+  }
+
+  .picker-tabs,
+  .is-adding .hint-empty + .skip-form {
+    display: none;
+  }
+
+  .hint-board,
+  .is-adding .hint-board {
+    min-height: 3rem;
+  }
+
+  .is-my-turn .word-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1073,7 +1113,7 @@
   }
 
   .secret h1 {
-    font-size: 2.4rem;
+    font-size: min(2.4rem, calc(100cqw / var(--widest, 6)));
   }
 
   .letter {

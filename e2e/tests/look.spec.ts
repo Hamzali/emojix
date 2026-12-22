@@ -78,6 +78,15 @@ test('the teller follows many guesses under a full board', async ({ newPlayer })
   await expect(teller.locator('.unread')).toBeHidden();
 });
 
+test('a burst of guesses is followed to the last one', async ({ newPlayer }) => {
+  const { teller, guessers } = await findTeller(await startGame(newPlayer, 4, { device: smallPhone }));
+  await pickWord(teller, guessers);
+  for (let round = 1; round <= 5; round++) await Promise.all(guessers.map((guesser, i) => guess(guesser, `burst ${round} ${i}`)));
+  await expect(messages(teller).locator('.msg')).toHaveCount(15);
+  await expect(teller.locator('.unread')).toBeHidden();
+  await expect(messages(teller).locator('.msg').last()).toBeInViewport({ ratio: 1 });
+});
+
 test('everyone in the waiting room stands there as their mascot, and can hold still', async ({ newPlayer }) => {
   const host = await newPlayer(phone);
   await hostGame(host);

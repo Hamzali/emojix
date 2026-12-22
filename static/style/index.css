@@ -163,3 +163,54 @@ html:has(.home) {
     font-size: 1rem;
   }
 }
+
+@media (width >= 44rem) and (height < 52rem) {
+  .home {
+    display: grid;
+    grid-template: auto 1fr auto / minmax(0, 1fr) minmax(20rem, 26rem);
+    align-items: center;
+    column-gap: var(--space-3);
+    padding-inline: var(--space-3);
+    background: linear-gradient(transparent 45%, var(--sky) 45%);
+  }
+
+  .header {
+    width: min(100%, 22rem);
+    margin-inline: auto;
+    padding: 0.8rem 0 0;
+  }
+
+  .show {
+    grid-area: 2 / 1;
+    align-self: end;
+    min-height: 0;
+    margin: 0;
+    background: none;
+  }
+
+  .content {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    padding: var(--space-1) 0;
+    background: none;
+  }
+
+  .footer {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 44rem) and (height < 30rem) {
+  .header {
+    width: 13rem;
+  }
+
+  .tagline {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .footer {
+    display: none;
+  }
+}

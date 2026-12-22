@@ -164,7 +164,7 @@ func TestJoin(t *testing.T) {
 		}
 	}
 	unseated := fakeUsecase{err: usecase.ErrUserNotInGame, joinErr: usecase.ErrJoinGameRoomFull}
-	if w := request(unseated, "GET", "/game/g1", "", nil); w.Code != 409 || !strings.Contains(w.Body.String(), "This game is full.") {
+	if w := request(unseated, "GET", "/game/g1", "", nil); w.Code != 409 || !strings.Contains(w.Body.String(), "This game is full.") || !strings.Contains(w.Body.String(), `data-scene="full"`) {
 		t.Errorf("page of a full game: %d %s", w.Code, w.Body)
 	}
 }

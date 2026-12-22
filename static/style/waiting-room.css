@@ -92,6 +92,7 @@ html:has(.is-waiting) {
 
 .invite-link {
   max-width: 100%;
+  padding-block: 0.65rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -131,5 +132,41 @@ html:has(.is-waiting) {
 
   .qr {
     width: 14rem;
+  }
+}
+
+@media (width >= 64rem) {
+  .how-to {
+    justify-self: center;
+  }
+}
+
+@media (44rem <= width < 64rem) and (height < 30rem) {
+  .waiting-room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    align-items: start;
+  }
+
+  .invite {
+    grid-column: 2;
+    padding: 0.5rem 0.8rem 0 0;
+  }
+
+  .gathering {
+    padding-top: 0;
+  }
+
+  .gathering .scene {
+    max-height: 46dvh;
+  }
+
+  .qr {
+    width: min(11rem, 52dvh);
+  }
+
+  .how-to {
+    grid-column: 1 / -1;
+    justify-self: center;
   }
 }

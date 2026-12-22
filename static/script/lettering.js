@@ -82,7 +82,12 @@ function draw(word) {
 function letter(element) {
   const text = element.textContent.trim();
   const words = text.split(/\s+/);
-  if (!text || !words.every((word) => [...word].every(glyph))) return;
+  if (!text) return;
+  if (!words.every((word) => [...word].every(glyph))) {
+    const width = (word) => [...word].reduce((sum, char) => sum + (/\p{Script=Han}/u.test(char) ? 1.05 : 0.72), 0);
+    element.style.setProperty("--widest", Math.max(...words.map(width)).toFixed(2));
+    return;
+  }
   const drawn = words.map(draw);
   const spoken = document.createElement("span");
   spoken.className = "sr-only";

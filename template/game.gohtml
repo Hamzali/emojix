@@ -65,7 +65,7 @@
           {{ if $telling }}
             <div class="secret" role="group" aria-label="Word"><h1 data-lettering>{{ .Word }}</h1></div>
           {{ else }}
-            <p class="round-progress">Round {{ .Round }} of {{ .Rounds }}</p>
+            <p class="round-progress">Round {{ .Round }} of {{ .Rounds }}{{ if and $playing .TellerNickname }}<bdi class="who-tells">{{ .TellerNickname }} tells</bdi>{{ end }}</p>
           {{ end }}
           {{ if .TurnID }}{{ template "turn-timer" . }}{{ end }}
         </div>

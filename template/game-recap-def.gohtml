@@ -30,6 +30,7 @@
     {{ else if and $.TellerNickname (not $.EndReason) }}
       <p class="pick-prompt">{{ $.TellerNickname }} didn't pick a word in time</p>
     {{ end }}{{ end }}
+    {{ if not .Recap.Word }}<svg class="scene" data-scene="lonely" viewBox="0 0 260 220" aria-hidden="true" style="max-width: 15rem"></svg>{{ end }}
     {{ if .RecapStays }}
     {{ else if .NextIsMe }}
       <p class="next-up is-me">You're next!</p>
