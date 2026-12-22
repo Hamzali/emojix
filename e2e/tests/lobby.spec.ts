@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   findTeller,
   gathered,
@@ -9,6 +9,7 @@ import {
   pickWord,
   smallPhone,
   startButton,
+  startGame,
   test,
   wordOptions,
 } from './helpers';
@@ -121,10 +122,45 @@ test('everybody is another mascot, chosen by keyboard', async ({ newPlayer }) =>
   await expect(editor.getByRole('alert')).toHaveText(/already has that mascot/);
   await expect(editor.getByRole('alert')).toBeInViewport({ ratio: 1 });
 
+  await expect(editor.locator(`input[value="${friends}"]`)).toBeChecked();
   await editor.locator('input[name="avatar"]:checked').focus();
   await friend.keyboard.press('ArrowRight');
+  if (await taken.isChecked()) await friend.keyboard.press('ArrowRight');
   const chosen = await editor.locator('input[name="avatar"]:checked').getAttribute('value');
   await friend.keyboard.press('Enter');
   await expect(editor).toBeHidden();
   await expect(gathered(host).locator(`.avatar[data-mascot="${chosen}"]`)).toBeVisible();
+});
+
+test('who loses a mascot promised during the turn is told, with the new name kept', async ({ newPlayer }) => {
+  const everyone = await startGame(newPlayer, 3, { device: smallPhone });
+  const { teller, guessers: players } = await findTeller(everyone);
+  const word = await pickWord(teller, players);
+  const mascots = (page: Page, rows: string) => page.locator(`${rows} .avatar`).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.mascot!));
+  const own = (await Promise.all(players.map((p) => mascots(p, '.player.is-me')))).flat();
+  const taken = await mascots(teller, '.player');
+  const wanted = ['jole', 'limon', 'boncuk', 'tost'].find((id) => !taken.includes(id))!;
+  for (const [i, page] of players.entries()) {
+    await page.getByRole('button', { name: 'Edit me' }).click();
+    const editor = page.getByRole('dialog');
+    await editor.locator(`input[value="${wanted}"]`).focus();
+    await page.keyboard.press('Space');
+    await editor.getByLabel('Nickname').fill(`Player ${i}`);
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(editor.getByText('saved by itself')).toBeVisible();
+    await editor.getByRole('button', { name: 'Close' }).click();
+    await expect(editor).toBeHidden();
+  }
+  for (const page of players) await guess(page, word);
+
+  const refused = async () => {
+    const shown = await Promise.all(players.map((p) => p.getByRole('dialog').getByRole('alert').isVisible()));
+    return shown.filter(Boolean).length;
+  };
+  await expect.poll(refused).toBe(1);
+  const loser = (await players[0].getByRole('dialog').isVisible()) ? 0 : 1;
+  const editor = players[loser].getByRole('dialog');
+  await expect(editor.getByRole('alert')).toHaveText(/already has that mascot/);
+  await expect(editor.getByLabel('Nickname')).toHaveValue(`Player ${loser}`);
+  await expect(editor.locator(`input[value="${own[loser]}"]`)).toBeChecked();
 });

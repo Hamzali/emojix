@@ -146,7 +146,7 @@ func TestProfile(t *testing.T) {
 	}
 
 	mascots[guest] = "limon"
-	if resp, form := save(guest, "Zoë", ""); resp.StatusCode != 409 || !strings.Contains(form, "already has that mascot") {
+	if resp, form := save(guest, "Zoë", ""); resp.StatusCode != 409 || !strings.Contains(form, "already has that mascot") || !regexp.MustCompile(`value="boncuk"[^>]*checked`).MatchString(form) {
 		t.Errorf("taking the mascot of the host = %d\n%s", resp.StatusCode, form)
 	}
 	mascots[guest] = "boncuk"

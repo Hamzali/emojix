@@ -17,6 +17,8 @@ var (
 
 func (e *emojixUsecase) UpdateProfile(ctx context.Context, userID, nickname, avatar string) error {
 	ctx = context.WithoutCancel(ctx)
+	e.avatarMu.Lock()
+	defer e.avatarMu.Unlock()
 	if err := e.actionLimiter.allow(userID, e.clock.Now()); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"emojix/usecase"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -184,5 +185,36 @@ func TestGameForgottenAtARestartHoldsNoMascots(t *testing.T) {
 		&servicetest.MockGameNotifier{}, &servicetest.MockGameLoop{}, tb.clock)
 	if err := restarted.UpdateProfile(ctx, "cem", "cem", "tost"); err != nil {
 		t.Errorf("after the restart: %v", err)
+	}
+}
+
+func TestMascotWantedByAllAtOnceGoesToOne(t *testing.T) {
+	tb := newTable(t, "Heat")
+	for i := range 20 {
+		host, guest, late := fmt.Sprint("host", i), fmt.Sprint("guest", i), fmt.Sprint("late", i)
+		tb.newcomer(t, host, "jole")
+		tb.newcomer(t, guest, "limon")
+		tb.newcomer(t, late, "corap")
+		game, err := tb.uc.InitGame(ctx, host, "l")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tb.join(t, game.ID, guest)
+
+		var all sync.WaitGroup
+		for _, id := range []string{host, guest} {
+			all.Go(func() {
+				if err := tb.uc.UpdateProfile(ctx, id, id, "corap"); err != nil && !errors.Is(err, usecase.ErrAvatarTaken) {
+					t.Error(err)
+				}
+			})
+		}
+		all.Go(func() {
+			if err := tb.uc.JoinGame(ctx, game.ID, late); err != nil {
+				t.Error(err)
+			}
+		})
+		all.Wait()
+		tb.wantDifferentMascots(t, fmt.Sprint("try ", i), game.ID, 3)
 	}
 }

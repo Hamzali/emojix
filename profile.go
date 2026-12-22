@@ -55,7 +55,7 @@ func (e *webServer) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		param := newProfileViewParam(nickname, avatar)
 		if errors.Is(err, usecase.ErrAvatarTaken) || errors.Is(err, usecase.ErrInvalidAvatar) {
-			param.AvatarError = msg
+			param.Avatar, param.AvatarError = session.Avatar, msg
 		} else {
 			param.Error = msg
 		}

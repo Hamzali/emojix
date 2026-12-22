@@ -14,6 +14,8 @@ var ErrJoinGameRoomFull = errors.New("room is full")
 
 func (e *emojixUsecase) JoinGame(ctx context.Context, gameID string, userID string) error {
 	ctx = context.WithoutCancel(ctx)
+	e.avatarMu.Lock()
+	defer e.avatarMu.Unlock()
 	user, err := e.userRepo.FindByID(ctx, userID)
 	if err != nil {
 		return err
