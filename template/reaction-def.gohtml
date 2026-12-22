@@ -1,4 +1,4 @@
-{{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ .Emoji }}</span><span class="avatar">{{ .Avatar }}</span></span>{{ end }}
+{{ define "reaction" }}<span class="reaction"><span class="reaction-emoji">{{ emoji .Emoji }}</span><span class="avatar">{{ .Avatar }}</span></span>{{ end }}
 
 {{ define "reaction-bar" }}{{ with .StoryToReactTo }}
   <div class="reaction-box">
@@ -7,7 +7,7 @@
   {{ end }}
   <form class="reaction-bar" role="group" aria-label="React to the story" hx-post="/game/{{ $.GameID }}/react" hx-swap="none">
     <input type="hidden" name="turn-id" value="{{ .TurnID }}" />
-    {{ range $.Reactions }}<button type="submit" name="emoji" value="{{ .Emoji }}" aria-label="{{ .Label }}" title="{{ .Label }}">{{ .Emoji }}</button>{{ end }}
+    {{ range $.Reactions }}<button type="submit" name="emoji" value="{{ .Emoji }}" aria-label="{{ .Label }}" title="{{ .Label }}">{{ emoji .Emoji }}</button>{{ end }}
   </form>
   </div>
 {{ end }}{{ end }}

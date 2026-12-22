@@ -22,6 +22,15 @@ import {
 const bar = (page: Page) => page.getByRole('group', { name: 'React to the story' });
 const flying = (page: Page) => page.locator('.reactions .reaction');
 
+async function stayOnTheRecap(pages: Page[]): Promise<void> {
+  await Promise.all(
+    pages.map(async (page) => {
+      await expect(page.locator('.is-between')).toBeVisible();
+      await stayOnThisScreen(page);
+    }),
+  );
+}
+
 async function countReactions(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {
     (window as any).reactionsSeen = 0;
@@ -56,9 +65,9 @@ test('reactions fly on the screens of those who know the word, then for all', as
   expect(await seenByGuesser()).toBe(0);
 
   await guess(guesser, word);
-  await expect(bar(guesser)).toBeVisible();
+  await stayOnTheRecap([teller, solver, guesser]);
   await bar(guesser).getByRole('button', { name: 'Love it' }).click();
-  for (const page of [teller, solver, guesser]) await expect(flying(page)).toContainText('❤️');
+  await Promise.all([teller, solver, guesser].map((page) => expect(flying(page)).toContainText('❤️')));
 });
 
 test('many reactions stay few on the screen, and none moves with reduced motion', async ({ newPlayer }) => {
@@ -96,12 +105,7 @@ test('the recap of a full room, with totals and reactions, fits on one small pho
   for (const hint of ['pizza', 'rocket', 'robot']) await sendHint(teller, hint);
   for (const page of guessers) await guess(page, word);
 
-  await Promise.all(
-    [teller, guessers[0]].map(async (page) => {
-      await expect(page.locator('.is-between')).toBeVisible();
-      await stayOnThisScreen(page);
-    }),
-  );
+  await stayOnTheRecap([teller, guessers[0]]);
   await bar(teller).getByRole('button', { name: 'Well told' }).click();
   await expect(flying(guessers[0])).toContainText('👏');
   await guessers[0].waitForTimeout(500);
@@ -308,11 +312,11 @@ for (const count of [3, 8]) {
         await expect.soft(guessInput(reader), name).toBeInViewport({ ratio: 1, timeout: 500 });
       }
     };
-    for (const emoji of ['🍫', '🏭', '🎩']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    for (const emoji of ['🍫', '🏫', '🎩']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
     for (const page of guessers) await guess(page, 'Willy Wonka');
     await expect(hints(reader)).toHaveCount(3);
     await check('three');
-    for (const emoji of ['🍬', '👦', '🎫', '🍭', '👴', '🛏️', '🥤', '🐿️', '🍇', '🌰', '🧒', '🏠', '🥚', '📺', '🍬', '🧪', '🛗']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
+    for (const emoji of ['🍬', '👧', '🎁', '🍩', '👵', '🛌', '☕', '🐭', '🍇', '🍪', '👶', '🏠', '🍳', '📺', '🍬', '💊', '🚪']) await teller.request.post(teller.url() + '/hint', { form: { emoji } });
     await expect(hints(reader)).toHaveCount(20);
     await check('full');
 

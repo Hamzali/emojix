@@ -4,17 +4,16 @@ package emoji
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
 //go:embed emoji.json
 var JSON []byte
 
-var skinTones = []string{"🏻", "🏼", "🏽", "🏾", "🏿"}
+var symbols = load()
 
-var known = load()
-
-func load() map[string]struct{} {
+func load() map[string]string {
 	var data struct {
 		Groups []struct {
 			Emoji [][]string
@@ -23,31 +22,32 @@ func load() map[string]struct{} {
 	if err := json.Unmarshal(JSON, &data); err != nil {
 		panic("emoji.json: " + err.Error())
 	}
-	set := map[string]struct{}{}
+	ids := map[string]string{}
 	for _, group := range data.Groups {
 		for _, e := range group.Emoji {
-			text := e[0]
-			set[text] = struct{}{}
-			if len(e) < 4 {
-				continue
-			}
-			toneTemplate := e[3]
-			for _, tone := range skinTones {
-				set[strings.ReplaceAll(toneTemplate, "~", tone)] = struct{}{}
-			}
+			ids[e[0]] = SymbolID(e[0])
 		}
 	}
-	return set
+	return ids
 }
 
-func IsCountryFlag(s string) bool {
-	for _, r := range s {
-		return r >= '🇦' && r <= '🇿'
+func SymbolID(text string) string {
+	const variationSelector = '\uFE0F'
+	codepoints := []string{}
+	for _, r := range text {
+		if r != variationSelector {
+			codepoints = append(codepoints, fmt.Sprintf("%x", r))
+		}
 	}
-	return false
+	return "e" + strings.Join(codepoints, "-")
 }
 
-func Valid(s string) bool {
-	_, ok := known[s]
-	return ok
+func Symbol(text string) (id string, drawn bool) {
+	id, drawn = symbols[text]
+	return id, drawn
+}
+
+func Valid(text string) bool {
+	_, drawn := Symbol(text)
+	return drawn
 }

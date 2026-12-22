@@ -1,60 +1,58 @@
 package emoji
 
-import "testing"
+import (
+	"maps"
+	"os"
+	"regexp"
+	"slices"
+	"testing"
+)
 
 func TestValid(t *testing.T) {
-	valid := map[string]string{
-		"simple":              "🔫",
-		"variation selector":  "❤️",
-		"ZWJ family":          "👨‍👩‍👧",
-		"pirate flag":         "🏴‍☠️",
-		"country flag":        "🇹🇷",
-		"subdivision flag":    "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
-		"skin tone":           "👋🏽",
-		"skin tone inside":    "🧙🏿‍♂️",
-		"skin tone on couple": "🧑🏻‍🤝‍🧑🏻",
-	}
-	for name, s := range valid {
+	for name, s := range map[string]string{
+		"simple":             "🔫",
+		"variation selector": "❤️",
+		"joined":             "🏴‍☠️",
+	} {
 		if !Valid(s) {
 			t.Errorf("%s: %q should be valid", name, s)
 		}
 	}
 
-	invalid := map[string]string{
+	for name, s := range map[string]string{
 		"empty":                  "",
 		"text":                   "gun",
 		"digit":                  "2",
-		"digit with VS16":        "2\uFE0F",
 		"keycap":                 "2️⃣",
-		"lone regional letter":   "🇩",
-		"unassigned flag pair":   "🇩🇮",
-		"blood type letter":      "🅰️",
+		"country flag":           "🇹🇷",
 		"letter button":          "🆒",
-		"squared letter":         "🅃",
-		"trade mark":             "™️",
 		"word arrow":             "🔝",
-		"ATM":                    "🏧",
 		"two emoji":              "🍎🍌",
 		"emoji and text":         "🔥a",
 		"surrounding space":      " 🔥",
-		"lone skin tone":         "🏽",
-		"skin tone on an object": "🔥🏽",
+		"skin tone":              "👋🏽",
 		"lone joiner":            "\u200d",
-		"tag letters":            "🏴\U000E0064\U000E0069\U000E0065\U000E007F",
-		"template placeholder":   "👋~",
-		"symbol":                 "$",
-	}
-	for name, s := range invalid {
+		"symbol of the sprite":   "e1f981",
+		"no variation selector":  "❤",
+		"stray variation select": "🔥\uFE0F",
+	} {
 		if Valid(s) {
 			t.Errorf("%s: %q should be rejected", name, s)
 		}
 	}
 }
 
-func TestIsCountryFlag(t *testing.T) {
-	for s, want := range map[string]bool{"🇹🇷": true, "🇺🇳": true, "🏴‍☠️": false, "🏁": false, "🏴󠁧󠁢󠁳󠁣󠁴󠁿": false, "🔫": false} {
-		if IsCountryFlag(s) != want {
-			t.Errorf("IsCountryFlag(%s) = %v", s, !want)
-		}
+func TestListHasExactlyTheDrawnEmojis(t *testing.T) {
+	sprite, err := os.ReadFile("../static/asset/emojis.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := []string{}
+	for _, m := range regexp.MustCompile(`<symbol id="([^"]+)"`).FindAllSubmatch(sprite, -1) {
+		drawn = append(drawn, string(m[1]))
+	}
+	slices.Sort(drawn)
+	if listed := slices.Sorted(maps.Values(symbols)); !slices.Equal(drawn, listed) {
+		t.Errorf("run go generate ./emoji: the sprite has %d emojis, emoji.json has %d\nsprite: %v\nlist:   %v", len(drawn), len(listed), drawn, listed)
 	}
 }

@@ -2,6 +2,7 @@ package emojix
 
 import (
 	"embed"
+	"emojix/emoji"
 	"emojix/model"
 	"emojix/usecase"
 	"html/template"
@@ -15,13 +16,27 @@ import (
 //go:embed template/*.gohtml
 var templateFS embed.FS
 
+var templateFuncs = template.FuncMap{
+	"emoji":     emojiHTML,
+	"spriteURL": func() string { return spriteURL },
+}
+
+func emojiHTML(text string) template.HTML {
+	safe := template.HTMLEscapeString(text)
+	id, drawn := emoji.Symbol(text)
+	if !drawn {
+		return template.HTML(safe)
+	}
+	return template.HTML(`<span class="emoji"><svg width="24" height="24" aria-hidden="true"><use href="` + spriteURL + `#` + id + `"/></svg><span class="sr-only">` + safe + `</span></span>`)
+}
+
 type htmlView struct {
 	index, game, failure, admin, preview *template.Template
 }
 
 func NewHTMLView() *htmlView {
 	page := func(files ...string) *template.Template {
-		return template.Must(template.ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
+		return template.Must(template.New("base.gohtml").Funcs(templateFuncs).ParseFS(templateFS, append([]string{"template/base.gohtml"}, files...)...))
 	}
 	return &htmlView{
 		index:   page("template/index.gohtml", "template/profile-form-def.gohtml"),

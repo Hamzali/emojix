@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func TestReactions_DecideTheMostLovedStory(t *testing.T) {
 		t.Fatalf("finished = %v, awards = %+v", s.Finished, s.Awards)
 	}
 	a := s.Awards[0]
-	if got, want := fmt.Sprint(a.Title, ": ", a.Winners[0].Nickname, ", ", a.Detail), "Most loved story: bob, “"+second+"” 🐝🚀"; got != want {
+	if got, want := fmt.Sprint(a.Title, ": ", a.Winners[0].Nickname, ", ", a.Detail+" "+strings.Join(a.Hints, "")), "Most loved story: bob, “"+second+"” 🐝🚀"; got != want {
 		t.Errorf("award %q, want %q", got, want)
 	}
 	if n := g.count("SELECT COUNT(*) FROM reactions"); n != 3 {
